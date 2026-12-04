@@ -11,6 +11,7 @@ export const EmployeeKind = z.enum([
 export type EmployeeKind = z.infer<typeof EmployeeKind>;
 
 export const EmployeeStatus = z.enum(["active", "on_leave", "terminated"]);
+export type EmployeeStatus = z.infer<typeof EmployeeStatus>;
 
 export const Employee = z.object({
   id: Id,

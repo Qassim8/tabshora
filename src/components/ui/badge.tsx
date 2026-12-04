@@ -17,6 +17,13 @@ const badgeVariants = cva(
           "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
+        // Status tones: tinted background, text in the tone (AA on the tint).
+        success: "border-success/20 bg-success-subtle text-success",
+        warning: "border-warning/25 bg-warning-subtle text-warning",
+        danger: "border-destructive/20 bg-destructive-subtle text-destructive",
+        info: "border-info/20 bg-info-subtle text-info",
+        neutral: "border-neutral/20 bg-neutral-subtle text-neutral",
+        brand: "border-primary/20 bg-primary-subtle text-primary",
       },
     },
     defaultVariants: {

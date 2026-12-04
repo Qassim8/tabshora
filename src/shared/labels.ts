@@ -4,7 +4,9 @@ import type {
   AttendanceStatus,
   ChargeStatus,
   EmployeeKind,
+  EmployeeStatus,
   EnrollmentStatus,
+  ExpenseStatus,
   FeeItemKind,
   Gender,
   GuardianRelation,
@@ -14,6 +16,7 @@ import type {
   Resource,
   ScopeType,
   StudentStatus,
+  SubscriptionStatus,
 } from "./schemas";
 
 export const genderLabels: Record<Gender, string> = {
@@ -107,6 +110,23 @@ export const employeeKindLabels: Record<EmployeeKind, string> = {
   worker: "عامل",
   driver: "سائق",
   transport_supervisor: "مشرف ترحيل",
+};
+
+export const employeeStatusLabels: Record<EmployeeStatus, string> = {
+  active: "على رأس العمل",
+  on_leave: "في إجازة",
+  terminated: "منتهية خدمته",
+};
+
+export const subscriptionStatusLabels: Record<SubscriptionStatus, string> = {
+  active: "نشط",
+  suspended: "موقوف",
+  ended: "منتهٍ",
+};
+
+export const expenseStatusLabels: Record<ExpenseStatus, string> = {
+  recorded: "مسجّل",
+  cancelled: "ملغى",
 };
 
 export const permissionActionLabels: Record<PermissionAction, string> = {

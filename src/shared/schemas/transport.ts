@@ -42,6 +42,7 @@ export type RouteStop = z.infer<typeof RouteStop>;
 
 export const TransportDirection = z.enum(["to_school", "from_school", "both"]);
 export const SubscriptionStatus = z.enum(["active", "suspended", "ended"]);
+export type SubscriptionStatus = z.infer<typeof SubscriptionStatus>;
 
 export const TransportSubscription = z.object({
   id: Id,

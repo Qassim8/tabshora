@@ -6,7 +6,7 @@ import Title from "../components/Title";
 import CreateTeacherModal from "../components/CreateTeacherModal";
 import TeacherInfoModal from "../components/TeacherInfoModal";
 import EditTeacherModal from "../components/EditTeacherModal";
-import { QueryState } from "@/components/ui/QueryState";
+import { QueryState } from "@/components/ui/query-state";
 import { useEmployees } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { usePermission } from "@/auth/usePermission";

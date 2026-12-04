@@ -12,7 +12,7 @@ import AttendestStats from "../components/AttendanceStats";
 import StudentStats from "../components/StudentStats";
 import RecentActivity from "../components/RecentActivity";
 import UpcomingEvents from "../components/UpcomingEvents";
-import { QueryState } from "@/components/ui/QueryState";
+import { QueryState } from "@/components/ui/query-state";
 import { useDashboard, useMe } from "@/hooks/queries";
 import { auditActionLabels } from "@/shared/labels";
 import { relativeTimeAr, weekdayAr } from "@/shared/dates";

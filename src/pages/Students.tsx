@@ -7,7 +7,7 @@ import Title from "../components/Title";
 import CreateStudentModal from "../components/CreateStudentModal";
 import StudentInfoModal from "../components/StudentInfoModal";
 import EditStudentModal from "../components/EditStudentModal";
-import { QueryState } from "@/components/ui/QueryState";
+import { QueryState } from "@/components/ui/query-state";
 import { useGrades, useStudents } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { usePermission } from "@/auth/usePermission";

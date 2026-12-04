@@ -10,7 +10,7 @@ import {
   useDemoUsers,
   useMe,
 } from "@/hooks/queries";
-import { QueryState } from "@/components/ui/QueryState";
+import { QueryState } from "@/components/ui/query-state";
 
 const isMock = dataSource === "mock";
 

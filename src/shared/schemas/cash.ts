@@ -61,6 +61,7 @@ export const ExpenseCategory = z.object({
 export type ExpenseCategory = z.infer<typeof ExpenseCategory>;
 
 export const ExpenseStatus = z.enum(["recorded", "cancelled"]);
+export type ExpenseStatus = z.infer<typeof ExpenseStatus>;
 
 export const Expense = z.object({
   id: Id,

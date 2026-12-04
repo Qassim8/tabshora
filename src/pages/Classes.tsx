@@ -1,6 +1,6 @@
 import ClassCard from "../components/ClassCard";
 import Title from "../components/Title";
-import { QueryState } from "@/components/ui/QueryState";
+import { QueryState } from "@/components/ui/query-state";
 import { useSections } from "@/hooks/queries";
 
 const Classes = () => {
