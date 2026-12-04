@@ -81,13 +81,14 @@ function Field({
   );
 }
 
-type FormFieldProps<T extends FieldValues, N extends FieldPath<T>> = Omit<
-  FieldProps,
-  "error" | "children"
-> & {
+type FormFieldProps<
+  T extends FieldValues,
+  N extends FieldPath<T>,
+  TOut = T,
+> = Omit<FieldProps, "error" | "children"> & {
   name: N;
   /** Defaults to the surrounding <Form>. */
-  control?: Control<T>;
+  control?: Control<T, unknown, TOut>;
   render: (props: {
     field: ControllerRenderProps<T, N>;
     fieldState: ControllerFieldState;
@@ -96,13 +97,13 @@ type FormFieldProps<T extends FieldValues, N extends FieldPath<T>> = Omit<
 };
 
 /** A Field bound to a React Hook Form field (value, onChange, error). */
-function FormField<T extends FieldValues, N extends FieldPath<T>>({
+function FormField<T extends FieldValues, N extends FieldPath<T>, TOut = T>({
   name,
   control,
   render,
   ...fieldProps
-}: FormFieldProps<T, N>) {
-  const { field, fieldState } = useController<T, N>({ name, control });
+}: FormFieldProps<T, N, TOut>) {
+  const { field, fieldState } = useController<T, N, TOut>({ name, control });
   return (
     <Field {...fieldProps} error={fieldState.error?.message}>
       {(a11y) => render({ field, fieldState, a11y })}

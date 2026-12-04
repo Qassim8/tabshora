@@ -10,16 +10,17 @@ import { AlertCircleIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTrackUnsaved } from "@/stores/unsavedChanges";
 
-type FormProps<T extends FieldValues> = Omit<
+/** TOut differs from T when the schema narrows or transforms (Zod refine). */
+type FormProps<T extends FieldValues, TOut = T> = Omit<
   ComponentProps<"form">,
   "onSubmit"
 > & {
-  form: UseFormReturn<T>;
+  form: UseFormReturn<T, unknown, TOut>;
   /**
    * May return a promise. While it runs, further submits are ignored (double
    * click, Enter twice). A thrown error becomes the form's root error.
    */
-  onSubmit: SubmitHandler<T>;
+  onSubmit: SubmitHandler<TOut>;
   /**
    * Ask before switching branch/year or leaving the page while edited.
    * Default true; turn off for filter/search forms.
@@ -28,14 +29,14 @@ type FormProps<T extends FieldValues> = Omit<
 };
 
 /** RHF provider + <form> with a double-submit guard. */
-function Form<T extends FieldValues>({
+function Form<T extends FieldValues, TOut = T>({
   form,
   onSubmit,
   trackUnsaved = true,
   className,
   children,
   ...props
-}: FormProps<T>) {
+}: FormProps<T, TOut>) {
   const { isDirty, isSubmitSuccessful } = form.formState;
   useTrackUnsaved(trackUnsaved && isDirty && !isSubmitSuccessful);
 

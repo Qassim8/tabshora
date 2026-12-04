@@ -123,7 +123,7 @@ function MoneyInput({
         title={currency}
         className="flex shrink-0 items-center border-s border-input bg-muted px-3 text-small text-muted-foreground select-none"
       >
-        {symbol}
+        <bdi>{symbol}</bdi>
       </span>
     </div>
   );

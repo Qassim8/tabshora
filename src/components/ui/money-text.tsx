@@ -1,4 +1,4 @@
-import { formatMoney } from "@/shared/money";
+import { formatMoneyParts } from "@/shared/money";
 import type { Money } from "@/shared/schemas";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +21,9 @@ function MoneyText({ value, signed = false, className }: MoneyTextProps) {
         className,
       )}
     >
-      {formatMoney(value)}
+      {formatMoneyParts(value).map((p, i) =>
+        p.type === "currency" ? <bdi key={i}>{p.value}</bdi> : p.value,
+      )}
     </span>
   );
 }

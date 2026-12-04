@@ -53,7 +53,7 @@ export default function Login() {
         <div className="grid w-full max-w-sm gap-8">
           <img
             src="/logo.png"
-            alt="طبشورة"
+            alt="تبشورة"
             className="h-14 w-auto justify-self-start"
           />
           <div className="grid gap-1">

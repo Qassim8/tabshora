@@ -172,17 +172,35 @@ export function convert(m: Money, rate: RateLike, target: CurrencyCode): Money {
 
 /* ---------- formatting ---------- */
 
-/** Arabic text with Latin digits; decimals come from the currency catalog. */
-export function formatMoney(m: Money, locale = "ar-u-nu-latn"): string {
-  const decimals = currencyDecimals(m.currency);
-  const fmt = new Intl.NumberFormat(locale, {
+const moneyFormat = (currency: CurrencyCode, locale: string) => {
+  const decimals = currencyDecimals(currency);
+  return new Intl.NumberFormat(locale, {
     style: "currency",
-    currency: m.currency,
+    currency,
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
+};
+
+/** Arabic text with Latin digits; decimals come from the currency catalog. */
+export function formatMoney(m: Money, locale = "ar-u-nu-latn"): string {
   // Intl accepts exact decimal strings; avoids float error on large values.
-  return fmt.format(fromMinor(m.amountMinor, m.currency) as `${number}`);
+  return moneyFormat(m.currency, locale).format(
+    fromMinor(m.amountMinor, m.currency) as `${number}`,
+  );
+}
+
+/**
+ * The same text as formatMoney, split into parts, so the UI can isolate the
+ * currency symbol ("US$" would otherwise reorder inside Arabic text).
+ */
+export function formatMoneyParts(
+  m: Money,
+  locale = "ar-u-nu-latn",
+): Intl.NumberFormatPart[] {
+  return moneyFormat(m.currency, locale).formatToParts(
+    fromMinor(m.amountMinor, m.currency) as `${number}`,
+  );
 }
 
 /* ---------- helpers ---------- */

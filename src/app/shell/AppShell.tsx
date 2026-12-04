@@ -18,7 +18,7 @@ function useDocumentTitle() {
     .map((m) => (isHandle(m.handle) ? m.handle.title : undefined))
     .find(Boolean);
   useEffect(() => {
-    document.title = title ? `${title} | طبشورة` : "طبشورة";
+    document.title = title ? `${title} | تبشورة` : "تبشورة";
   }, [title]);
 }
 

@@ -46,7 +46,9 @@ export function ContextBar({ onOpenSearch }: { onOpenSearch: () => void }) {
       data-readonly={archived || undefined}
       className={cn(
         "sticky top-0 z-30 text-context-foreground transition-colors",
-        archived ? "bg-context-readonly" : "bg-context",
+        archived
+          ? "bg-context-readonly [--context-foreground:var(--context-readonly-foreground)]"
+          : "bg-context",
       )}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-5 lg:h-16 lg:flex-nowrap lg:py-0">
