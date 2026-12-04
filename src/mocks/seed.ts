@@ -1505,6 +1505,8 @@ export function buildSeed(): Seed {
         attachmentId: null,
         status: "recorded" as const,
         cancelReason: null,
+        cancelledBy: null,
+        cancelledAt: null,
         ...base(date, by),
       };
       db.expenses.push(e);

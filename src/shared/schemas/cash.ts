@@ -75,7 +75,10 @@ export const Expense = z.object({
   description: z.string().min(1),
   attachmentId: Id.nullable(),
   status: ExpenseStatus,
+  /** Cancelling never deletes: reason/by/at + a reversing cash movement, as Payment. */
   cancelReason: z.string().nullable(),
+  cancelledBy: Id.nullable(),
+  cancelledAt: IsoDateTime.nullable(),
   ...auditFields,
 });
 export type Expense = z.infer<typeof Expense>;
@@ -84,6 +87,8 @@ export const CreateExpenseInput = Expense.omit({
   ...systemKeys,
   status: true,
   cancelReason: true,
+  cancelledBy: true,
+  cancelledAt: true,
 });
 export type CreateExpenseInput = z.infer<typeof CreateExpenseInput>;
 
