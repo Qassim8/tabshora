@@ -1,3 +1,4 @@
+import type { FeeFormValues } from "@/shared/types/forms";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
 
@@ -14,7 +15,11 @@ const inputClass =
   "w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500";
 const labelClass = "space-y-2 text-sm text-slate-700";
 
-const FeeForm = ({ onSubmit }: { onSubmit: (values: any) => void }) => (
+const FeeForm = ({
+  onSubmit,
+}: {
+  onSubmit: (values: FeeFormValues) => void;
+}) => (
   <Formik
     initialValues={{
       studentName: "",

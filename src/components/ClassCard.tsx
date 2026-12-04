@@ -11,7 +11,7 @@ const ClassCard = ({
   grade,
 }: Class) => {
   return (
-    <div className="card-container p-0! overflow-hidden rounded-3xl">
+    <div className="card-container overflow-hidden rounded-3xl p-0!">
       {/* Gradient line */}
       {grade === "ابتدائي" && (
         <div className="h-1.5 w-full bg-linear-to-l from-blue-500 to-blue-300"></div>
@@ -23,25 +23,25 @@ const ClassCard = ({
         <div className="h-1.5 w-full bg-linear-to-l from-green-500 to-green-300"></div>
       )}
 
-      <div className="p-5 flex flex-col gap-3">
+      <div className="flex flex-col gap-3 p-5">
         <div className="flex justify-between">
           <div className="flex items-center gap-3">
             <h2 className="text-xl font-semibold">{name}</h2>
           </div>
 
-          <div className="text-slate-500 cursor-pointer transition-colors duration-200 hover:text-slate-600">
+          <div className="cursor-pointer text-slate-500 transition-colors duration-200 hover:text-slate-600">
             <LuEllipsis className="text-2xl" />
           </div>
         </div>
 
         <div className="flex items-center gap-5 py-3">
-          <div className="flex-1 p-2 rounded-2xl bg-slate-100 space-y-1">
-            <p className="text-slate-500 text-sm">السعة</p>
+          <div className="flex-1 space-y-1 rounded-2xl bg-slate-100 p-2">
+            <p className="text-sm text-slate-500">السعة</p>
             <p className="font-medium">{capacity}</p>
           </div>
 
-          <div className="flex-1 p-2 rounded-2xl bg-slate-100 space-y-1">
-            <p className="text-slate-500 text-sm">الطلاب</p>
+          <div className="flex-1 space-y-1 rounded-2xl bg-slate-100 p-2">
+            <p className="text-sm text-slate-500">الطلاب</p>
             <p className="font-medium">{count}</p>
           </div>
         </div>

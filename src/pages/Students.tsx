@@ -1,5 +1,7 @@
+import type { CellContext } from "@tanstack/react-table";
+import type { StudentFormValues } from "@/shared/types/forms";
+import type { Student } from "@/shared/types/people";
 import { useState } from "react";
-import CreateNewBtn from "../components/CreateNewBtn";
 import StudentsFilter from "../components/StudentsFilter";
 import StudentsTable from "../components/StudentsTable";
 import Title from "../components/Title";
@@ -7,30 +9,30 @@ import CreateStudentModal from "../components/CreateStudentModal";
 import StudentInfoModal from "../components/StudentInfoModal";
 import EditStudentModal from "../components/EditStudentModal";
 
-export type Student = {
-  id: number | string;
-  name: string;
-  class: string;
-  gender: string;
-  age: number;
-  attendance: string;
-  parent: string;
-  fees: string;
-  phone: string;
-};
+const studentToFormValues = (s: Student): StudentFormValues => ({
+  name: s.name,
+  className: s.class,
+  birthDate: "",
+  gender: s.gender,
+  phone: s.phone,
+  parentName: s.parent,
+  parentPhone: "",
+  feesAmount: "",
+  feesStatus: s.fees,
+});
 
 const Students = () => {
   const [openCreate, setOpenCreate] = useState(false);
   const [openView, setOpenView] = useState(false);
   const [openEdit, setOpenEdit] = useState(false);
-  const [selectedStudent, setSelectedStudent] = useState<any>(null);
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
 
-  const handleView = (student: any) => {
+  const handleView = (student: Student) => {
     setSelectedStudent(student);
     setOpenView(true);
   };
 
-  const handleEdit = (student: any) => {
+  const handleEdit = (student: Student) => {
     setSelectedStudent(student);
     setOpenEdit(true);
   };
@@ -54,7 +56,7 @@ const Students = () => {
     {
       id: "actions",
       header: "إجراءات",
-      cell: ({ row }: any) => (
+      cell: ({ row }: CellContext<Student, unknown>) => (
         <div className="flex gap-2">
           <button
             onClick={() => handleView(row.original)}
@@ -171,7 +173,7 @@ const Students = () => {
         page="طالب"
         onCreate={() => setOpenCreate(true)}
       />
-      <div className="my-10 bg-white shadow border border-slate-200 rounded-xl overflow-hidden">
+      <div className="my-10 overflow-hidden rounded-xl border border-slate-200 bg-white shadow">
         <StudentsFilter />
         <StudentsTable columns={columns} data={students} />
       </div>
@@ -189,7 +191,7 @@ const Students = () => {
         <StudentInfoModal
           open={openView}
           onClose={() => setOpenView(false)}
-          student={selectedStudent}
+          student={studentToFormValues(selectedStudent)}
         />
       )}
 
@@ -197,7 +199,7 @@ const Students = () => {
         <EditStudentModal
           open={openEdit}
           onClose={() => setOpenEdit(false)}
-          initialValues={selectedStudent}
+          initialValues={studentToFormValues(selectedStudent)}
           onSubmit={(v) => {
             console.log("edit student", v);
             setOpenEdit(false);

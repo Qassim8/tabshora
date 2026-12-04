@@ -1,3 +1,4 @@
+import type { StudentFormValues } from "@/shared/types/forms";
 import { EditStudentForm } from "./StudentForms";
 import Modal from "./Modal";
 
@@ -9,8 +10,8 @@ const EditStudentModal = ({
 }: {
   open: boolean;
   onClose: () => void;
-  onSubmit: (values: any) => void;
-  initialValues: any;
+  onSubmit: (values: StudentFormValues) => void;
+  initialValues: StudentFormValues;
 }) => {
   return (
     <Modal

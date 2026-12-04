@@ -1,5 +1,3 @@
-import React from "react";
-
 const UpcomingEvents = () => {
   const data = [
     {
@@ -23,18 +21,18 @@ const UpcomingEvents = () => {
     },
   ];
   return (
-    <div className="p-5 bg-white shadow border border-slate-200 rounded-3xl">
-      <h2 className="text-lg font-semibold mb-10">الانشطة الحالية</h2>
+    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow">
+      <h2 className="mb-10 text-lg font-semibold">الانشطة الحالية</h2>
       <div className="space-y-4">
         {data.map(({ name, month, day, limit }) => (
-          <div className="flex items-center gap-3 p-3 rounded-2xl border border-slate-200">
-            <div className="w-14 h-14 text-emerald-600 bg-emerald-500/30 rounded-2xl flex flex-col items-center">
+          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3">
+            <div className="flex h-14 w-14 flex-col items-center rounded-2xl bg-emerald-500/30 text-emerald-600">
               <p>{month}</p>
               <p>{day}</p>
             </div>
             <div>
               <h3>{name}</h3>
-              <p className="text-slate-500 text-sm">{limit}</p>
+              <p className="text-sm text-slate-500">{limit}</p>
             </div>
           </div>
         ))}

@@ -1,35 +1,34 @@
+import type { TeacherFormValues } from "@/shared/types/forms";
+import type { Teacher } from "@/shared/types/people";
 import { useState } from "react";
-import CreateNewBtn from "../components/CreateNewBtn";
-import TeachearsFilter from "../components/TeachearsFilter";
+import TeachersFilter from "../components/TeachersFilter";
 import TeacherCard from "../components/TeacherCard";
 import Title from "../components/Title";
 import CreateTeacherModal from "../components/CreateTeacherModal";
 import TeacherInfoModal from "../components/TeacherInfoModal";
 import EditTeacherModal from "../components/EditTeacherModal";
 
-export type Teacher = {
-  id?: number | string;
-  name: string;
-  specialist: string;
-  classes: string[];
-  email: string;
-  phone: string;
-  joined: string;
-  experience: number;
-};
+const teacherToFormValues = (t: Teacher): TeacherFormValues => ({
+  name: t.name,
+  email: t.email,
+  phone: t.phone,
+  specialist: t.specialist,
+  joined: t.joined,
+  experience: String(t.experience),
+});
 
 const Teachers = () => {
   const [openCreate, setOpenCreate] = useState(false);
   const [openView, setOpenView] = useState(false);
   const [openEdit, setOpenEdit] = useState(false);
-  const [selectedTeacher, setSelectedTeacher] = useState<any>(null);
+  const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
 
-  const handleView = (teacher: any) => {
+  const handleView = (teacher: Teacher) => {
     setSelectedTeacher(teacher);
     setOpenView(true);
   };
 
-  const handleEdit = (teacher: any) => {
+  const handleEdit = (teacher: Teacher) => {
     setSelectedTeacher(teacher);
     setOpenEdit(true);
   };
@@ -132,9 +131,9 @@ const Teachers = () => {
         onCreate={() => setOpenCreate(true)}
       />
       <div className="pt-10">
-        <TeachearsFilter />
+        <TeachersFilter />
       </div>
-      <div className="grid md:grid-cols-3 gap-5 py-10">
+      <div className="grid gap-5 py-10 md:grid-cols-3">
         {teachers.map((t) => (
           <div key={t.id}>
             <TeacherCard
@@ -177,7 +176,7 @@ const Teachers = () => {
         <TeacherInfoModal
           open={openView}
           onClose={() => setOpenView(false)}
-          teacher={selectedTeacher}
+          teacher={teacherToFormValues(selectedTeacher)}
         />
       )}
 
@@ -185,7 +184,7 @@ const Teachers = () => {
         <EditTeacherModal
           open={openEdit}
           onClose={() => setOpenEdit(false)}
-          initialValues={selectedTeacher}
+          initialValues={teacherToFormValues(selectedTeacher)}
           onSubmit={(v) => {
             console.log("edit teacher", v);
             setOpenEdit(false);

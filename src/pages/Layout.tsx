@@ -6,7 +6,7 @@ const Layout = () => {
   return (
     <div className="flex">
       <SideBar />
-      <div className="bg-slate-50 w-full">
+      <div className="w-full bg-slate-50">
         <Navbar />
         <Outlet />
       </div>

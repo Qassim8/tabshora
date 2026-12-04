@@ -1,5 +1,4 @@
 import ClassCard from "../components/ClassCard";
-import CreateNewBtn from "../components/CreateNewBtn";
 import Title from "../components/Title";
 
 export type Class = {
@@ -103,7 +102,7 @@ const Classes = () => {
         desc=" قم بادراة ومتابعة جميع صفوف المدرسة من مكان واحد"
         page="صف"
       />
-      <div className="grid md:grid-cols-3 gap-5 py-10">
+      <div className="grid gap-5 py-10 md:grid-cols-3">
         {classes.map(
           ({ id, name, capacity, count, mentor, room, time, grade }) => (
             <ClassCard

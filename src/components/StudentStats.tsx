@@ -21,8 +21,8 @@ const StudentStats = () => {
   ];
 
   return (
-    <div className="p-5 bg-white shadow border border-slate-200 rounded-3xl h-112.5">
-      <div className="space-y-1 mb-5">
+    <div className="h-112.5 rounded-3xl border border-slate-200 bg-white p-5 shadow">
+      <div className="mb-5 space-y-1">
         <h2 className="text-lg">نمو الطلاب</h2>
         <p className="text-slate-500">تتبع عدد الطلاب اخر 8 اشهر</p>
       </div>

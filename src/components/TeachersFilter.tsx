@@ -1,20 +1,20 @@
 import { BiSearch } from "react-icons/bi";
 
-const TeachearsFilter = () => {
+const TeachersFilter = () => {
   return (
-    <div className="flex justify-start items-center gap-5 card-container">
-      <form className="grow relative ">
-        <BiSearch className="text-slate-400 text-lg absolute -translate-y-1/2 top-1/2 right-4 z-10" />
+    <div className="card-container flex items-center justify-start gap-5">
+      <form className="relative grow">
+        <BiSearch className="absolute top-1/2 right-4 z-10 -translate-y-1/2 text-lg text-slate-400" />
         <input
           type="text"
           placeholder="بحث سريع....."
-          className="w-full py-2 ps-10 bg-slate-100/70 border border-slate-200 rounded-2xl placeholder:text-slate-400 focus:outline-1 focus:outline-emerald-400 z-0"
+          className="z-0 w-full rounded-2xl border border-slate-200 bg-slate-100/70 py-2 ps-10 placeholder:text-slate-400 focus:outline-1 focus:outline-emerald-400"
         />
       </form>
       <select
         name=""
         id=""
-        className="p-2 text-slate-600 bg-slate-100/70 outline-none border border-slate-200 rounded-2xl"
+        className="rounded-2xl border border-slate-200 bg-slate-100/70 p-2 text-slate-600 outline-none"
       >
         <option value="">التخصص: الكل</option>
         <option value="">التخصص: العربية</option>
@@ -28,4 +28,4 @@ const TeachearsFilter = () => {
   );
 };
 
-export default TeachearsFilter;
+export default TeachersFilter;

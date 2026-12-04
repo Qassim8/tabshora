@@ -13,10 +13,10 @@ const Settings = () => {
       />
 
       <div className="mt-10 space-y-5">
-        <section className="bg-white border border-slate-200 rounded-3xl shadow p-6">
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow">
           <div>
             <h2 className="text-xl font-bold">معلومات الملف الشخصي</h2>
-            <p className="text-slate-500 mt-1">
+            <p className="mt-1 text-slate-500">
               الاسم والبريد والعنوان ورقم الهاتف
             </p>
           </div>
@@ -26,7 +26,7 @@ const Settings = () => {
               <input
                 type="text"
                 placeholder="أ. فاطمة الصادق"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 transition outline-none focus:border-emerald-500"
               />
             </label>
             <label className="space-y-2 text-sm text-slate-700">
@@ -34,7 +34,7 @@ const Settings = () => {
               <input
                 type="email"
                 placeholder="fatima@example.com"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 transition outline-none focus:border-emerald-500"
               />
             </label>
             <label className="space-y-2 text-sm text-slate-700">
@@ -42,7 +42,7 @@ const Settings = () => {
               <input
                 type="text"
                 placeholder="الرياض، المملكة العربية السعودية"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 transition outline-none focus:border-emerald-500"
               />
             </label>
             <label className="space-y-2 text-sm text-slate-700">
@@ -50,16 +50,16 @@ const Settings = () => {
               <input
                 type="tel"
                 placeholder="0501234567"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 transition outline-none focus:border-emerald-500"
               />
             </label>
           </div>
         </section>
 
-        <section className="bg-white border border-slate-200 rounded-3xl shadow p-6">
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow">
           <div>
             <h2 className="text-xl font-bold">معلومات المدرسة</h2>
-            <p className="text-slate-500 mt-1">
+            <p className="mt-1 text-slate-500">
               اسم المدرسة، البريد، الموقع، وتوقيع المدير
             </p>
           </div>
@@ -69,7 +69,7 @@ const Settings = () => {
               <input
                 type="text"
                 placeholder="مدرسة النور الدولية"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 transition outline-none focus:border-emerald-500"
               />
             </label>
             <label className="space-y-2 text-sm text-slate-700">
@@ -77,7 +77,7 @@ const Settings = () => {
               <input
                 type="email"
                 placeholder="info@school.com"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 transition outline-none focus:border-emerald-500"
               />
             </label>
             <label className="space-y-2 text-sm text-slate-700">
@@ -85,7 +85,7 @@ const Settings = () => {
               <input
                 type="url"
                 placeholder="www.schoolwebsite.com"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 transition outline-none focus:border-emerald-500"
               />
             </label>
             <label className="space-y-2 text-sm text-slate-700">
@@ -93,17 +93,17 @@ const Settings = () => {
               <input
                 type="text"
                 placeholder="أ. خالد القرشي"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 transition outline-none focus:border-emerald-500"
               />
             </label>
           </div>
         </section>
 
-        <section className="bg-white border border-slate-200 rounded-3xl shadow p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-xl font-bold">الثيم والعرض</h2>
-              <p className="text-slate-500 mt-1">
+              <p className="mt-1 text-slate-500">
                 اختر الوضع الداكن أو الفاتح أو الافتراضي للعرض
               </p>
             </div>
@@ -116,7 +116,7 @@ const Settings = () => {
                   : "افتراضي"}
             </div>
           </div>
-          <div className="mt-6 flex flex-col sm:flex-row gap-3">
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <button
               type="button"
               onClick={() => setTheme("dark")}

@@ -33,17 +33,7 @@ const DateHeader = ({ date }: { date: Date }) => {
     <div className="flex flex-col items-center py-1">
       <span className="text-sm font-medium">{date.getDate()}</span>
 
-      {attendance && (
-        <div
-          className={`
-            w-2
-            h-2
-            rounded-full
-            mt-1
-            ${color}
-          `}
-        />
-      )}
+      {attendance && <div className={`mt-1 h-2 w-2 rounded-full ${color} `} />}
     </div>
   );
 };
@@ -72,33 +62,19 @@ const AttendanceCalendar = () => {
           // الأسهم
           components={{
             toolbar: ({ label, onNavigate }) => (
-              <div className="flex justify-between items-center mb-5">
+              <div className="mb-5 flex items-center justify-between">
                 <button
                   onClick={() => onNavigate("PREV")}
-                  className="
-                  w-10 h-10
-                  rounded-xl
-                  bg-slate-100
-                  flex items-center justify-center
-                  hover:bg-blue-100
-                  transition
-                  "
+                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 transition hover:bg-blue-100"
                 >
                   <LuChevronRight size={20} />
                 </button>
 
-                <h2 className="font-semibold text-lg">{label}</h2>
+                <h2 className="text-lg font-semibold">{label}</h2>
 
                 <button
                   onClick={() => onNavigate("NEXT")}
-                  className="
-                  w-10 h-10
-                  rounded-xl
-                  bg-slate-100
-                  flex items-center justify-center
-                  hover:bg-blue-100
-                  transition
-                  "
+                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 transition hover:bg-blue-100"
                 >
                   <LuChevronLeft size={20} />
                 </button>
@@ -111,7 +87,7 @@ const AttendanceCalendar = () => {
           }}
         />
       </div>
-      <div className="py-5 flex items-center gap-3 font-semibold text-slate-500 text-xs">
+      <div className="flex items-center gap-3 py-5 text-xs font-semibold text-slate-500">
         <div className="flex items-center gap-1">
           <div className="h-2 w-2 rounded-full bg-emerald-500"></div>
           <p>+%90</p>

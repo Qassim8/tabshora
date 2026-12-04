@@ -10,7 +10,7 @@ const CreateNewBtn = ({
   return (
     <button
       onClick={onClick}
-      className="flex justify-center items-center gap-2 text-white bg-emerald-600 font-semibold py-2.5 px-6 rounded-xl transition-colors duration-300 hover:bg-emerald-700 hover:cursor-pointer"
+      className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 font-semibold text-white transition-colors duration-300 hover:cursor-pointer hover:bg-emerald-700"
     >
       <LuPlus />
       {`اضف ${page}`}

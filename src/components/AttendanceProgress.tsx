@@ -5,7 +5,7 @@ type ClassAttendance = {
   percent: number;
 };
 
-const AttendanceProgress = ({ percent = 95 }: { percent: number }) => {
+const AttendanceProgress = ({ percent = 95 }: { percent?: number }) => {
   const date: Date = new Date();
   const formattedDate = `${date.toLocaleDateString("ar-EG", {
     year: "numeric",
@@ -68,39 +68,41 @@ const AttendanceProgress = ({ percent = 95 }: { percent: number }) => {
 
   return (
     <div className="card-container p-5!">
-      <div className="pb-5 border-b border-b-slate-100">
+      <div className="border-b border-b-slate-100 pb-5">
         <h2 className="text-2xl font-bold">نسبة الحضور لليوم</h2>
-        <p className="text-slate-500 text-sm">{formattedDate}</p>
+        <p className="text-sm text-slate-500">{formattedDate}</p>
       </div>
       {/* Percent */}
-      <div className="my-5 p-3 bg-slate-100/90 rounded-xl flex flex-col gap-5">
-        <div className="flex justify-between items-center">
-          <h3 className="text-slate-500 font-semibold">نسبة الحضور</h3>
+      <div className="my-5 flex flex-col gap-5 rounded-xl bg-slate-100/90 p-3">
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold text-slate-500">نسبة الحضور</h3>
           <p
             className={`font-semibold ${percent >= 90 ? "text-emerald-500" : percent >= 80 && percent < 90 ? "text-yellow-500" : percent <= 79 ? "text-red-500" : ""}`}
           >
             {percent}%
           </p>
         </div>
-        <div className="relative w-full h-2 bg-slate-200 rounded-2xl z-0">
+        <div className="relative z-0 h-2 w-full rounded-2xl bg-slate-200">
           <div
             style={{ width: `${percent}%` }}
-            className={`absolute top-0 right-0 h-full rounded-2xl z-10
-                  ${percent >= 90 ? "bg-emerald-500" : percent >= 80 && percent < 90 ? "bg-yellow-500" : percent <= 79 ? "bg-red-500" : ""}`}
+            className={`absolute top-0 right-0 z-10 h-full rounded-2xl ${percent >= 90 ? "bg-emerald-500" : percent >= 80 && percent < 90 ? "bg-yellow-500" : percent <= 79 ? "bg-red-500" : ""}`}
           ></div>
         </div>
-        <div className="flex justify-between items-center">
-          <h3 className="text-slate-500 text-xs font-semibold">الحضور: 180</h3>
-          <h3 className="text-slate-500 text-xs font-semibold">الغياب: 3</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-semibold text-slate-500">الحضور: 180</h3>
+          <h3 className="text-xs font-semibold text-slate-500">الغياب: 3</h3>
         </div>
       </div>
       {/* Classes */}
-      <div className="py-5 space-y-2">
+      <div className="space-y-2 py-5">
         {classAttendanceData.map(({ title, present, absent, percent }) => (
-          <div className="p-3 flex justify-between items-center border border-slate-200 rounded-2xl">
-            <h3 className="text-sm font-semibold grow">{title}</h3>
+          <div
+            key={title}
+            className="flex items-center justify-between rounded-2xl border border-slate-200 p-3"
+          >
+            <h3 className="grow text-sm font-semibold">{title}</h3>
             <div className="flex items-center gap-5 text-xs">
-              <div className="text-slate-500 flex items-center">
+              <div className="flex items-center text-slate-500">
                 <span>{present + absent - absent}</span>
                 <span>/</span>
                 <span>{present + absent}</span>

@@ -29,12 +29,12 @@ const SideBar = () => {
   ];
 
   return (
-    <aside className="bg-white sticky top-0 h-screen w-72 border-e border-e-slate-200">
+    <aside className="sticky top-0 h-screen w-72 border-e border-e-slate-200 bg-white">
       <Link
         to={"/"}
-        className="max-w-full h-20 flex justify-start items-center p-3 mb-10"
+        className="mb-10 flex h-20 max-w-full items-center justify-start p-3"
       >
-        <img src="/logo.png" alt="logo" className="w-full h-full" />
+        <img src="/logo.png" alt="logo" className="h-full w-full" />
       </Link>
       <div className="my-12 space-y-3 px-3">
         {links.map(({ name, href, icon }) => (
@@ -42,7 +42,7 @@ const SideBar = () => {
             key={name}
             to={href}
             end
-            className="flex items-center gap-4 text-slate-500 p-2 transition-colors hover:bg-slate-100 hover:text-slate-700"
+            className="flex items-center gap-4 p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
           >
             <div className="text-xl">{icon}</div>
             <span>{name}</span>

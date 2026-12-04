@@ -1,4 +1,3 @@
-import React from "react";
 import CreateNewBtn from "./CreateNewBtn";
 
 const Title = ({
@@ -13,7 +12,7 @@ const Title = ({
   onCreate?: () => void;
 }) => {
   return (
-    <div className="mt-5 flex justify-between items-center">
+    <div className="mt-5 flex items-center justify-between">
       <div>
         <h2 className="text-2xl font-bold">{title}</h2>
         <p className="text-slate-500">{desc}</p>

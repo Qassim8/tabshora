@@ -6,16 +6,16 @@ const Navbar = () => {
   const [openUser, setOpenUser] = useState(false);
 
   return (
-    <nav className="bg-white/50 backdrop-blur-xl border-b border-b-slate-200 py-3 sticky top-0 z-20">
-      <div className="container flex justify-between items-center">
+    <nav className="sticky top-0 z-20 border-b border-b-slate-200 bg-white/50 py-3 backdrop-blur-xl">
+      <div className="container flex items-center justify-between">
         <SearchBar />
-        <div className="ps-5 border-s border-s-slate-300 flex items-center gap-2">
+        <div className="flex items-center gap-2 border-s border-s-slate-300 ps-5">
           <button
             onClick={() => setOpenUser(true)}
             className="flex items-center gap-3"
           >
             <h2>Amal Kabashi</h2>
-            <div className="w-10 h-10 bg-slate-500 rounded-full"></div>
+            <div className="h-10 w-10 rounded-full bg-slate-500"></div>
           </button>
         </div>
       </div>

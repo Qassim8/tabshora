@@ -5,12 +5,12 @@ import {
   useReactTable,
   type ColumnDef,
 } from "@tanstack/react-table";
-import type { Student } from "../pages/Students";
+import type { Student } from "@/shared/types/people";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 
 type tableProps = {
   data: Student[];
-  columns: ColumnDef<string | number | any>[];
+  columns: ColumnDef<Student>[];
 };
 
 const StudentsTable = ({ data, columns }: tableProps) => {
@@ -23,25 +23,17 @@ const StudentsTable = ({ data, columns }: tableProps) => {
     getPaginationRowModel: getPaginationRowModel(),
   });
   return (
-    <div className="bg-white border border-slate-200 overflow-hidden">
+    <div className="overflow-hidden border border-slate-200 bg-white">
       <table className="w-full">
         {/* Header */}
 
-        <thead className="bg-slate-50 border-b border-slate-200">
+        <thead className="border-b border-slate-200 bg-slate-50">
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
               {group.headers.map((header) => (
                 <th
                   key={header.id}
-                  className="
-                    px-8
-                    py-5
-                    text-start
-                    text-sm
-                    font-semibold
-                    text-slate-500
-                    uppercase
-                  "
+                  className="px-8 py-5 text-start text-sm font-semibold text-slate-500 uppercase"
                 >
                   {flexRender(
                     header.column.columnDef.header,
@@ -59,22 +51,10 @@ const StudentsTable = ({ data, columns }: tableProps) => {
           {table.getRowModel().rows.map((row) => (
             <tr
               key={row.id}
-              className="
-                border-b
-                border-slate-100
-                hover:bg-slate-50
-                transition
-              "
+              className="border-b border-slate-100 transition hover:bg-slate-50"
             >
               {row.getVisibleCells().map((cell) => (
-                <td
-                  key={cell.id}
-                  className="
-                    px-8
-                    py-4
-                    text-slate-700
-                  "
-                >
+                <td key={cell.id} className="px-8 py-4 text-slate-700">
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </td>
               ))}
@@ -85,45 +65,15 @@ const StudentsTable = ({ data, columns }: tableProps) => {
 
       {/* Footer */}
 
-      <div className="flex justify-between items-center p-5 bg-slate-50">
+      <div className="flex items-center justify-between bg-slate-50 p-5">
         <p className="text-sm text-slate-500">معروض 1 - 10 من اصل 170</p>
 
         <div className="flex gap-2">
-          <button
-            className="
-            flex
-            justify-center
-            items-center
-              w-10
-              h-10
-              transition-colors
-              duration-200
-              rounded-xl
-              border
-              border-slate-200
-              hover:bg-white
-              hover:cursor-pointer
-            "
-          >
+          <button className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 transition-colors duration-200 hover:cursor-pointer hover:bg-white">
             <LuChevronRight />
           </button>
 
-          <button
-            className="
-            flex
-            justify-center
-            items-center
-              w-10
-              h-10
-              transition-colors
-              duration-200
-              rounded-xl
-              border
-              border-slate-200
-              hover:bg-white
-              hover:cursor-pointer
-            "
-          >
+          <button className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 transition-colors duration-200 hover:cursor-pointer hover:bg-white">
             <LuChevronLeft />
           </button>
         </div>

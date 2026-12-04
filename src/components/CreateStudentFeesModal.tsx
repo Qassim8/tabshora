@@ -1,3 +1,4 @@
+import type { FeeFormValues } from "@/shared/types/forms";
 import FeeForm from "./FeeForm";
 import Modal from "./Modal";
 
@@ -8,7 +9,7 @@ const CreateStudentFeesModal = ({
 }: {
   open: boolean;
   onClose: () => void;
-  onSubmit: (values: any) => void;
+  onSubmit: (values: FeeFormValues) => void;
 }) => {
   return (
     <Modal

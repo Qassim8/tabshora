@@ -1,3 +1,4 @@
+import type { TeacherFormValues } from "@/shared/types/forms";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
 
@@ -19,7 +20,7 @@ const labelClass = "space-y-2 text-sm text-slate-700";
 export const CreateTeacherForm = ({
   onSubmit,
 }: {
-  onSubmit: (values: any) => void;
+  onSubmit: (values: TeacherFormValues) => void;
 }) => (
   <Formik
     initialValues={{
@@ -136,8 +137,8 @@ export const EditTeacherForm = ({
   initialValues,
   onSubmit,
 }: {
-  initialValues: any;
-  onSubmit: (values: any) => void;
+  initialValues: TeacherFormValues;
+  onSubmit: (values: TeacherFormValues) => void;
 }) => (
   <Formik
     initialValues={initialValues}

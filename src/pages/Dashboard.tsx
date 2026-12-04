@@ -85,7 +85,7 @@ const Dashboard = () => {
         </h2>
         <p className="text-slate-500">هنا اخر المستجدات والاحداث في مدرستك</p>
       </div>
-      <div className="pt-10 grid grid-cols-2 md:grid-cols-4 gap-5">
+      <div className="grid grid-cols-2 gap-5 pt-10 md:grid-cols-4">
         {dashboardStats.map(
           ({ icon, title, number, percent, iconColor, iconBg }) => (
             <DashboardStatsCard
@@ -100,7 +100,7 @@ const Dashboard = () => {
           ),
         )}
       </div>
-      <div className="grid grid-cols-6 gap-5 py-10 z-10">
+      <div className="z-10 grid grid-cols-6 gap-5 py-10">
         <div className="col-span-4">
           <AttendestStats />
         </div>

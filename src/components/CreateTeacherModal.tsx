@@ -1,3 +1,4 @@
+import type { TeacherFormValues } from "@/shared/types/forms";
 import { CreateTeacherForm } from "./TeacherForms";
 import Modal from "./Modal";
 
@@ -8,7 +9,7 @@ const CreateTeacherModal = ({
 }: {
   open: boolean;
   onClose: () => void;
-  onSubmit: (values: any) => void;
+  onSubmit: (values: TeacherFormValues) => void;
 }) => {
   return (
     <Modal
