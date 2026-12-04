@@ -1,0 +1,141 @@
+import type { CurrentUser } from "@/shared/schemas";
+import { matchesSearch } from "@/shared/text";
+import { allows } from "@/shared/permissions";
+import type {
+  AcademicRepository,
+  SchoolRepository,
+  SessionRepository,
+} from "../contracts";
+import { byNumber, byText, page, type Kernel } from "./kernel";
+import { sectionListItems } from "./readModels";
+
+export function mockSession(k: Kernel): SessionRepository {
+  return {
+    me: () =>
+      k.run((): CurrentUser => {
+        const { user, grants } = k.actor();
+        const db = k.db();
+        const roleIds = new Set(
+          db.userRoles.filter((r) => r.userId === user.id).map((r) => r.roleId),
+        );
+        return {
+          user,
+          roles: db.roles.filter((r) => roleIds.has(r.id)),
+          grants,
+        };
+      }),
+    listDemoUsers: () =>
+      k.run(() => {
+        const db = k.db();
+        return db.users
+          .filter((u) => u.isActive)
+          .map((u) => {
+            const roleIds = new Set(
+              db.userRoles
+                .filter((r) => r.userId === u.id)
+                .map((r) => r.roleId),
+            );
+            return {
+              id: u.id,
+              fullName: u.fullName,
+              roleNames: db.roles
+                .filter((r) => roleIds.has(r.id))
+                .map((r) => r.name),
+            };
+          });
+      }),
+  };
+}
+
+export function mockSchool(k: Kernel): SchoolRepository {
+  return {
+    getSettings: () =>
+      k.run(() => {
+        k.actor();
+        return k.db().school;
+      }),
+    listCurrencies: () =>
+      k.run(() => {
+        k.actor();
+        return k.db().currencies;
+      }),
+    listBranches: () =>
+      k.run(() => {
+        const f = k.access("view", "branches");
+        const db = k.db();
+        // Section/route-scoped users see the branches those belong to.
+        const viaSections = new Set(
+          db.sections
+            .filter((s) => f.sectionIds.has(s.id))
+            .map((s) => s.branchId),
+        );
+        const viaRoutes = new Set(
+          db.transportRoutes
+            .filter((r) => f.routeIds.has(r.id))
+            .map((r) => r.branchId),
+        );
+        return db.branches.filter(
+          (b) =>
+            b.archivedAt === null &&
+            (allows(f, { branchId: b.id }) ||
+              viaSections.has(b.id) ||
+              viaRoutes.has(b.id)),
+        );
+      }),
+    listExchangeRates: () =>
+      k.run(() => {
+        k.actor();
+        return k.db().exchangeRates;
+      }),
+  };
+}
+
+export function mockAcademic(k: Kernel): AcademicRepository {
+  return {
+    listYears: () =>
+      k.run(() => {
+        k.actor();
+        return [...k.db().academicYears].sort((a, b) =>
+          b.startDate.localeCompare(a.startDate),
+        );
+      }),
+    listStages: () =>
+      k.run(() => {
+        k.actor();
+        return k.db().stages.filter((s) => s.archivedAt === null);
+      }),
+    listGrades: () =>
+      k.run(() => {
+        k.actor();
+        return k.db().grades.filter((g) => g.archivedAt === null);
+      }),
+    listSections: (params) =>
+      k.run(() => {
+        const f = k.access("view", "academic");
+        const rows = sectionListItems(k.db(), params.academicYearId).filter(
+          (s) =>
+            allows(f, { branchId: s.branchId, sectionId: s.id }) &&
+            (params.branchId === null || s.branchId === params.branchId) &&
+            (!params.gradeId || s.gradeId === params.gradeId) &&
+            matchesSearch(
+              params.search ?? "",
+              s.name,
+              s.gradeName,
+              s.homeroomName,
+              s.room,
+            ),
+        );
+        const byGrade = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+          a.gradeOrder - b.gradeOrder || a.name.localeCompare(b.name, "ar");
+        return page(
+          rows,
+          { sortBy: "grade", ...params },
+          {
+            name: byText((s) => s.name),
+            grade: byGrade,
+            activeCount: byNumber((s) => s.activeCount),
+          },
+        );
+      }),
+  };
+}

@@ -14,8 +14,10 @@ import {
   PaymentLine,
   StudentCharge,
 } from "./fees";
-import { Grant, Role, User } from "./access";
-import { AuditLog } from "./access";
+import { AuditLog, Grant, Role, User } from "./access";
+import { Cashbox } from "./cash";
+import { AttendanceSession, AttendanceStatus } from "./attendance";
+import { TransportRoute } from "./transport";
 
 export const ChargeStatus = z.enum([
   "paid",
@@ -97,6 +99,7 @@ export const SectionListItem = Section.extend({
   gradeName: z.string(),
   stageName: z.string(),
   stageOrder: z.int(),
+  gradeOrder: z.int(),
   branchName: z.string(),
   homeroomName: z.string().nullable(),
   activeCount: z.int().nonnegative(),
@@ -148,3 +151,49 @@ export const DashboardSummary = z.object({
   recentActivity: z.array(AuditLog.extend({ actorName: z.string() })),
 });
 export type DashboardSummary = z.infer<typeof DashboardSummary>;
+
+export const PaymentListItem = Payment.extend({
+  studentName: z.string(),
+  studentNumber: z.string(),
+  total: Money,
+});
+export type PaymentListItem = z.infer<typeof PaymentListItem>;
+
+export const CashboxWithBalance = Cashbox.extend({
+  balance: Money,
+});
+export type CashboxWithBalance = z.infer<typeof CashboxWithBalance>;
+
+export const AttendanceSheet = z.object({
+  sectionId: Id,
+  date: IsoDate,
+  session: AttendanceSession.nullable(),
+  rows: z.array(
+    z.object({
+      enrollmentId: Id,
+      studentId: Id,
+      fullName: z.string(),
+      status: AttendanceStatus.nullable(),
+      note: z.string().nullable(),
+    }),
+  ),
+});
+export type AttendanceSheet = z.infer<typeof AttendanceSheet>;
+
+export const RouteListItem = TransportRoute.extend({
+  branchName: z.string(),
+  stopsCount: z.int(),
+  activeSubscribers: z.int(),
+});
+export type RouteListItem = z.infer<typeof RouteListItem>;
+
+export const AuditLogItem = AuditLog.extend({ actorName: z.string() });
+export type AuditLogItem = z.infer<typeof AuditLogItem>;
+
+/** Dev-only user switcher entry. */
+export const DemoUser = z.object({
+  id: Id,
+  fullName: z.string(),
+  roleNames: z.array(z.string()),
+});
+export type DemoUser = z.infer<typeof DemoUser>;
