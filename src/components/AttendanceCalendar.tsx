@@ -25,15 +25,18 @@ const DateHeader = ({ date }: { date: Date }) => {
 
   let color = "";
 
-  if (attendance >= 95) color = "bg-green-500";
+  if (attendance === undefined) color = "";
+  else if (attendance >= 95) color = "bg-green-500";
   else if (attendance >= 85) color = "bg-yellow-400";
-  else if (attendance) color = "bg-red-500";
+  else color = "bg-red-500";
 
   return (
     <div className="flex flex-col items-center py-1">
       <span className="text-sm font-medium">{date.getDate()}</span>
 
-      {attendance && <div className={`mt-1 h-2 w-2 rounded-full ${color} `} />}
+      {attendance !== undefined && (
+        <div className={`mt-1 h-2 w-2 rounded-full ${color} `} />
+      )}
     </div>
   );
 };
