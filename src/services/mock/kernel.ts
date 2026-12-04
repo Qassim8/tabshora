@@ -39,8 +39,6 @@ export type MockOptions = {
 
 export type Actor = { user: User; grants: Grant[] };
 
-
-
 export function createKernel(opts: MockOptions) {
   const min = opts.minDelay ?? 200;
   const max = opts.maxDelay ?? 600;

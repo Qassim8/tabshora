@@ -121,6 +121,11 @@ export type CreateChargeAdjustmentInput = z.infer<
   typeof CreateChargeAdjustmentInput
 >;
 
+export const CancelChargeInput = z.object({
+  reason: z.string().trim().min(3),
+});
+export type CancelChargeInput = z.infer<typeof CancelChargeInput>;
+
 export const PaymentStatus = z.enum([
   "draft",
   "approved",

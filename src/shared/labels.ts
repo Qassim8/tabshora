@@ -151,6 +151,8 @@ export const auditActionLabels: Record<string, string> = {
   "student.update": "عدّل بيانات طالب",
   "enrollment.transfer": "نقل طالباً إلى فرع آخر",
   "enrollment.withdraw": "سجّل انسحاب طالب",
+  "charge.adjust": "أضاف خصماً أو غرامة على قسط",
+  "charge.cancel": "ألغى قسطاً",
   "payment.create": "أنشأ سند قبض",
   "payment.approve": "اعتمد سند قبض",
   "payment.cancel": "ألغى سند قبض",

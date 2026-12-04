@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Id } from "@/shared/schemas";
 import { AppError } from "@/shared/errors";
+import {
+  ADJUSTMENT_EXCEEDS_REMAINING,
+  CHARGE_HAS_ALLOCATIONS,
+  balanceOfCharge,
+} from "@/shared/finance";
+import { effectiveAllocations } from "@/mocks/ops/queries";
 import { resetDb } from "@/mocks/db";
 import { SEED_TODAY, type Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
@@ -338,6 +344,138 @@ describe("payments", () => {
         ],
         approve: true,
       }),
+      "forbidden",
+    );
+  });
+});
+
+describe("charges: no credit balance (DEC-010)", () => {
+  const live = () => effectiveAllocations(db);
+  const paidOn = (chargeId: Id) =>
+    live()
+      .filter((a) => a.chargeId === chargeId)
+      .reduce((s, a) => s + a.amountMinor, 0);
+  /** A charge of the fully paid student that has money allocated to it. */
+  const paidCharge = () => {
+    const c = db.studentCharges.find(
+      (x) =>
+        x.studentId === seed.scenarios.fullyPaidStudent &&
+        x.lifecycle === "active" &&
+        paidOn(x.id) > 0,
+    );
+    if (!c) throw new Error("no paid charge in seed");
+    return c;
+  };
+  const expectRejected = async (
+    p: Promise<unknown>,
+    code: AppError["code"],
+    message: string,
+  ) => {
+    const err: unknown = await p.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(AppError);
+    expect((err as AppError).code).toBe(code);
+    expect((err as AppError).message).toBe(message);
+  };
+
+  it("every seeded charge satisfies the invariant", () => {
+    for (const c of db.studentCharges) {
+      expect(() =>
+        balanceOfCharge(
+          c,
+          db.chargeAdjustments.filter((a) => a.chargeId === c.id),
+          live().filter((a) => a.chargeId === c.id),
+        ),
+      ).not.toThrow();
+    }
+  });
+
+  it("rejects a discount that would leave paid above net", async () => {
+    as("accountant");
+    const c = paidCharge();
+    const before = db.chargeAdjustments.length;
+    await expectRejected(
+      svc.finance.addChargeAdjustment({
+        chargeId: c.id,
+        kind: "manual",
+        amountMinor: -100,
+        reason: "خصم بعد السداد",
+      }),
+      "validation",
+      ADJUSTMENT_EXCEEDS_REMAINING,
+    );
+    expect(db.chargeAdjustments.length).toBe(before);
+    // The account still computes: nothing was hidden.
+    await expect(
+      svc.finance.getStudentAccount(seed.scenarios.fullyPaidStudent),
+    ).resolves.toBeDefined();
+  });
+
+  it("accepts a discount within the remaining amount and audits it", async () => {
+    as("accountant");
+    const sid = seed.scenarios.partialPaymentStudent;
+    const before = await svc.finance.getStudentAccount(sid);
+    const open = before.charges.find((x) => x.balance.amountMinor > 100);
+    if (!open) throw new Error("no open charge");
+    const audits = db.auditLogs.length;
+    await svc.finance.addChargeAdjustment({
+      chargeId: open.charge.id,
+      kind: "manual",
+      amountMinor: -100,
+      reason: "خصم استثنائي",
+    });
+    const after = await svc.finance.getStudentAccount(sid);
+    expect(after.summaries[0]?.remainingMinor).toBe(
+      (before.summaries[0]?.remainingMinor ?? 0) - 100,
+    );
+    expect(db.auditLogs.at(-1)?.action).toBe("charge.adjust");
+    expect(db.auditLogs.length).toBe(audits + 1);
+  });
+
+  it("refuses to cancel a charge with effective allocations until the receipt is cancelled", async () => {
+    as("accountant");
+    const c = paidCharge();
+    await expectRejected(
+      svc.finance.cancelCharge(c.id, { reason: "إلغاء تجريبي" }),
+      "conflict",
+      CHARGE_HAS_ALLOCATIONS,
+    );
+    expect(db.studentCharges.find((x) => x.id === c.id)?.lifecycle).toBe(
+      "active",
+    );
+
+    const paymentIds = new Set(
+      live()
+        .filter((a) => a.chargeId === c.id)
+        .map((a) => a.paymentId),
+    );
+    for (const id of paymentIds) {
+      await svc.finance.cancelPayment(id, { reason: "إدخال خاطئ" });
+    }
+    const cancelled = await svc.finance.cancelCharge(c.id, {
+      reason: "إلغاء بعد إلغاء السند",
+    });
+    expect(cancelled.lifecycle).toBe("cancelled");
+    expect(cancelled.cancelledBy).toBe(seed.users.accountant);
+    expect(db.auditLogs.at(-1)?.action).toBe("charge.cancel");
+  });
+
+  it("branch manager cannot adjust or cancel charges", async () => {
+    as("branchManager");
+    const c = paidCharge();
+    await expectCode(
+      svc.finance.addChargeAdjustment({
+        chargeId: c.id,
+        kind: "late_fee",
+        amountMinor: 500,
+        reason: "غرامة",
+      }),
+      "forbidden",
+    );
+    await expectCode(
+      svc.finance.cancelCharge(c.id, { reason: "إلغاء" }),
       "forbidden",
     );
   });

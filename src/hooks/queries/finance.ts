@@ -6,7 +6,9 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type {
+  CancelChargeInput,
   CancelPaymentInput,
+  CreateChargeAdjustmentInput,
   CreatePaymentInput,
   Id,
 } from "@/shared/schemas";
@@ -75,6 +77,24 @@ export function useCancelPayment() {
   return useMutation({
     mutationFn: ({ id, input }: { id: Id; input: CancelPaymentInput }) =>
       services.finance.cancelPayment(id, input),
+    onSuccess: () => invalidateMoney(qc),
+  });
+}
+
+export function useAddChargeAdjustment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateChargeAdjustmentInput) =>
+      services.finance.addChargeAdjustment(input),
+    onSuccess: () => invalidateMoney(qc),
+  });
+}
+
+export function useCancelCharge() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: Id; input: CancelChargeInput }) =>
+      services.finance.cancelCharge(id, input),
     onSuccess: () => invalidateMoney(qc),
   });
 }

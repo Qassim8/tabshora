@@ -18,6 +18,7 @@ import {
   cancelPayment,
   createPayment,
 } from "@/mocks/ops/payments";
+import { addChargeAdjustment, cancelCharge } from "@/mocks/ops/charges";
 import { activeEnrollment, effectiveAllocations } from "@/mocks/ops/queries";
 import type { CashRepository, FinanceRepository } from "../contracts";
 import { byText, page, type Kernel } from "./kernel";
@@ -27,6 +28,12 @@ export function mockFinance(k: Kernel): FinanceRepository {
     const p = k.db().payments.find((x) => x.id === id);
     if (!p) throw notFound("السند");
     return p;
+  };
+
+  const chargeOrThrow = (id: Id) => {
+    const c = k.db().studentCharges.find((x) => x.id === id);
+    if (!c) throw notFound("القسط");
+    return c;
   };
 
   return {
@@ -160,6 +167,20 @@ export function mockFinance(k: Kernel): FinanceRepository {
           branchId: paymentOrThrow(id).branchId,
         });
         return cancelPayment(k.opContext(), id, input);
+      }),
+
+    addChargeAdjustment: (input) =>
+      k.run(() => {
+        k.require("update", "fees", {
+          branchId: chargeOrThrow(input.chargeId).branchId,
+        });
+        return addChargeAdjustment(k.opContext(), input);
+      }),
+
+    cancelCharge: (id, input) =>
+      k.run(() => {
+        k.require("cancel", "fees", { branchId: chargeOrThrow(id).branchId });
+        return cancelCharge(k.opContext(), id, input);
       }),
   };
 }

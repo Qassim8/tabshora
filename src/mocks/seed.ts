@@ -176,7 +176,7 @@ const ROLE_DEFS: RoleDef[] = [
       ["academic", ["view"]],
       ["students", ["view"]],
       ["guardians", ["view"]],
-      ["fees", ["view", "create", "update"]],
+      ["fees", ["view", "create", "update", "cancel"]],
       ["payments", ["view", "create", "approve", "cancel", "export"]],
       ["cashboxes", ["view", "create", "update"]],
       ["expenses", ["view", "create", "update", "cancel"]],

@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  ADJUSTMENT_EXCEEDS_REMAINING,
   balanceOfCharge,
+  CHARGE_HAS_ALLOCATIONS,
   deriveChargeStatus,
+  FinanceInvariantError,
   openChargesOf,
   studentAccountSummary,
   suggestAllocation,
+  validateAdjustment,
   validateAllocation,
+  validateChargeCancellation,
 } from "./finance";
 import { money } from "./money";
 
@@ -56,10 +61,100 @@ describe("balanceOfCharge", () => {
       ),
     ).toEqual(money(0, "SAR"));
   });
-  it("never goes negative when a discount exceeds the amount", () => {
-    expect(
+  it("throws instead of clamping when a discount exceeds the amount", () => {
+    expect(() =>
       balanceOfCharge(charge(1, 1000, "2026-09-01"), [adj(1, -5000)], []),
-    ).toEqual(money(0, "SAR"));
+    ).toThrow(FinanceInvariantError);
+  });
+  it("throws when a later discount leaves paid above net (no credit)", () => {
+    // Paid 1000 in full, then a 300 discount slipped past the guard.
+    expect(() =>
+      balanceOfCharge(
+        charge(1, 1000, "2026-09-01"),
+        [adj(1, -300)],
+        [alloc(1, 1000)],
+      ),
+    ).toThrow(FinanceInvariantError);
+  });
+  it("the account summary surfaces the same invariant", () => {
+    expect(() =>
+      studentAccountSummary(
+        [charge(1, 1000, "2026-09-01")],
+        [adj(1, -300)],
+        [alloc(1, 1000)],
+        "2026-12-04",
+      ),
+    ).toThrow(FinanceInvariantError);
+  });
+});
+
+describe("validateAdjustment", () => {
+  const c = charge(1, 10000, "2026-09-01");
+  it("accepts a discount within the remaining amount", () => {
+    expect(() =>
+      validateAdjustment(c, [], [alloc(1, 6000)], -4000),
+    ).not.toThrow();
+  });
+  it("rejects a discount larger than the remaining amount", () => {
+    expect(() => validateAdjustment(c, [], [alloc(1, 6000)], -4001)).toThrow(
+      ADJUSTMENT_EXCEEDS_REMAINING,
+    );
+  });
+  it("rejects any discount on a fully paid charge", () => {
+    expect(() => validateAdjustment(c, [], [alloc(1, 10000)], -1)).toThrow(
+      ADJUSTMENT_EXCEEDS_REMAINING,
+    );
+  });
+  it("counts earlier adjustments and reversals", () => {
+    // net 10000-2000 = 8000; paid 5000 then reversed 5000, then 3000.
+    const allocs = [alloc(1, 5000), alloc(1, -5000), alloc(1, 3000)];
+    expect(() =>
+      validateAdjustment(c, [adj(1, -2000)], allocs, -5000),
+    ).not.toThrow();
+    expect(() => validateAdjustment(c, [adj(1, -2000)], allocs, -5001)).toThrow(
+      ADJUSTMENT_EXCEEDS_REMAINING,
+    );
+  });
+  it("accepts a late fee on a paid charge", () => {
+    expect(() =>
+      validateAdjustment(c, [], [alloc(1, 10000)], 500),
+    ).not.toThrow();
+  });
+  it("rejects zero and cancelled charges", () => {
+    expect(() => validateAdjustment(c, [], [], 0)).toThrow();
+    expect(() =>
+      validateAdjustment(
+        charge(1, 10000, "2026-09-01", { lifecycle: "cancelled" }),
+        [],
+        [],
+        -100,
+      ),
+    ).toThrow();
+  });
+});
+
+describe("validateChargeCancellation", () => {
+  const c = charge(1, 10000, "2026-09-01");
+  it("allows a charge with no allocations", () => {
+    expect(() => validateChargeCancellation(c, [])).not.toThrow();
+  });
+  it("allows a charge whose payment was cancelled (reversed)", () => {
+    expect(() =>
+      validateChargeCancellation(c, [alloc(1, 4000), alloc(1, -4000)]),
+    ).not.toThrow();
+  });
+  it("rejects a charge with effective allocations", () => {
+    expect(() => validateChargeCancellation(c, [alloc(1, 1)])).toThrow(
+      CHARGE_HAS_ALLOCATIONS,
+    );
+  });
+  it("rejects an already cancelled charge", () => {
+    expect(() =>
+      validateChargeCancellation(
+        charge(1, 10000, "2026-09-01", { lifecycle: "cancelled" }),
+        [],
+      ),
+    ).toThrow();
   });
 });
 

@@ -9,8 +9,11 @@ import type {
   AttendanceSheet,
   AuditLogItem,
   Branch,
+  CancelChargeInput,
   CancelPaymentInput,
   CashboxWithBalance,
+  ChargeAdjustment,
+  CreateChargeAdjustmentInput,
   CashMovement,
   CreatePaymentInput,
   Currency,
@@ -28,6 +31,7 @@ import type {
   ListParams,
   Paginated,
   Payment,
+  StudentCharge,
   PaymentListItem,
   PaymentStatus,
   RegisterStudentInput,
@@ -119,6 +123,12 @@ export interface FinanceRepository {
   createPayment(input: CreatePaymentInput): Promise<Payment>;
   approvePayment(id: Id): Promise<Payment>;
   cancelPayment(id: Id, input: CancelPaymentInput): Promise<Payment>;
+  /** Rejected if a discount would take the net below what was paid (DEC-010). */
+  addChargeAdjustment(
+    input: CreateChargeAdjustmentInput,
+  ): Promise<ChargeAdjustment>;
+  /** Rejected while payments are effectively allocated to the charge. */
+  cancelCharge(id: Id, input: CancelChargeInput): Promise<StudentCharge>;
 }
 
 /* ---------- cash & expenses ---------- */
