@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Claude
+.claude/worktrees/
+.claude/settings.local.json
+
+# Env
+.env
+.env.*
+!.env.example
