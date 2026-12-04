@@ -3,9 +3,11 @@ import {
   add,
   convert,
   CurrencyMismatchError,
+  currencySymbol,
   formatMoney,
   fromMinor,
   money,
+  normalizeDecimalInput,
   registerCurrencies,
   sub,
   toMinor,
@@ -127,5 +129,18 @@ describe("formatMoney", () => {
     expect(formatMoney(money(123450, "SAR"))).toContain("1,234.50");
     expect(formatMoney(money(1500, "KWD"))).toContain("1.500");
     expect(formatMoney(money(15, "JPY"))).toMatch(/15(?![.\d])/);
+  });
+});
+
+describe("input helpers", () => {
+  it("uses the catalog symbol, then Intl", () => {
+    expect(currencySymbol("SAR")).toBe("ر.س");
+    expect(currencySymbol("EUR")).toBe("€");
+  });
+
+  it("normalizes Arabic digits and separators", () => {
+    expect(normalizeDecimalInput("١٬٢٣٤٫٥٠")).toBe("1234.50");
+    expect(normalizeDecimalInput("۱۲ ۳")).toBe("123");
+    expect(normalizeDecimalInput("1,500.25")).toBe("1500.25");
   });
 });

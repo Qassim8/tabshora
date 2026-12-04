@@ -54,3 +54,18 @@ export const weekdayAr = (date: IsoDate): string =>
   new Intl.DateTimeFormat("ar", { weekday: "long", timeZone: "UTC" }).format(
     new Date(`${date}T00:00:00Z`),
   );
+
+/** Readable Arabic date with Latin digits, e.g. "الخميس 4 ديسمبر 2026". */
+export function formatDateAr(date: IsoDate): string {
+  const parts = new Intl.DateTimeFormat("ar-u-nu-latn", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    // The calendar date itself: no zone shift (DEC-011).
+    timeZone: "UTC",
+  }).formatToParts(new Date(`${date}T00:00:00Z`));
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")}`;
+}

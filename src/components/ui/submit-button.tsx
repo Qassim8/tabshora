@@ -1,0 +1,39 @@
+import { useFormState } from "react-hook-form";
+import { Button, type ButtonProps } from "@/components/ui/button";
+import { DisabledReason } from "@/components/ui/disabled-reason";
+import { useContextWriteAccess } from "@/hooks/useContextWriteAccess";
+
+type SubmitButtonProps = Omit<ButtonProps, "type" | "loading" | "asChild"> & {
+  /** false for forms that do not write (search, filters). Default true. */
+  writes?: boolean;
+};
+
+/**
+ * Submit button for a <Form>: busy while submitting (the Form also ignores
+ * repeat submits), and disabled with a reason in a read-only context.
+ */
+function SubmitButton({
+  writes = true,
+  disabled,
+  children = "حفظ",
+  ...props
+}: SubmitButtonProps) {
+  const { isSubmitting } = useFormState();
+  const { canWrite, reason } = useContextWriteAccess();
+  const blocked = writes && !canWrite;
+
+  return (
+    <DisabledReason reason={blocked ? reason : null}>
+      <Button
+        type="submit"
+        loading={isSubmitting}
+        disabled={disabled || blocked}
+        {...props}
+      >
+        {children}
+      </Button>
+    </DisabledReason>
+  );
+}
+
+export { SubmitButton, type SubmitButtonProps };

@@ -31,6 +31,35 @@ export function currencyDecimals(code: CurrencyCode): number {
   );
 }
 
+/** Display symbol: the catalog's, otherwise Intl's narrow symbol, else the code. */
+export function currencySymbol(
+  code: CurrencyCode,
+  locale = "ar-u-nu-latn",
+): string {
+  const known = catalog.get(code);
+  if (known) return known.symbol;
+  const part = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: code,
+    currencyDisplay: "narrowSymbol",
+  })
+    .formatToParts(0)
+    .find((p) => p.type === "currency");
+  return part?.value ?? code;
+}
+
+/**
+ * Keyboard input -> plain decimal text: Arabic-Indic/Persian digits become
+ * Latin, "٫" becomes ".", grouping separators and spaces are dropped.
+ */
+export function normalizeDecimalInput(text: string): string {
+  return text
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/٫/g, ".")
+    .replace(/[,٬\s]/g, "");
+}
+
 /* ---------- conversions between major/minor ---------- */
 
 const DECIMAL = /^(-)?(\d+)(?:\.(\d+))?$/;

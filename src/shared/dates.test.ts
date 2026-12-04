@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Timezone } from "./schemas";
-import { effectiveTimezone, today, yearsBetween } from "./dates";
+import { effectiveTimezone, formatDateAr, today, yearsBetween } from "./dates";
 
 describe("dates", () => {
   it("counts whole years", () => {
@@ -41,5 +41,12 @@ describe("today(timezone)", () => {
   it("schema rejects unknown zones", () => {
     expect(Timezone.safeParse("Asia/Riyadh").success).toBe(true);
     expect(Timezone.safeParse("Mars/Olympus").success).toBe(false);
+  });
+});
+
+describe("formatDateAr", () => {
+  it("reads the calendar date in Arabic with Latin digits", () => {
+    expect(formatDateAr("2026-12-03")).toBe("الخميس 3 ديسمبر 2026");
+    expect(formatDateAr("2027-01-01")).toBe("الجمعة 1 يناير 2027");
   });
 });
