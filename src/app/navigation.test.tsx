@@ -1,0 +1,126 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import { createQueryClient } from "@/lib/queryClient";
+import { setActorProvider } from "@/services";
+import { resetDb } from "@/mocks/db";
+import type { Seed } from "@/mocks/seed";
+import type { Grant } from "@/shared/schemas";
+import { useAppContext } from "@/stores/appContext";
+import { useMe } from "@/hooks/queries";
+import { UiProviders } from "@/test/render";
+import { navSections } from "./navigation";
+import { SidebarNav } from "./shell/SidebarNav";
+
+const grant = (resource: Grant["resource"]): Grant => ({
+  resource,
+  action: "view",
+  scopeType: "school",
+  scopeId: null,
+});
+
+const ids = (sections: ReturnType<typeof navSections>) =>
+  sections.flatMap((s) => s.items.map((i) => i.id));
+
+describe("navSections", () => {
+  it("shows only pages without a permission to a user with no grants", () => {
+    expect(ids(navSections([], { includePlanned: false }))).toEqual([
+      "dashboard",
+      "settings",
+    ]);
+  });
+
+  it("adds the pages a grant opens, in the §15 group order", () => {
+    const sections = navSections([grant("students"), grant("fees")], {
+      includePlanned: false,
+    });
+    expect(sections.map((s) => s.id)).toEqual([
+      "home",
+      "students",
+      "finance",
+      "settings",
+    ]);
+    expect(ids(sections)).toContain("students");
+    expect(ids(sections)).toContain("fees");
+    expect(ids(sections)).not.toContain("teachers");
+  });
+
+  it("never lists planned pages outside development", () => {
+    const all = [grant("payments"), grant("reports")];
+    expect(ids(navSections(all, { includePlanned: false }))).not.toContain(
+      "payments",
+    );
+    expect(ids(navSections(all, { includePlanned: true }))).toEqual(
+      expect.arrayContaining(["payments", "reports"]),
+    );
+  });
+
+  it("keeps detail pages out of the menu", () => {
+    expect(
+      ids(navSections([grant("students")], { includePlanned: true })),
+    ).not.toContain("student-profile");
+  });
+});
+
+describe("<SidebarNav> per user", () => {
+  let seed: Seed;
+
+  beforeEach(() => {
+    seed = resetDb();
+    setActorProvider(() => useAppContext.getState().currentUserId);
+  });
+
+  function Ready() {
+    return useMe().isSuccess ? <span>ready</span> : null;
+  }
+
+  const renderAs = (userId: string) => {
+    useAppContext.setState({
+      currentUserId: userId,
+      branch: "all",
+      academicYearId: seed.scenarios.currentYear,
+    });
+    return render(
+      <QueryClientProvider client={createQueryClient()}>
+        <UiProviders>
+          <MemoryRouter>
+            <Ready />
+            <SidebarNav />
+          </MemoryRouter>
+        </UiProviders>
+      </QueryClientProvider>,
+    );
+  };
+
+  it("hides finance and staff pages from a teacher", async () => {
+    renderAs(seed.users.teacher);
+    await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
+    const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
+    expect(
+      within(nav).getByRole("link", { name: /قائمة الطلاب/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(nav).getByRole("link", { name: /الحضور/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(nav).queryByRole("link", { name: /^الرسوم$/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(nav).queryByRole("link", { name: /المعلمون/ }),
+    ).not.toBeInTheDocument();
+    expect(within(nav).queryByText("الرواتب")).not.toBeInTheDocument();
+  });
+
+  it("shows them to the owner", async () => {
+    renderAs(seed.users.owner);
+    await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
+    const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
+    expect(
+      within(nav).getByRole("link", { name: /^الرسوم$/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(nav).getByRole("link", { name: /المعلمون/ }),
+    ).toBeInTheDocument();
+  });
+});
