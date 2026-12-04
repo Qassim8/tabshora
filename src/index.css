@@ -1,1 +1,136 @@
 @import "tailwindcss";
+
+a.active {
+  @apply text-emerald-600 bg-green-100/70 border-s-4 border-s-emerald-600 rounded-xl;
+}
+.container {
+  @apply mx-auto px-8;
+}
+.card-container {
+  @apply p-3 bg-white shadow border border-slate-200 rounded-3xl;
+}
+
+/* إزالة الحدود القديمة */
+.rbc-calendar {
+  font-family: inherit;
+}
+
+/* إزالة الإطار الرئيسي */
+.rbc-month-view {
+  border: none !important;
+}
+
+/* أسماء الأيام */
+.rbc-header {
+  margin-bottom: 10px !important;
+  border: none !important;
+  padding: 15px;
+  font-size: 12px !important;
+  font-weight: 500;
+  color: oklch(70.4% 0.04 256.788);
+}
+
+/* صفوف الشهر */
+.rbc-month-row {
+  border: none !important;
+}
+
+/* كل خلية يوم */
+.rbc-day-bg {
+  margin: 2px;
+  border: 1px solid oklch(95.006% 0.0098 253.018) !important;
+  border-radius: 12px;
+  background: transparent !important;
+}
+
+/* تاريخ اليوم فقط */
+.rbc-today {
+  background: transparent !important;
+  border: 2px solid #68db92 !important;
+}
+
+/* رقم اليوم */
+.rbc-date-cell {
+  position: relative;
+  padding: 10px;
+  text-align: start !important;
+}
+
+.rbc-date-cell button {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+/* إخفاء الأيام خارج الشهر */
+.rbc-off-range,
+.rbc-off-range-bg {
+  opacity: 0 !important;
+  pointer-events: none;
+  border: none !important;
+  background: transparent !important;
+}
+
+/* نقطة الحضور */
+.rbc-event {
+  position: absolute !important;
+
+  width: 10px !important;
+  height: 10px !important;
+
+  bottom: 2px !important;
+  right: 8px !important;
+
+  border-radius: 9999px !important;
+
+  margin-top: 30px !important;
+  padding: 0 !important;
+  min-height: auto !important;
+  border: none !important;
+}
+
+/* إزالة النص داخل النقطة */
+.rbc-event-content {
+  display: none;
+}
+
+.rbc-toolbar {
+  margin-bottom: 30px;
+}
+
+.rbc-toolbar button {
+  border: 1px solid #e2e8f0 !important;
+  background: #fff !important;
+  border-radius: 12px;
+  padding: 10px 15px;
+}
+
+.rbc-toolbar button:hover {
+  background: #f8fafc !important;
+}
+
+.rbc-active {
+  background: transparent !important;
+  color: inherit !important;
+}
+.rbc-day-bg:hover {
+  background: #f8fafc !important;
+  transition: 0.3s;
+}
+.rbc-event {
+  animation: pulse 2s infinite !important;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

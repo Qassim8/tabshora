@@ -1,0 +1,160 @@
+import { useState } from "react";
+import Title from "../components/Title";
+
+const Settings = () => {
+  const [theme, setTheme] = useState("default");
+
+  return (
+    <main className="container pb-10">
+      <Title
+        title="الإعدادات"
+        desc="تعديل معلومات الحساب والمدرسة وتفضيلات العرض"
+        page="إعداد"
+      />
+
+      <div className="mt-10 space-y-5">
+        <section className="bg-white border border-slate-200 rounded-3xl shadow p-6">
+          <div>
+            <h2 className="text-xl font-bold">معلومات الملف الشخصي</h2>
+            <p className="text-slate-500 mt-1">
+              الاسم والبريد والعنوان ورقم الهاتف
+            </p>
+          </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            <label className="space-y-2 text-sm text-slate-700">
+              الاسم الكامل
+              <input
+                type="text"
+                placeholder="أ. فاطمة الصادق"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+              />
+            </label>
+            <label className="space-y-2 text-sm text-slate-700">
+              البريد الإلكتروني
+              <input
+                type="email"
+                placeholder="fatima@example.com"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+              />
+            </label>
+            <label className="space-y-2 text-sm text-slate-700">
+              العنوان
+              <input
+                type="text"
+                placeholder="الرياض، المملكة العربية السعودية"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+              />
+            </label>
+            <label className="space-y-2 text-sm text-slate-700">
+              رقم الهاتف
+              <input
+                type="tel"
+                placeholder="0501234567"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className="bg-white border border-slate-200 rounded-3xl shadow p-6">
+          <div>
+            <h2 className="text-xl font-bold">معلومات المدرسة</h2>
+            <p className="text-slate-500 mt-1">
+              اسم المدرسة، البريد، الموقع، وتوقيع المدير
+            </p>
+          </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            <label className="space-y-2 text-sm text-slate-700">
+              اسم المدرسة
+              <input
+                type="text"
+                placeholder="مدرسة النور الدولية"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+              />
+            </label>
+            <label className="space-y-2 text-sm text-slate-700">
+              بريد المدرسة
+              <input
+                type="email"
+                placeholder="info@school.com"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+              />
+            </label>
+            <label className="space-y-2 text-sm text-slate-700">
+              الموقع الإلكتروني
+              <input
+                type="url"
+                placeholder="www.schoolwebsite.com"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+              />
+            </label>
+            <label className="space-y-2 text-sm text-slate-700">
+              توقيع المدير
+              <input
+                type="text"
+                placeholder="أ. خالد القرشي"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500"
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className="bg-white border border-slate-200 rounded-3xl shadow p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold">الثيم والعرض</h2>
+              <p className="text-slate-500 mt-1">
+                اختر الوضع الداكن أو الفاتح أو الافتراضي للعرض
+              </p>
+            </div>
+            <div className="rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+              الوضع الحالي:{" "}
+              {theme === "dark"
+                ? "داكن"
+                : theme === "light"
+                  ? "فاتح"
+                  : "افتراضي"}
+            </div>
+          </div>
+          <div className="mt-6 flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              onClick={() => setTheme("dark")}
+              className={`rounded-2xl border border-slate-200 px-5 py-3 text-sm font-semibold transition ${
+                theme === "dark"
+                  ? "bg-emerald-600 text-white"
+                  : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              داكن
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("light")}
+              className={`rounded-2xl border border-slate-200 px-5 py-3 text-sm font-semibold transition ${
+                theme === "light"
+                  ? "bg-emerald-600 text-white"
+                  : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              فاتح
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("default")}
+              className={`rounded-2xl border border-slate-200 px-5 py-3 text-sm font-semibold transition ${
+                theme === "default"
+                  ? "bg-emerald-600 text-white"
+                  : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              افتراضي
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+};
+
+export default Settings;

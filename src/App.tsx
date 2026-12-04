@@ -1,8 +1,28 @@
+import { BrowserRouter, Route, Routes } from "react-router";
+import Layout from "./pages/Layout";
+import Dashboard from "./pages/Dashboard";
+import Attendance from "./pages/Attendance";
+import Students from "./pages/Students";
+import Teachers from "./pages/Teachers";
+import Classes from "./pages/Classes";
+import Fees from "./pages/Fees";
+import Settings from "./pages/Settings";
+
 function App() {
   return (
-    <>
-      <h1 className="font-extrabold">Salam</h1>
-    </>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/dashboard" element={<Layout />}>
+          <Route index element={<Dashboard />} />
+          <Route path="attendance" element={<Attendance />} />
+          <Route path="students" element={<Students />} />
+          <Route path="teachers" element={<Teachers />} />
+          <Route path="classes" element={<Classes />} />
+          <Route path="fees" element={<Fees />} />
+          <Route path="settings" element={<Settings />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   );
 }
 
