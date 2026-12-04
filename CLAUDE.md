@@ -73,3 +73,8 @@ npm run test       # Vitest (jsdom + Testing Library)
 ```
 
 شغّل lint و typecheck و test قبل أي التزام.
+
+## ديون تقنية معروفة
+
+- تحذير الكونسول "outdated JSX transform" مصدره `uncontrollable@7` عبر react-big-calendar؛ في التطوير فقط، ويُزال باستبدال التقويم في برومبت الحضور.
+- استبدال react-big-calendar بشبكة شهر من مكوناتنا عند بناء وحدة الحضور، وحذف react-big-calendar و @types/react-big-calendar وقواعد .rbc-* من index.css.
