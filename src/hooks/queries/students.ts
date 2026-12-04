@@ -15,7 +15,10 @@ import { hasYear, useQueryScope, yearOf } from "./scope";
 
 type Scoped<T> = Omit<T, "branchId" | "academicYearId">;
 
-export function useStudents(params: Scoped<StudentListParams> = {}) {
+export function useStudents(
+  params: Scoped<StudentListParams> = {},
+  options: { enabled?: boolean } = {},
+) {
   const s = useQueryScope();
   return useQuery({
     queryKey: queryKeys.students.list(s, params),
@@ -25,7 +28,7 @@ export function useStudents(params: Scoped<StudentListParams> = {}) {
         branchId: s.branchId,
         academicYearId: yearOf(s),
       }),
-    enabled: hasYear(s),
+    enabled: hasYear(s) && (options.enabled ?? true),
     placeholderData: keepPreviousData,
   });
 }

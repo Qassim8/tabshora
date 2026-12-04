@@ -56,7 +56,11 @@ function Pagination({
       )}
     >
       <p aria-live="polite" className="tabular">
-        عرض {from}–{to} من {total}
+        عرض{" "}
+        <bdi dir="ltr">
+          {from}–{to}
+        </bdi>{" "}
+        من {total}
       </p>
 
       <div className="flex items-center gap-4">

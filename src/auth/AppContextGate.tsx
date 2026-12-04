@@ -95,7 +95,7 @@ export function AppContextGate({ children }: { children: ReactNode }) {
 }
 
 const Shell = ({ children }: { children: ReactNode }) => (
-  <div className="flex min-h-screen items-center justify-center bg-slate-50 text-slate-500">
+  <div className="flex min-h-dvh items-center justify-center bg-background text-body text-muted-foreground">
     {children}
   </div>
 );

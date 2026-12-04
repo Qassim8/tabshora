@@ -1,0 +1,127 @@
+import { useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { FlaskConicalIcon, LogOutIcon, UserRoundIcon } from "lucide-react";
+import { dataSource } from "@/services";
+import { useDemoUsers, useMe } from "@/hooks/queries";
+import { useAppContext } from "@/stores/appContext";
+import { runDiscardingChanges } from "@/stores/unsavedChanges";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+const demoMode = import.meta.env.DEV && dataSource === "mock";
+
+const initials = (name: string): string =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("");
+
+/** Account menu; in development with mock data, also the demo-user switch. */
+export function UserMenu() {
+  const me = useMe();
+  const navigate = useNavigate();
+  const name = me.data?.user.fullName ?? "";
+  const roles = me.data?.roles.map((r) => r.name).join("، ") ?? "";
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`حساب ${name}`}
+        className="flex items-center gap-2 rounded-full p-0.5 focus-visible:ring-[3px] focus-visible:ring-context-foreground/30 focus-visible:outline-none lg:rounded-md lg:pe-2.5"
+      >
+        <Avatar className="size-8 border border-context-foreground/20">
+          <AvatarFallback className="bg-context-foreground/15 text-small text-context-foreground">
+            {initials(name)}
+          </AvatarFallback>
+        </Avatar>
+        <span className="grid text-start max-lg:hidden">
+          <span className="max-w-40 truncate text-small font-medium">
+            {name}
+          </span>
+          {demoMode && (
+            <span className="text-caption text-context-foreground/70">
+              مستخدم تجريبي
+            </span>
+          )}
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel className="grid gap-0.5">
+          <span className="truncate">{name}</span>
+          <span className="truncate text-caption font-normal text-muted-foreground">
+            {roles}
+          </span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem onSelect={() => navigate("/settings")}>
+            <UserRoundIcon />
+            الملف الشخصي والإعدادات
+          </DropdownMenuItem>
+          {demoMode && <DevUserSwitch />}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => runDiscardingChanges(() => navigate("/login"))}
+        >
+          <LogOutIcon />
+          تسجيل الخروج
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Development + mock data only: act as one of the demo users. */
+function DevUserSwitch() {
+  const { currentUserId, setCurrentUser } = useAppContext();
+  const users = useDemoUsers(demoMode);
+  const qc = useQueryClient();
+
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <FlaskConicalIcon />
+        التبديل إلى مستخدم تجريبي
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-72">
+        <DropdownMenuRadioGroup
+          value={currentUserId ?? ""}
+          onValueChange={(id) =>
+            runDiscardingChanges(() => {
+              // Drop the previous user's cached data before switching.
+              qc.clear();
+              setCurrentUser(id);
+            })
+          }
+        >
+          {users.data?.map((u) => (
+            <DropdownMenuRadioItem key={u.id} value={u.id}>
+              <span className="grid">
+                <span>{u.fullName}</span>
+                <span className="text-caption text-muted-foreground">
+                  {u.roleNames.join("، ")}
+                </span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}

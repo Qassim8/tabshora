@@ -8,6 +8,7 @@ import {
 } from "react-hook-form";
 import { AlertCircleIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTrackUnsaved } from "@/stores/unsavedChanges";
 
 type FormProps<T extends FieldValues> = Omit<
   ComponentProps<"form">,
@@ -19,16 +20,25 @@ type FormProps<T extends FieldValues> = Omit<
    * click, Enter twice). A thrown error becomes the form's root error.
    */
   onSubmit: SubmitHandler<T>;
+  /**
+   * Ask before switching branch/year or leaving the page while edited.
+   * Default true; turn off for filter/search forms.
+   */
+  trackUnsaved?: boolean;
 };
 
 /** RHF provider + <form> with a double-submit guard. */
 function Form<T extends FieldValues>({
   form,
   onSubmit,
+  trackUnsaved = true,
   className,
   children,
   ...props
 }: FormProps<T>) {
+  const { isDirty, isSubmitSuccessful } = form.formState;
+  useTrackUnsaved(trackUnsaved && isDirty && !isSubmitSuccessful);
+
   // A ref, not state: two submit events can arrive before a re-render.
   const inFlight = useRef(false);
 

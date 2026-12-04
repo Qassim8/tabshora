@@ -100,8 +100,12 @@ function SelectLabel({
 function SelectItem({
   className,
   children,
+  hint,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Item>) {
+}: React.ComponentProps<typeof SelectPrimitive.Item> & {
+  /** Shown in the list only, not in the trigger ("الحالي", "مؤرشف"). */
+  hint?: React.ReactNode;
+}) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -120,6 +124,11 @@ function SelectItem({
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      {hint && (
+        <span className="ms-auto text-caption text-muted-foreground">
+          {hint}
+        </span>
+      )}
     </SelectPrimitive.Item>
   );
 }

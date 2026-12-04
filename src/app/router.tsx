@@ -1,0 +1,100 @@
+import { createBrowserRouter, type RouteObject } from "react-router";
+import { AppContextGate } from "@/auth/AppContextGate";
+import { activeRoutes } from "./navigation";
+import { RequirePermission } from "./guards/RequirePermission";
+import { AppShell, type RouteHandle } from "./shell/AppShell";
+import RouteError from "./pages/RouteError";
+import { LegacyRedirect, PageFallback } from "./pages/RouteParts";
+import type { AppRoute } from "./routes";
+
+/** Every page is its own chunk, loaded on first visit. */
+function toRouteObject(route: AppRoute): RouteObject {
+  const handle: RouteHandle = { title: route.title };
+  const path = route.path === "/" ? undefined : route.path.slice(1);
+  const base = path === undefined ? { index: true as const } : { path };
+  const { page } = route;
+
+  if (route.status === "planned" || !page) {
+    return {
+      ...base,
+      handle,
+      lazy: async () => {
+        const { default: Planned } = await import("./pages/Planned");
+        return {
+          Component: () => (
+            <RequirePermission route={route}>
+              <Planned route={route} />
+            </RequirePermission>
+          ),
+        };
+      },
+    };
+  }
+
+  return {
+    ...base,
+    handle,
+    lazy: async () => {
+      const { default: Page } = await page();
+      return {
+        Component: () => (
+          <RequirePermission route={route}>
+            <Page />
+          </RequirePermission>
+        ),
+      };
+    },
+  };
+}
+
+const devRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: "dev/ui",
+        handle: { title: "مكتبة المكونات" } satisfies RouteHandle,
+        lazy: async () => ({
+          Component: (await import("./dev/UiShowcase")).default,
+        }),
+      },
+    ]
+  : [];
+
+export const routes: RouteObject[] = [
+  {
+    path: "/login",
+    handle: { title: "تسجيل الدخول" } satisfies RouteHandle,
+    errorElement: <RouteError />,
+    lazy: async () => ({
+      Component: (await import("./pages/Login")).default,
+    }),
+  },
+  { path: "/dashboard/*", element: <LegacyRedirect /> },
+  {
+    path: "/",
+    element: (
+      <AppContextGate>
+        <AppShell />
+      </AppContextGate>
+    ),
+    errorElement: <RouteError />,
+    hydrateFallbackElement: <PageFallback />,
+    children: [
+      {
+        errorElement: <RouteError />,
+        children: [
+          ...activeRoutes().map(toRouteObject),
+          ...devRoutes,
+          {
+            path: "*",
+            handle: { title: "الصفحة غير موجودة" } satisfies RouteHandle,
+            lazy: async () => ({
+              Component: (await import("./pages/NotFound")).default,
+            }),
+          },
+        ],
+      },
+    ],
+  },
+];
+
+export const createAppRouter = () => createBrowserRouter(routes);
