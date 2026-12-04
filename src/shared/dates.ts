@@ -1,10 +1,26 @@
-import type { IsoDate } from "./schemas";
+import type { IsoDate, Timezone } from "./schemas";
 
-const pad = (n: number) => String(n).padStart(2, "0");
+/**
+ * "Today" as "YYYY-MM-DD" in the given IANA zone (DEC-011): never the
+ * browser's or the server's own date. `now` is injectable for tests.
+ */
+export function today(timezone: Timezone, now: Date = new Date()): IsoDate {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
 
-/** Local calendar date as "YYYY-MM-DD" (no UTC shift). */
-export const localToday = (d: Date = new Date()): IsoDate =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** Branch zone if set, otherwise the school's. */
+export const effectiveTimezone = (
+  school: { timezone: Timezone },
+  branch?: { timezone: Timezone | null } | null,
+): Timezone => branch?.timezone ?? school.timezone;
 
 /** Whole years between two calendar dates (age, years of service). */
 export function yearsBetween(from: IsoDate, to: IsoDate): number {

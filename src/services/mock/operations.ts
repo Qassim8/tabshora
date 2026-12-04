@@ -71,7 +71,7 @@ export function mockAttendance(k: Kernel): AttendanceRepository {
           branchId: section.branchId,
           sectionId: section.id,
         });
-        return saveAttendance(k.opContext(), input);
+        return saveAttendance(k.opContext(section.branchId), input);
       }),
   };
 }
@@ -207,6 +207,8 @@ export function mockDashboard(k: Kernel): DashboardRepository {
         )
           throw forbidden();
         const inBranch = (b: string) => branchId === null || b === branchId;
+        // One branch: its zone; all branches: the school's zone (DEC-011).
+        const asOf = k.today(branchId);
 
         const enrollments = db.enrollments.filter(
           (e) =>
@@ -270,7 +272,7 @@ export function mockDashboard(k: Kernel): DashboardRepository {
         const enrollmentByMonth: { month: string; count: number }[] = [];
         if (year) {
           const cursor = new Date(`${year.startDate.slice(0, 7)}-01T00:00:00Z`);
-          const end = k.today() < year.endDate ? k.today() : year.endDate;
+          const end = asOf < year.endDate ? asOf : year.endDate;
           while (cursor.toISOString().slice(0, 10) <= end) {
             const monthEnd = new Date(
               Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 0),
@@ -300,7 +302,7 @@ export function mockDashboard(k: Kernel): DashboardRepository {
           charges,
           db.chargeAdjustments.filter((a) => cids.has(a.chargeId)),
           effectiveAllocations(db).filter((a) => cids.has(a.chargeId)),
-          k.today(),
+          asOf,
         );
 
         const canAudit = can(grants, "view", "audit_log");

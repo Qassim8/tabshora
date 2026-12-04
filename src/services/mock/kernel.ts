@@ -21,7 +21,7 @@ import {
 } from "@/shared/permissions";
 import type { PermissionAction, Resource } from "@/shared/schemas";
 import type { MockDb, OpContext } from "@/mocks/types";
-import { localToday } from "@/shared/dates";
+import { effectiveTimezone, today as todayIn } from "@/shared/dates";
 
 export type MockOptions = {
   getDb: () => MockDb;
@@ -32,8 +32,8 @@ export type MockOptions = {
   maxDelay?: number;
   /** 0..1 chance that a call fails with a network error. */
   failRate?: number;
-  /** School-local "today". */
-  today?: () => IsoDate;
+  /** Clock; "today" is derived from it in the school/branch zone (DEC-011). */
+  now?: () => Date;
   random?: () => number;
 };
 
@@ -44,7 +44,16 @@ export function createKernel(opts: MockOptions) {
   const max = opts.maxDelay ?? 600;
   const failRate = opts.failRate ?? 0;
   const random = opts.random ?? Math.random;
-  const today = opts.today ?? localToday;
+  const clock = opts.now ?? (() => new Date());
+
+  /** "Today" in the branch's zone (school zone when branchId is null). */
+  function today(branchId: Id | null = null): IsoDate {
+    const db = opts.getDb();
+    const branch = branchId
+      ? db.branches.find((b) => b.id === branchId)
+      : undefined;
+    return todayIn(effectiveTimezone(db.school, branch), clock());
+  }
 
   const sleep = (ms: number) =>
     ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve();
@@ -102,13 +111,14 @@ export function createKernel(opts: MockOptions) {
     return { ...f, actor: a };
   }
 
-  function opContext(): OpContext {
+  /** Pass the branch the operation belongs to, so ctx.today is its date. */
+  function opContext(branchId: Id | null = null): OpContext {
     const a = actor();
     return {
       db: opts.getDb(),
       actorId: a.user.id,
-      now: new Date().toISOString(),
-      today: today(),
+      now: clock().toISOString(),
+      today: today(branchId),
       newId: () => crypto.randomUUID(),
     };
   }

@@ -12,6 +12,23 @@ export type IsoDate = z.infer<typeof IsoDate>;
 export const IsoDateTime = z.iso.datetime({ offset: true });
 export type IsoDateTime = z.infer<typeof IsoDateTime>;
 
+const isTimezone = (tz: string): boolean => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** IANA time zone, e.g. "Asia/Riyadh". Decides what "today" is (DEC-011). */
+export const Timezone = z
+  .string()
+  .min(1)
+  .refine(isTimezone, "منطقة زمنية غير صالحة");
+export type Timezone = z.infer<typeof Timezone>;
+export const DEFAULT_TIMEZONE: Timezone = "Asia/Riyadh";
+
 /** ISO 4217 code. Currencies are keyed by code, not UUID. */
 export const CurrencyCode = z.string().regex(/^[A-Z]{3}$/);
 export type CurrencyCode = z.infer<typeof CurrencyCode>;

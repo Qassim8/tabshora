@@ -10,23 +10,27 @@ import { QueryState } from "@/components/ui/QueryState";
 import { useEmployees } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { usePermission } from "@/auth/usePermission";
-import { localToday, yearsBetween } from "@/shared/dates";
-import type { EmployeeListItem } from "@/shared/schemas";
+import { yearsBetween } from "@/shared/dates";
+import { useToday } from "@/hooks/useToday";
+import type { EmployeeListItem, IsoDate } from "@/shared/schemas";
 
 /** One page is enough for a single school; paging is a later UI decision. */
 const PAGE_SIZE = 100;
 
-const experienceOf = (t: EmployeeListItem): number =>
-  yearsBetween(t.hireDate, localToday());
+const experienceOf = (t: EmployeeListItem, today: IsoDate): number =>
+  yearsBetween(t.hireDate, today);
 
 /** Bridges the read model to the legacy (Formik) modals until they move to RHF + Zod. */
-const teacherToFormValues = (t: EmployeeListItem): TeacherFormValues => ({
+const teacherToFormValues = (
+  t: EmployeeListItem,
+  today: IsoDate,
+): TeacherFormValues => ({
   name: t.fullName,
   email: t.email ?? "",
   phone: t.phone ?? "",
   specialist: t.specialty ?? "",
   joined: t.hireDate,
-  experience: String(experienceOf(t)),
+  experience: String(experienceOf(t, today)),
 });
 
 const Teachers = () => {
@@ -38,6 +42,7 @@ const Teachers = () => {
   const [search, setSearch] = useState("");
   const [specialty, setSpecialty] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim());
+  const today = useToday();
 
   const canCreate = usePermission("create", "employees");
   const canUpdate = usePermission("update", "employees");
@@ -95,7 +100,7 @@ const Teachers = () => {
                   <TeacherCard
                     name={t.fullName}
                     email={t.email}
-                    experienceYears={experienceOf(t)}
+                    experienceYears={experienceOf(t, today)}
                     phone={t.phone}
                     specialty={t.specialty}
                     hireDate={t.hireDate}
@@ -146,7 +151,7 @@ const Teachers = () => {
         <TeacherInfoModal
           open={openView}
           onClose={() => setOpenView(false)}
-          teacher={teacherToFormValues(selected)}
+          teacher={teacherToFormValues(selected, today)}
         />
       )}
 
@@ -154,7 +159,7 @@ const Teachers = () => {
         <EditTeacherModal
           open={openEdit}
           onClose={() => setOpenEdit(false)}
-          initialValues={teacherToFormValues(selected)}
+          initialValues={teacherToFormValues(selected, today)}
           onSubmit={(v) => {
             // Legacy form: not wired to a mutation until it moves to RHF + Zod.
             console.log("edit teacher", v);

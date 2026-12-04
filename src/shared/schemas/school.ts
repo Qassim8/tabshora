@@ -4,10 +4,12 @@ import {
   auditFields,
   CurrencyCode,
   DecimalString,
+  DEFAULT_TIMEZONE,
   Id,
   IsoDate,
   IsoDateTime,
   systemKeys,
+  Timezone,
 } from "./common";
 
 export const Currency = z.object({
@@ -28,6 +30,8 @@ export const SchoolSettings = z.object({
   address: z.string().nullable(),
   /** Currency used for school-wide consolidated reports. */
   referenceCurrency: CurrencyCode,
+  /** IANA zone for "today" (due dates, attendance). Branches may override. */
+  timezone: Timezone.default(DEFAULT_TIMEZONE),
   ...auditFields,
 });
 export type SchoolSettings = z.infer<typeof SchoolSettings>;
@@ -46,6 +50,8 @@ export const Branch = z.object({
   genderPolicy: GenderPolicy,
   /** null = inherit the school's reference currency. */
   operatingCurrency: CurrencyCode.nullable(),
+  /** null = inherit the school's timezone. */
+  timezone: Timezone.nullable().default(null),
   ...auditFields,
   ...archiveFields,
 });

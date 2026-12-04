@@ -26,7 +26,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
         const rows = studentListItems(
           k.db(),
           params.academicYearId,
-          k.today(),
+          (branchId) => k.today(branchId),
         ).filter(
           (s) =>
             allows(f, { branchId: s.branchId, sectionId: s.sectionId }) &&
@@ -96,7 +96,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
           branchId: section.branchId,
           sectionId: section.id,
         });
-        return registerStudent(k.opContext(), input);
+        return registerStudent(k.opContext(section.branchId), input);
       }),
 
     update: (id, input) =>
@@ -106,7 +106,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
           branchId: enr?.branchId,
           sectionId: enr?.sectionId,
         });
-        return updateStudent(k.opContext(), id, input);
+        return updateStudent(k.opContext(enr?.branchId ?? null), id, input);
       }),
 
     searchGuardians: (query) =>

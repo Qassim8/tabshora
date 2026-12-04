@@ -39,6 +39,8 @@ import { effectiveAllocations, isEnrolledOn } from "./ops/queries";
 export const SEED = 20261204;
 /** The "today" the demo data was written for. */
 export const SEED_TODAY: IsoDate = "2026-12-04";
+/** A morning instant on SEED_TODAY in the school zone (Asia/Riyadh). */
+export const SEED_NOW: IsoDateTime = "2026-12-04T09:00:00+03:00";
 
 export type DemoUsers = {
   owner: Id;
@@ -287,6 +289,7 @@ export function buildSeed(): Seed {
       email: "info@tabshora.example",
       address: "الرياض، حي النرجس",
       referenceCurrency: "SAR",
+      timezone: "Asia/Riyadh",
       ...base("2025-06-01"),
     },
     currencies: [
@@ -380,6 +383,7 @@ export function buildSeed(): Seed {
       status: "active",
       genderPolicy,
       operatingCurrency,
+      timezone: null,
       ...base("2025-06-01"),
       archivedAt: null,
     };

@@ -23,9 +23,10 @@ export function sectionLabel(
 }
 
 /** Charge statuses per student, computed once per request. */
+/** `asOf` per branch: "today" depends on the charge's branch zone (DEC-011). */
 export function chargeStatusesByStudent(
   db: MockDb,
-  asOf: IsoDate,
+  asOf: (branchId: Id) => IsoDate,
 ): Map<Id, ChargeStatus[]> {
   const adjByCharge = groupBy(db.chargeAdjustments, (a) => a.chargeId);
   const allocByCharge = groupBy(effectiveAllocations(db), (a) => a.chargeId);
@@ -35,7 +36,7 @@ export function chargeStatusesByStudent(
       c,
       adjByCharge.get(c.id) ?? [],
       allocByCharge.get(c.id) ?? [],
-      asOf,
+      asOf(c.branchId),
     );
     const list = out.get(c.studentId) ?? [];
     list.push(status);
@@ -71,7 +72,7 @@ export function attendanceRates(
 export function studentListItems(
   db: MockDb,
   academicYearId: Id,
-  asOf: IsoDate,
+  asOf: (branchId: Id) => IsoDate,
 ): StudentListItem[] {
   const statuses = chargeStatusesByStudent(db, asOf);
   const rates = attendanceRates(db, academicYearId);

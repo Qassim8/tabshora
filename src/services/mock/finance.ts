@@ -53,7 +53,13 @@ export function mockFinance(k: Kernel): FinanceRepository {
         );
         if (!allowed) throw forbidden();
 
-        const asOf = k.today();
+        // The student's current branch decides what "today" is.
+        const current =
+          activeEnrollment(db, studentId) ??
+          [...enrollments].sort((a, b) =>
+            b.startDate.localeCompare(a.startDate),
+          )[0];
+        const asOf = k.today(current?.branchId ?? null);
         const charges = db.studentCharges.filter(
           (c) => c.studentId === studentId,
         );
@@ -150,37 +156,35 @@ export function mockFinance(k: Kernel): FinanceRepository {
         k.require("create", "payments", { branchId: enr.branchId });
         if (input.approve)
           k.require("approve", "payments", { branchId: enr.branchId });
-        return createPayment(k.opContext(), input);
+        return createPayment(k.opContext(enr.branchId), input);
       }),
 
     approvePayment: (id) =>
       k.run(() => {
-        k.require("approve", "payments", {
-          branchId: paymentOrThrow(id).branchId,
-        });
-        return approvePayment(k.opContext(), id);
+        const { branchId } = paymentOrThrow(id);
+        k.require("approve", "payments", { branchId });
+        return approvePayment(k.opContext(branchId), id);
       }),
 
     cancelPayment: (id, input) =>
       k.run(() => {
-        k.require("cancel", "payments", {
-          branchId: paymentOrThrow(id).branchId,
-        });
-        return cancelPayment(k.opContext(), id, input);
+        const { branchId } = paymentOrThrow(id);
+        k.require("cancel", "payments", { branchId });
+        return cancelPayment(k.opContext(branchId), id, input);
       }),
 
     addChargeAdjustment: (input) =>
       k.run(() => {
-        k.require("update", "fees", {
-          branchId: chargeOrThrow(input.chargeId).branchId,
-        });
-        return addChargeAdjustment(k.opContext(), input);
+        const { branchId } = chargeOrThrow(input.chargeId);
+        k.require("update", "fees", { branchId });
+        return addChargeAdjustment(k.opContext(branchId), input);
       }),
 
     cancelCharge: (id, input) =>
       k.run(() => {
-        k.require("cancel", "fees", { branchId: chargeOrThrow(id).branchId });
-        return cancelCharge(k.opContext(), id, input);
+        const { branchId } = chargeOrThrow(id);
+        k.require("cancel", "fees", { branchId });
+        return cancelCharge(k.opContext(branchId), id, input);
       }),
   };
 }

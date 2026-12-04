@@ -8,7 +8,7 @@ import {
 } from "@/shared/finance";
 import { effectiveAllocations } from "@/mocks/ops/queries";
 import { resetDb } from "@/mocks/db";
-import { SEED_TODAY, type Seed } from "@/mocks/seed";
+import { SEED_NOW, SEED_TODAY, type Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
 import { createMockServices } from ".";
 
@@ -16,13 +16,13 @@ let seed: Seed;
 let db: MockDb;
 let actor: Id | null;
 
-const make = (extra: { failRate?: number } = {}) =>
+const make = (extra: { failRate?: number; now?: () => Date } = {}) =>
   createMockServices({
     getDb: () => db,
     getActorId: () => actor,
     minDelay: 0,
     maxDelay: 0,
-    today: () => SEED_TODAY,
+    now: () => new Date(SEED_NOW),
     ...extra,
   });
 let svc = make();
@@ -478,6 +478,40 @@ describe("charges: no credit balance (DEC-010)", () => {
       svc.finance.cancelCharge(c.id, { reason: "إلغاء" }),
       "forbidden",
     );
+  });
+});
+
+describe("today follows the school/branch timezone (DEC-011)", () => {
+  // 22:30 UTC on 4 Dec: already 5 Dec in Riyadh, still 4 Dec in New York.
+  const late = () => new Date("2026-12-04T22:30:00Z");
+  const branchStudent = (branchId: Id) => {
+    const e = db.enrollments.find(
+      (x) =>
+        x.branchId === branchId &&
+        x.academicYearId === year() &&
+        x.status === "active",
+    );
+    if (!e) throw new Error("no student");
+    return e.studentId;
+  };
+
+  it("uses the school zone, not UTC or the machine's date", async () => {
+    svc = make({ now: late });
+    const sid = branchStudent(seed.scenarios.branches.riyadh);
+    expect((await svc.finance.getStudentAccount(sid)).asOf).toBe("2026-12-05");
+  });
+
+  it("a branch zone overrides the school's", async () => {
+    const intl = db.branches.find(
+      (b) => b.id === seed.scenarios.branches.international,
+    );
+    if (!intl) throw new Error("no branch");
+    intl.timezone = "America/New_York";
+    svc = make({ now: late });
+    const sid = branchStudent(intl.id);
+    expect((await svc.finance.getStudentAccount(sid)).asOf).toBe("2026-12-04");
+    const ryd = branchStudent(seed.scenarios.branches.riyadh);
+    expect((await svc.finance.getStudentAccount(ryd)).asOf).toBe("2026-12-05");
   });
 });
 
