@@ -1,0 +1,101 @@
+/**
+ * Single source of query keys. Every key starts with its module so a
+ * mutation can invalidate a whole module with one prefix, and carries the
+ * caller's scope (user, branch, year) so cached data never leaks between
+ * users or contexts.
+ */
+import type { Id, IsoDate } from "@/shared/schemas";
+import type {
+  AuditListParams,
+  EmployeeListParams,
+  ExpenseListParams,
+  MovementListParams,
+  PaymentListParams,
+  SectionListParams,
+  StudentListParams,
+} from "@/services";
+
+export type QueryScope = {
+  userId: Id | null;
+  /** null = every branch the user can access. */
+  branchId: Id | null;
+  academicYearId: Id | null;
+};
+
+type Omit2<T, K extends PropertyKey> = Omit<T, K & keyof T>;
+type Scoped<T> = Omit2<T, "branchId" | "academicYearId">;
+
+export const queryKeys = {
+  session: {
+    all: ["session"] as const,
+    me: (userId: Id | null) => ["session", "me", userId] as const,
+    demoUsers: () => ["session", "demo-users"] as const,
+  },
+  school: {
+    all: ["school"] as const,
+    settings: (s: QueryScope) => ["school", "settings", s.userId] as const,
+    currencies: (s: QueryScope) => ["school", "currencies", s.userId] as const,
+    branches: (s: QueryScope) => ["school", "branches", s.userId] as const,
+    exchangeRates: (s: QueryScope) =>
+      ["school", "exchange-rates", s.userId] as const,
+  },
+  academic: {
+    all: ["academic"] as const,
+    years: (s: QueryScope) => ["academic", "years", s.userId] as const,
+    stages: (s: QueryScope) => ["academic", "stages", s.userId] as const,
+    grades: (s: QueryScope) => ["academic", "grades", s.userId] as const,
+    sections: (s: QueryScope, p: Scoped<SectionListParams>) =>
+      ["academic", "sections", s, p] as const,
+  },
+  students: {
+    all: ["students"] as const,
+    lists: () => ["students", "list"] as const,
+    list: (s: QueryScope, p: Scoped<StudentListParams>) =>
+      ["students", "list", s, p] as const,
+    detail: (s: QueryScope, id: Id) =>
+      ["students", "detail", s.userId, id] as const,
+    guardians: (s: QueryScope, q: string) =>
+      ["students", "guardians", s.userId, q] as const,
+  },
+  finance: {
+    all: ["finance"] as const,
+    account: (s: QueryScope, studentId: Id) =>
+      ["finance", "account", s.userId, studentId] as const,
+    payments: (s: QueryScope, p: Omit2<PaymentListParams, "branchId">) =>
+      ["finance", "payments", s, p] as const,
+  },
+  cash: {
+    all: ["cash"] as const,
+    cashboxes: (s: QueryScope) => ["cash", "cashboxes", s] as const,
+    movements: (s: QueryScope, p: MovementListParams) =>
+      ["cash", "movements", s.userId, p] as const,
+    expenses: (s: QueryScope, p: Omit2<ExpenseListParams, "branchId">) =>
+      ["cash", "expenses", s, p] as const,
+  },
+  attendance: {
+    all: ["attendance"] as const,
+    sheet: (s: QueryScope, sectionId: Id, date: IsoDate) =>
+      ["attendance", "sheet", s.userId, sectionId, date] as const,
+  },
+  transport: {
+    all: ["transport"] as const,
+    routes: (s: QueryScope) => ["transport", "routes", s] as const,
+    subscriptions: (s: QueryScope, routeId: Id) =>
+      ["transport", "subscriptions", s.userId, routeId] as const,
+  },
+  employees: {
+    all: ["employees"] as const,
+    list: (s: QueryScope, p: Scoped<EmployeeListParams>) =>
+      ["employees", "list", s, p] as const,
+    detail: (s: QueryScope, id: Id) => ["employees", "detail", s, id] as const,
+  },
+  audit: {
+    all: ["audit"] as const,
+    list: (s: QueryScope, p: Omit2<AuditListParams, "branchId">) =>
+      ["audit", "list", s, p] as const,
+  },
+  dashboard: {
+    all: ["dashboard"] as const,
+    summary: (s: QueryScope) => ["dashboard", "summary", s] as const,
+  },
+};
