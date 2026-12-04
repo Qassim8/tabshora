@@ -1,0 +1,99 @@
+import type {
+  AcademicYear,
+  AttendanceRecord,
+  AttendanceSession,
+  AuditLog,
+  Branch,
+  BranchCurrencySetting,
+  CashClosing,
+  Cashbox,
+  CashMovement,
+  ChargeAdjustment,
+  Currency,
+  Employee,
+  Enrollment,
+  ExchangeRate,
+  Expense,
+  ExpenseCategory,
+  FeeItem,
+  FeePlan,
+  FeePlanInstallment,
+  Grade,
+  Guardian,
+  Id,
+  IsoDate,
+  IsoDateTime,
+  Payment,
+  PaymentAllocation,
+  PaymentLine,
+  Permission,
+  Role,
+  RouteStop,
+  SchoolSettings,
+  Section,
+  Stage,
+  Student,
+  StudentCharge,
+  StudentGuardian,
+  TeacherAssignment,
+  Term,
+  TransportRoute,
+  TransportSubscription,
+  User,
+  UserRole,
+} from "@/shared/schemas";
+
+/** In-memory "database": one array per table, like the future PostgreSQL schema. */
+export type MockDb = {
+  school: SchoolSettings;
+  currencies: Currency[];
+  branches: Branch[];
+  branchCurrencySettings: BranchCurrencySetting[];
+  exchangeRates: ExchangeRate[];
+  academicYears: AcademicYear[];
+  terms: Term[];
+  stages: Stage[];
+  grades: Grade[];
+  sections: Section[];
+  students: Student[];
+  guardians: Guardian[];
+  studentGuardians: StudentGuardian[];
+  enrollments: Enrollment[];
+  feeItems: FeeItem[];
+  feePlans: FeePlan[];
+  feePlanInstallments: FeePlanInstallment[];
+  studentCharges: StudentCharge[];
+  chargeAdjustments: ChargeAdjustment[];
+  payments: Payment[];
+  paymentLines: PaymentLine[];
+  paymentAllocations: PaymentAllocation[];
+  cashboxes: Cashbox[];
+  cashMovements: CashMovement[];
+  expenseCategories: ExpenseCategory[];
+  expenses: Expense[];
+  cashClosings: CashClosing[];
+  attendanceSessions: AttendanceSession[];
+  attendanceRecords: AttendanceRecord[];
+  transportRoutes: TransportRoute[];
+  routeStops: RouteStop[];
+  transportSubscriptions: TransportSubscription[];
+  employees: Employee[];
+  teacherAssignments: TeacherAssignment[];
+  users: User[];
+  roles: Role[];
+  permissions: Permission[];
+  userRoles: UserRole[];
+  auditLogs: AuditLog[];
+  /** Next receipt number per branch (like a PostgreSQL sequence). */
+  paymentSequences: Record<Id, number>;
+  studentSequence: number;
+};
+
+/** Everything an operation needs besides the data. */
+export type OpContext = {
+  db: MockDb;
+  actorId: Id;
+  now: IsoDateTime;
+  today: IsoDate;
+  newId: () => Id;
+};
