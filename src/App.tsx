@@ -7,13 +7,21 @@ import Teachers from "./pages/Teachers";
 import Classes from "./pages/Classes";
 import Fees from "./pages/Fees";
 import Settings from "./pages/Settings";
+import { AppContextGate } from "./auth/AppContextGate";
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<Layout />}>
+        <Route
+          path="/dashboard"
+          element={
+            <AppContextGate>
+              <Layout />
+            </AppContextGate>
+          }
+        >
           <Route index element={<Dashboard />} />
           <Route path="attendance" element={<Attendance />} />
           <Route path="students" element={<Students />} />
