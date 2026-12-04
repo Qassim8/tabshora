@@ -1,4 +1,213 @@
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/700.css";
 @import "tailwindcss";
+@import "tw-animate-css";
+
+/* Dark theme is prepared through variables only; no switcher yet. */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design tokens — the single reference for the visual identity
+ * (shown on /dev/ui). Components use the semantic names, never raw colors.
+ *
+ * Primary is emerald-700, one step darker than the old emerald-600:
+ * white text on it passes WCAG AA (5.5:1); emerald-600 did not (3.8:1).
+ * The "context" pair colours the branch/year bar, the one bold element.
+ */
+:root {
+  --radius: 0.5rem;
+
+  --background: oklch(0.984 0.003 247.858); /* slate-50: canvas */
+  --foreground: oklch(0.208 0.042 265.76); /* slate-900 */
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+
+  --primary: oklch(0.508 0.118 165.61); /* emerald-700 */
+  --primary-hover: oklch(0.432 0.095 166.91); /* emerald-800 */
+  --primary-foreground: oklch(1 0 0);
+  --primary-subtle: oklch(0.979 0.021 166.11); /* emerald-50 */
+
+  --secondary: oklch(0.968 0.007 247.9); /* slate-100 */
+  --secondary-foreground: oklch(0.279 0.041 260.03); /* slate-800 */
+  --muted: oklch(0.968 0.007 247.9);
+  --muted-foreground: oklch(0.554 0.046 257.42); /* slate-500 */
+  --accent: oklch(0.968 0.007 247.9);
+  --accent-foreground: oklch(0.279 0.041 260.03);
+
+  --destructive: oklch(0.505 0.213 27.52); /* red-700 */
+  --destructive-foreground: oklch(1 0 0);
+  --destructive-subtle: oklch(0.971 0.013 17.38); /* red-50 */
+  --success: oklch(0.448 0.119 151.33); /* green-800 */
+  --success-subtle: oklch(0.982 0.018 155.83); /* green-50 */
+  --warning: oklch(0.555 0.163 48.998); /* amber-700 */
+  --warning-subtle: oklch(0.987 0.022 95.28); /* amber-50 */
+  --info: oklch(0.5 0.134 242.75); /* sky-700 */
+  --info-subtle: oklch(0.977 0.013 236.62); /* sky-50 */
+  --neutral: oklch(0.446 0.043 257.28); /* slate-600 */
+  --neutral-subtle: oklch(0.968 0.007 247.9);
+
+  --border: oklch(0.929 0.013 255.51); /* slate-200 */
+  --input: oklch(0.869 0.022 252.89); /* slate-300: inputs read as fields */
+  --ring: oklch(0.696 0.17 162.48); /* emerald-500 */
+
+  /* Branch/year context bar (§1.4): deep green; amber when read-only. */
+  --context: oklch(0.262 0.051 172.55); /* emerald-950 */
+  --context-foreground: oklch(0.95 0.052 163.05); /* emerald-100 */
+  --context-readonly: oklch(0.414 0.112 45.904); /* amber-900 */
+  --context-readonly-foreground: oklch(0.962 0.059 95.617); /* amber-100 */
+
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.372 0.044 257.29); /* slate-700 */
+  --sidebar-accent: var(--primary-subtle);
+  --sidebar-accent-foreground: var(--primary);
+  --sidebar-border: var(--border);
+
+  --chart-1: oklch(0.596 0.145 163.23); /* emerald-600 */
+  --chart-2: oklch(0.577 0.245 27.33); /* red-600 */
+  --chart-3: oklch(0.588 0.158 241.97); /* sky-600 */
+  --chart-4: oklch(0.666 0.179 58.32); /* amber-600 */
+  --chart-5: oklch(0.554 0.046 257.42); /* slate-500 */
+}
+
+.dark {
+  --background: oklch(0.208 0.042 265.76);
+  --foreground: oklch(0.984 0.003 247.86);
+  --card: oklch(0.279 0.041 260.03);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.279 0.041 260.03);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.696 0.17 162.48);
+  --primary-hover: oklch(0.765 0.177 163.22);
+  --primary-foreground: oklch(0.262 0.051 172.55);
+  --primary-subtle: oklch(0.262 0.051 172.55);
+  --secondary: oklch(0.372 0.044 257.29);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.372 0.044 257.29);
+  --muted-foreground: oklch(0.704 0.04 256.79);
+  --accent: oklch(0.372 0.044 257.29);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.704 0.191 22.22);
+  --destructive-subtle: oklch(0.258 0.092 26.04);
+  --success: oklch(0.792 0.209 151.71);
+  --success-subtle: oklch(0.266 0.065 152.93);
+  --warning: oklch(0.828 0.189 84.43);
+  --warning-subtle: oklch(0.279 0.077 45.64);
+  --info: oklch(0.746 0.16 232.66);
+  --info-subtle: oklch(0.293 0.066 243.16);
+  --neutral: oklch(0.704 0.04 256.79);
+  --neutral-subtle: oklch(0.372 0.044 257.29);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.596 0.145 163.23);
+  --sidebar: oklch(0.279 0.041 260.03);
+  --sidebar-foreground: oklch(0.869 0.022 252.89);
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+
+  /* Type scale (rem): caption 12, small 13, body 14, lead 16, title 18, h2 22, h1 28. */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.5;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.6;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.7;
+  --text-lead: 1rem;
+  --text-lead--line-height: 1.7;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.5;
+  --text-h2: 1.375rem;
+  --text-h2--line-height: 1.4;
+  --text-h1: 1.75rem;
+  --text-h1--line-height: 1.3;
+
+  /* Tiered radii: controls 8, cards 12, overlays 16. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  /* Structure comes from borders; shadows only lift overlays. */
+  --shadow-overlay: 0 12px 32px -12px oklch(0.208 0.042 265.76 / 0.25);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-subtle: var(--primary-subtle);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-subtle: var(--destructive-subtle);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+  --color-neutral: var(--neutral);
+  --color-neutral-subtle: var(--neutral-subtle);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-context: var(--context);
+  --color-context-foreground: var(--context-foreground);
+  --color-context-readonly: var(--context-readonly);
+  --color-context-readonly-foreground: var(--context-readonly-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    font-family: var(--font-sans);
+  }
+  body {
+    @apply bg-background text-body text-foreground antialiased;
+  }
+  /* Amounts and counts line up in columns. */
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* ---------- legacy (removed as pages migrate) ---------- */
 
 a.active {
   @apply rounded-xl border-s-4 border-s-emerald-600 bg-green-100/70 text-emerald-600;
