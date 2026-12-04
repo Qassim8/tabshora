@@ -1,191 +1,162 @@
+import { useMemo, useState } from "react";
 import type { TeacherFormValues } from "../components/TeacherForms";
-import type { Teacher } from "@/shared/types/people";
-import { useState } from "react";
 import TeachersFilter from "../components/TeachersFilter";
 import TeacherCard from "../components/TeacherCard";
 import Title from "../components/Title";
 import CreateTeacherModal from "../components/CreateTeacherModal";
 import TeacherInfoModal from "../components/TeacherInfoModal";
 import EditTeacherModal from "../components/EditTeacherModal";
+import { QueryState } from "@/components/ui/QueryState";
+import { useEmployees } from "@/hooks/queries";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePermission } from "@/auth/usePermission";
+import { localToday, yearsBetween } from "@/shared/dates";
+import type { EmployeeListItem } from "@/shared/schemas";
 
-const teacherToFormValues = (t: Teacher): TeacherFormValues => ({
-  name: t.name,
-  email: t.email,
-  phone: t.phone,
-  specialist: t.specialist,
-  joined: t.joined,
-  experience: String(t.experience),
+/** One page is enough for a single school; paging is a later UI decision. */
+const PAGE_SIZE = 100;
+
+const experienceOf = (t: EmployeeListItem): number =>
+  yearsBetween(t.hireDate, localToday());
+
+/** Bridges the read model to the legacy (Formik) modals until they move to RHF + Zod. */
+const teacherToFormValues = (t: EmployeeListItem): TeacherFormValues => ({
+  name: t.fullName,
+  email: t.email ?? "",
+  phone: t.phone ?? "",
+  specialist: t.specialty ?? "",
+  joined: t.hireDate,
+  experience: String(experienceOf(t)),
 });
 
 const Teachers = () => {
   const [openCreate, setOpenCreate] = useState(false);
   const [openView, setOpenView] = useState(false);
   const [openEdit, setOpenEdit] = useState(false);
-  const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
+  const [selected, setSelected] = useState<EmployeeListItem | null>(null);
 
-  const handleView = (teacher: Teacher) => {
-    setSelectedTeacher(teacher);
-    setOpenView(true);
-  };
+  const [search, setSearch] = useState("");
+  const [specialty, setSpecialty] = useState("");
+  const debouncedSearch = useDebouncedValue(search.trim());
 
-  const handleEdit = (teacher: Teacher) => {
-    setSelectedTeacher(teacher);
-    setOpenEdit(true);
-  };
+  const canCreate = usePermission("create", "employees");
+  const canUpdate = usePermission("update", "employees");
 
-  const teachers: Teacher[] = [
-    {
-      id: 1,
-      name: "أحمد محمد علي",
-      specialist: "رياضيات",
-      classes: ["الصف الأول أ", "الصف الثاني أ"],
-      email: "ahmed.math@tabshora.com",
-      phone: "01501234567",
-      joined: "2021-08-15",
-      experience: 6,
-    },
+  const teachers = useEmployees({
+    kind: "teacher",
+    pageSize: PAGE_SIZE,
+    search: debouncedSearch || undefined,
+    specialty: specialty || undefined,
+  });
+  // Unfiltered list for the specialty options (cached, cheap in the mock).
+  const allTeachers = useEmployees({ kind: "teacher", pageSize: 200 });
+  const specialties = useMemo(
+    () =>
+      [
+        ...new Set(
+          (allTeachers.data?.items ?? []).flatMap((t) =>
+            t.specialty ? [t.specialty] : [],
+          ),
+        ),
+      ].sort((a, b) => a.localeCompare(b, "ar")),
+    [allTeachers.data],
+  );
 
-    {
-      id: 2,
-      name: "سارة حسن عبد الله",
-      specialist: "اللغة العربية",
-      classes: ["الصف الثالث أ", "الصف الرابع ب"],
-      email: "sarah.arabic@tabshora.com",
-      phone: "01123456789",
-      joined: "2020-03-10",
-      experience: 8,
-    },
-
-    {
-      id: 3,
-      name: "محمد إبراهيم يوسف",
-      specialist: "العلوم",
-      classes: ["الصف الخامس أ", "الصف السادس أ"],
-      email: "mohamed.science@tabshora.com",
-      phone: "01234567891",
-      joined: "2022-01-05",
-      experience: 4,
-    },
-
-    {
-      id: 4,
-      name: "مريم خالد عثمان",
-      specialist: "اللغة الإنجليزية",
-      classes: ["الصف الأول ب", "الصف الثاني ب"],
-      email: "mariam.english@tabshora.com",
-      phone: "01098765432",
-      joined: "2019-09-20",
-      experience: 10,
-    },
-
-    {
-      id: 5,
-      name: "خالد عبد الرحمن",
-      specialist: "التربية الإسلامية",
-      classes: ["الصف الثالث ب", "الصف الرابع أ"],
-      email: "khaled.islamic@tabshora.com",
-      phone: "01599887766",
-      joined: "2023-02-12",
-      experience: 3,
-    },
-
-    {
-      id: 6,
-      name: "نور الدين أحمد",
-      specialist: "الجغرافيا",
-      classes: ["الصف الخامس ب", "الصف السادس ب"],
-      email: "nour.geo@tabshora.com",
-      phone: "01155667788",
-      joined: "2018-06-30",
-      experience: 12,
-    },
-
-    {
-      id: 7,
-      name: "سلمى يوسف إبراهيم",
-      specialist: "الحاسوب",
-      classes: ["الصف الأول أ", "الصف الثاني أ"],
-      email: "salma.it@tabshora.com",
-      phone: "01277889911",
-      joined: "2021-11-18",
-      experience: 5,
-    },
-
-    {
-      id: 8,
-      name: "عبد الله عمر حسن",
-      specialist: "الفيزياء",
-      classes: ["الصف الخامس أ", "الصف السادس أ"],
-      email: "abdullah.physics@tabshora.com",
-      phone: "01044556677",
-      joined: "2017-04-22",
-      experience: 14,
-    },
-  ];
   return (
     <main className="container">
       <Title
         title="المعلمين"
         desc=" قم بادراة ومتابعة جميع معلمي المدرسة من مكان واحد"
         page="معلم"
-        onCreate={() => setOpenCreate(true)}
+        onCreate={canCreate ? () => setOpenCreate(true) : undefined}
       />
       <div className="pt-10">
-        <TeachersFilter />
+        <TeachersFilter
+          search={search}
+          onSearchChange={setSearch}
+          specialty={specialty}
+          onSpecialtyChange={setSpecialty}
+          specialties={specialties}
+        />
       </div>
-      <div className="grid gap-5 py-10 md:grid-cols-3">
-        {teachers.map((t) => (
-          <div key={t.id}>
-            <TeacherCard
-              name={t.name}
-              email={t.email}
-              experience={t.experience}
-              phone={t.phone}
-              specialist={t.specialist}
-              joined={t.joined}
-              classes={t.classes}
-            />
-            <div className="mt-3 flex gap-2">
-              <button
-                onClick={() => handleView(t)}
-                className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
-              >
-                عرض
-              </button>
-              <button
-                onClick={() => handleEdit(t)}
-                className="rounded-2xl border border-slate-200 bg-emerald-600 px-3 py-2 text-sm text-white"
-              >
-                تعديل
-              </button>
+      <div className="py-10">
+        <QueryState
+          query={teachers}
+          isEmpty={(d) => d.total === 0}
+          emptyText="لا يوجد معلمون مطابقون"
+        >
+          {(data) => (
+            <div
+              className={`grid gap-5 md:grid-cols-3 ${teachers.isFetching ? "opacity-60" : ""}`}
+              aria-busy={teachers.isFetching}
+            >
+              {data.items.map((t) => (
+                <div key={t.id}>
+                  <TeacherCard
+                    name={t.fullName}
+                    email={t.email}
+                    experienceYears={experienceOf(t)}
+                    phone={t.phone}
+                    specialty={t.specialty}
+                    hireDate={t.hireDate}
+                    classes={t.sections}
+                  />
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelected(t);
+                        setOpenView(true);
+                      }}
+                      className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+                    >
+                      عرض
+                    </button>
+                    {canUpdate && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelected(t);
+                          setOpenEdit(true);
+                        }}
+                        className="rounded-2xl border border-slate-200 bg-emerald-600 px-3 py-2 text-sm text-white"
+                      >
+                        تعديل
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
-        ))}
+          )}
+        </QueryState>
       </div>
 
       <CreateTeacherModal
         open={openCreate}
         onClose={() => setOpenCreate(false)}
         onSubmit={(v) => {
+          // Legacy form: not wired to a mutation until it moves to RHF + Zod.
           console.log("create teacher", v);
           setOpenCreate(false);
         }}
       />
 
-      {selectedTeacher && (
+      {selected && (
         <TeacherInfoModal
           open={openView}
           onClose={() => setOpenView(false)}
-          teacher={teacherToFormValues(selectedTeacher)}
+          teacher={teacherToFormValues(selected)}
         />
       )}
 
-      {selectedTeacher && (
+      {selected && (
         <EditTeacherModal
           open={openEdit}
           onClose={() => setOpenEdit(false)}
-          initialValues={teacherToFormValues(selectedTeacher)}
+          initialValues={teacherToFormValues(selected)}
           onSubmit={(v) => {
+            // Legacy form: not wired to a mutation until it moves to RHF + Zod.
             console.log("edit teacher", v);
             setOpenEdit(false);
           }}

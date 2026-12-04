@@ -21,6 +21,7 @@ import {
 } from "@/shared/permissions";
 import type { PermissionAction, Resource } from "@/shared/schemas";
 import type { MockDb, OpContext } from "@/mocks/types";
+import { localToday } from "@/shared/dates";
 
 export type MockOptions = {
   getDb: () => MockDb;
@@ -38,11 +39,7 @@ export type MockOptions = {
 
 export type Actor = { user: User; grants: Grant[] };
 
-export const localToday = (): IsoDate => {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
+
 
 export function createKernel(opts: MockOptions) {
   const min = opts.minDelay ?? 200;

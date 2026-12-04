@@ -8,23 +8,16 @@ import {
   YAxis,
 } from "recharts";
 
-const StudentStats = () => {
-  const data = [
-    { month: "ينا", students: 320 },
-    { month: "فبر", students: 345 },
-    { month: "مار", students: 380 },
-    { month: "أبر", students: 420 },
-    { month: "ماي", students: 460 },
-    { month: "يون", students: 490 },
-    { month: "يول", students: 540 },
-    { month: "أغس", students: 610 },
-  ];
+export type StudentsByMonth = { month: string; students: number };
 
+const StudentStats = ({ data }: { data: StudentsByMonth[] }) => {
   return (
     <div className="h-112.5 rounded-3xl border border-slate-200 bg-white p-5 shadow">
       <div className="mb-5 space-y-1">
         <h2 className="text-lg">نمو الطلاب</h2>
-        <p className="text-slate-500">تتبع عدد الطلاب اخر 8 اشهر</p>
+        <p className="text-slate-500">
+          عدد الطلاب المسجلين منذ بداية السنة الدراسية
+        </p>
       </div>
       <div className="h-80">
         <AreaChart

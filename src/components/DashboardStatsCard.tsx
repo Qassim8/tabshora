@@ -1,4 +1,13 @@
-import type { StatInfo } from "../pages/Dashboard";
+import type { ReactNode } from "react";
+
+export type StatInfo = {
+  icon: ReactNode;
+  title: string;
+  number: number | string;
+  percent: ReactNode;
+  iconColor: string;
+  iconBg: string;
+};
 
 const DashboardStatsCard = ({
   icon,

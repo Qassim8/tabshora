@@ -158,7 +158,11 @@ export interface TransportRepository {
 
 export type EmployeeListParams = ListParams &
   BranchFilter &
-  YearFilter & { kind?: EmployeeKind; sortBy?: "fullName" | "hireDate" };
+  YearFilter & {
+    kind?: EmployeeKind;
+    specialty?: string;
+    sortBy?: "fullName" | "hireDate";
+  };
 
 export interface EmployeesRepository {
   list(params: EmployeeListParams): Promise<Paginated<EmployeeListItem>>;

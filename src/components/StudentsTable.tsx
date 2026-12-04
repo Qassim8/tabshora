@@ -1,32 +1,52 @@
 import {
   flexRender,
   getCoreRowModel,
-  getPaginationRowModel,
   useReactTable,
   type ColumnDef,
 } from "@tanstack/react-table";
-import type { Student } from "@/shared/types/people";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import type { StudentListItem } from "@/shared/schemas";
 
-type tableProps = {
-  data: Student[];
-  columns: ColumnDef<Student>[];
+type StudentsTableProps = {
+  data: StudentListItem[];
+  columns: ColumnDef<StudentListItem>[];
+  /** Server-side paging. */
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  isFetching?: boolean;
 };
 
-const StudentsTable = ({ data, columns }: tableProps) => {
+const StudentsTable = ({
+  data,
+  columns,
+  page,
+  pageSize,
+  total,
+  onPageChange,
+  isFetching = false,
+}: StudentsTableProps) => {
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  // TanStack Table returns non-memoizable functions; the React Compiler skips this component.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
     columns,
-
+    getRowId: (row) => row.id,
     getCoreRowModel: getCoreRowModel(),
-
-    getPaginationRowModel: getPaginationRowModel(),
+    manualPagination: true,
+    pageCount,
   });
-  return (
-    <div className="overflow-hidden border border-slate-200 bg-white">
-      <table className="w-full">
-        {/* Header */}
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(total, page * pageSize);
 
+  return (
+    <div
+      className="overflow-hidden border border-slate-200 bg-white"
+      aria-busy={isFetching}
+    >
+      <table className="w-full">
         <thead className="border-b border-slate-200 bg-slate-50">
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
@@ -45,9 +65,7 @@ const StudentsTable = ({ data, columns }: tableProps) => {
           ))}
         </thead>
 
-        {/* Body */}
-
-        <tbody>
+        <tbody className={isFetching ? "opacity-60" : undefined}>
           {table.getRowModel().rows.map((row) => (
             <tr
               key={row.id}
@@ -63,17 +81,29 @@ const StudentsTable = ({ data, columns }: tableProps) => {
         </tbody>
       </table>
 
-      {/* Footer */}
-
       <div className="flex items-center justify-between bg-slate-50 p-5">
-        <p className="text-sm text-slate-500">معروض 1 - 10 من اصل 170</p>
+        <p className="text-sm text-slate-500">
+          معروض {from} - {to} من اصل {total}
+        </p>
 
         <div className="flex gap-2">
-          <button className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 transition-colors duration-200 hover:cursor-pointer hover:bg-white">
+          <button
+            type="button"
+            aria-label="الصفحة السابقة"
+            disabled={page <= 1}
+            onClick={() => onPageChange(page - 1)}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 transition-colors duration-200 hover:cursor-pointer hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
             <LuChevronRight />
           </button>
 
-          <button className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 transition-colors duration-200 hover:cursor-pointer hover:bg-white">
+          <button
+            type="button"
+            aria-label="الصفحة التالية"
+            disabled={page >= pageCount}
+            onClick={() => onPageChange(page + 1)}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 transition-colors duration-200 hover:cursor-pointer hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
             <LuChevronLeft />
           </button>
         </div>

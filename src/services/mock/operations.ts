@@ -120,6 +120,7 @@ export function mockEmployees(k: Kernel): EmployeesRepository {
             allows(f, { branchId: e.branchId }) &&
             (params.branchId === null || e.branchId === params.branchId) &&
             (!params.kind || e.kind === params.kind) &&
+            (!params.specialty || e.specialty === params.specialty) &&
             matchesSearch(
               params.search ?? "",
               e.fullName,

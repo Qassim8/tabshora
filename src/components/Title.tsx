@@ -17,7 +17,7 @@ const Title = ({
         <h2 className="text-2xl font-bold">{title}</h2>
         <p className="text-slate-500">{desc}</p>
       </div>
-      <CreateNewBtn page={page} onClick={onCreate} />
+      {onCreate && <CreateNewBtn page={page} onClick={onCreate} />}
     </div>
   );
 };

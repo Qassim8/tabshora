@@ -25,7 +25,10 @@ const UpcomingEvents = () => {
       <h2 className="mb-10 text-lg font-semibold">الانشطة الحالية</h2>
       <div className="space-y-4">
         {data.map(({ name, month, day, limit }) => (
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3">
+          <div
+            key={name}
+            className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3"
+          >
             <div className="flex h-14 w-14 flex-col items-center rounded-2xl bg-emerald-500/30 text-emerald-600">
               <p>{month}</p>
               <p>{day}</p>

@@ -9,40 +9,9 @@ import {
 } from "recharts";
 import { RechartsDevtools } from "@recharts/devtools";
 
-const AttendestStats = () => {
-  const data = [
-    {
-      day: "الأحد",
-      attendance: 420,
-      absent: 35,
-    },
-    {
-      day: "الإثنين",
-      attendance: 450,
-      absent: 20,
-    },
-    {
-      day: "الثلاثاء",
-      attendance: 430,
-      absent: 30,
-    },
-    {
-      day: "الأربعاء",
-      attendance: 470,
-      absent: 15,
-    },
-    {
-      day: "الخميس",
-      attendance: 410,
-      absent: 45,
-    },
-    {
-      day: "الجمعة",
-      attendance: 390,
-      absent: 60,
-    },
-  ];
+export type AttendanceDay = { day: string; attendance: number; absent: number };
 
+const AttendestStats = ({ data }: { data: AttendanceDay[] }) => {
   return (
     <div className="h-112.5 rounded-3xl border border-slate-200 bg-white p-5 shadow">
       <div className="mb-5 space-y-1">

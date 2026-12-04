@@ -144,3 +144,16 @@ export const resourceLabels: Record<Resource, string> = {
   users: "المستخدمون",
   audit_log: "سجل التدقيق",
 };
+
+/** Audit actions written by the services. Unknown actions show as-is. */
+export const auditActionLabels: Record<string, string> = {
+  "student.register": "سجّل طالباً جديداً",
+  "student.update": "عدّل بيانات طالب",
+  "enrollment.transfer": "نقل طالباً إلى فرع آخر",
+  "enrollment.withdraw": "سجّل انسحاب طالب",
+  "payment.create": "أنشأ سند قبض",
+  "payment.approve": "اعتمد سند قبض",
+  "payment.cancel": "ألغى سند قبض",
+  "attendance.create": "سجّل الحضور",
+  "attendance.update": "عدّل سجل الحضور",
+};
