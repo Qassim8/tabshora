@@ -1,5 +1,5 @@
 import type { StudentFormValues } from "./StudentForms";
-import Modal from "./Modal";
+import { SheetPanel } from "@/components/ui/sheet";
 import { CreateStudentForm } from "./StudentForms";
 
 const CreateStudentModal = ({
@@ -12,14 +12,16 @@ const CreateStudentModal = ({
   onSubmit: (values: StudentFormValues) => void;
 }) => {
   return (
-    <Modal
+    <SheetPanel
       open={open}
       title="إضافة طالب جديد"
-      subtitle="املأ بيانات الطالب، ولي الأمر، ورسوم التسجيل"
-      onClose={onClose}
+      description="املأ بيانات الطالب، ولي الأمر، ورسوم التسجيل"
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
       <CreateStudentForm onSubmit={onSubmit} />
-    </Modal>
+    </SheetPanel>
   );
 };
 

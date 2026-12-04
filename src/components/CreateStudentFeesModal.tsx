@@ -1,6 +1,6 @@
 import type { FeeFormValues } from "./FeeForm";
 import FeeForm from "./FeeForm";
-import Modal from "./Modal";
+import { SheetPanel } from "@/components/ui/sheet";
 
 const CreateStudentFeesModal = ({
   open,
@@ -12,14 +12,16 @@ const CreateStudentFeesModal = ({
   onSubmit: (values: FeeFormValues) => void;
 }) => {
   return (
-    <Modal
+    <SheetPanel
       open={open}
       title="إضافة رسوم طالب"
-      subtitle="سجل دفعة جديدة أو فاتورة رسوم"
-      onClose={onClose}
+      description="سجل دفعة جديدة أو فاتورة رسوم"
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
       <FeeForm onSubmit={onSubmit} />
-    </Modal>
+    </SheetPanel>
   );
 };
 

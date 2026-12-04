@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import type { TeacherFormValues } from "../components/TeacherForms";
 import TeachersFilter from "../components/TeachersFilter";
 import TeacherCard from "../components/TeacherCard";
-import Title from "../components/Title";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import CreateTeacherModal from "../components/CreateTeacherModal";
 import TeacherInfoModal from "../components/TeacherInfoModal";
 import EditTeacherModal from "../components/EditTeacherModal";
@@ -68,14 +69,17 @@ const Teachers = () => {
   );
 
   return (
-    <main className="container">
-      <Title
-        title="المعلمين"
-        desc=" قم بادراة ومتابعة جميع معلمي المدرسة من مكان واحد"
-        page="معلم"
-        onCreate={canCreate ? () => setOpenCreate(true) : undefined}
+    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        title="المعلمون"
+        description="معلمو الفرع المحدد وتخصصاتهم والشعب المسندة إليهم."
+        createAction={
+          canCreate
+            ? { label: "إضافة معلم", onClick: () => setOpenCreate(true) }
+            : undefined
+        }
       />
-      <div className="pt-10">
+      <div>
         <TeachersFilter
           search={search}
           onSearchChange={setSearch}
@@ -84,7 +88,7 @@ const Teachers = () => {
           specialties={specialties}
         />
       </div>
-      <div className="py-10">
+      <div>
         <QueryState
           query={teachers}
           isEmpty={(d) => d.total === 0}
@@ -107,27 +111,27 @@ const Teachers = () => {
                     classes={t.sections}
                   />
                   <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => {
                         setSelected(t);
                         setOpenView(true);
                       }}
-                      className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
                     >
                       عرض
-                    </button>
+                    </Button>
                     {canUpdate && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={() => {
                           setSelected(t);
                           setOpenEdit(true);
                         }}
-                        className="rounded-2xl border border-slate-200 bg-emerald-600 px-3 py-2 text-sm text-white"
                       >
                         تعديل
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -167,7 +171,7 @@ const Teachers = () => {
           }}
         />
       )}
-    </main>
+    </div>
   );
 };
 

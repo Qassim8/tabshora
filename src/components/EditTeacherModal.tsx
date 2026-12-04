@@ -1,6 +1,6 @@
 import type { TeacherFormValues } from "./TeacherForms";
 import { EditTeacherForm } from "./TeacherForms";
-import Modal from "./Modal";
+import { SheetPanel } from "@/components/ui/sheet";
 
 const EditTeacherModal = ({
   open,
@@ -14,14 +14,16 @@ const EditTeacherModal = ({
   initialValues: TeacherFormValues;
 }) => {
   return (
-    <Modal
+    <SheetPanel
       open={open}
       title="تعديل بيانات المعلم"
-      subtitle="قم بتحديث المعلومات الشخصية والمهنية"
-      onClose={onClose}
+      description="قم بتحديث المعلومات الشخصية والمهنية"
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
       <EditTeacherForm initialValues={initialValues} onSubmit={onSubmit} />
-    </Modal>
+    </SheetPanel>
   );
 };
 

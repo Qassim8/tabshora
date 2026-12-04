@@ -5,6 +5,7 @@ import {
   LuGraduationCap,
   LuUsers,
 } from "react-icons/lu";
+import { PageHeader } from "@/components/ui/page-header";
 import DashboardStatsCard, {
   type StatInfo,
 } from "../components/DashboardStatsCard";
@@ -94,17 +95,15 @@ const Dashboard = () => {
   const name = me.data?.user.fullName;
 
   return (
-    <main className="container">
-      <div className="mt-5">
-        <h2 className="text-2xl font-bold">
-          مرحباً بك من جديد{name ? `، ${name}` : ""}
-        </h2>
-        <p className="text-slate-500">هنا اخر المستجدات والاحداث في مدرستك</p>
-      </div>
+    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        title={`مرحباً بك من جديد${name ? `، ${name}` : ""}`}
+        description="آخر المستجدات في مدرستك للفرع والعام المحددين."
+      />
       <QueryState query={dashboard}>
         {(d) => (
           <>
-            <div className="grid grid-cols-2 gap-5 pt-10 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-5 md:grid-cols-4">
               {statsOf(d).map((s) => (
                 <DashboardStatsCard key={s.title} {...s} />
               ))}
@@ -147,7 +146,7 @@ const Dashboard = () => {
           </>
         )}
       </QueryState>
-    </main>
+    </div>
   );
 };
 

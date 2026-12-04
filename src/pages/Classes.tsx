@@ -1,5 +1,5 @@
 import ClassCard from "../components/ClassCard";
-import Title from "../components/Title";
+import { PageHeader } from "@/components/ui/page-header";
 import { QueryState } from "@/components/ui/query-state";
 import { useSections } from "@/hooks/queries";
 
@@ -7,13 +7,12 @@ const Classes = () => {
   const sections = useSections({ pageSize: 100 });
 
   return (
-    <main className="container">
-      <Title
-        title="الصفوف"
-        desc=" قم بادراة ومتابعة جميع صفوف المدرسة من مكان واحد"
-        page="صف"
+    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        title="الصفوف والشعب"
+        description="شعب العام الدراسي المحدد، مع معلم الفصل وعدد الطلاب."
       />
-      <div className="py-10">
+      <div>
         <QueryState
           query={sections}
           isEmpty={(d) => d.total === 0}
@@ -37,7 +36,7 @@ const Classes = () => {
           )}
         </QueryState>
       </div>
-    </main>
+    </div>
   );
 };
 

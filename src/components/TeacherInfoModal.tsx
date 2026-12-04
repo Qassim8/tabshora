@@ -1,5 +1,5 @@
 import InfoCards from "./InfoCards";
-import Modal from "./Modal";
+import { SheetPanel } from "@/components/ui/sheet";
 
 const TeacherInfoModal = ({
   open,
@@ -18,11 +18,13 @@ const TeacherInfoModal = ({
   };
 }) => {
   return (
-    <Modal
+    <SheetPanel
       open={open}
-      onClose={onClose}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
       title="معلومات المعلم"
-      subtitle="تفاصيل المعلم الرئيسية"
+      description="تفاصيل المعلم الرئيسية"
     >
       <InfoCards
         title="المعلّم"
@@ -35,7 +37,7 @@ const TeacherInfoModal = ({
           { label: "سنوات الخبرة", value: teacher.experience },
         ]}
       />
-    </Modal>
+    </SheetPanel>
   );
 };
 

@@ -1,16 +1,15 @@
-import Title from "../components/Title";
+import { PageHeader } from "@/components/ui/page-header";
 import AttendanceCalendar from "../components/AttendanceCalendar";
 import AttendanceProgress from "../components/AttendanceProgress";
 
 const Attendance = () => {
   return (
-    <main className="container">
-      <Title
+    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
         title="الحضور"
-        desc="تتبع نسبة حضور الطلاب في كل صف"
-        page="قائمة"
+        description="نسبة حضور الطلاب في كل صف، يوماً بيوم."
       />
-      <div className="grid gap-5 py-10 md:grid-cols-3">
+      <div className="grid gap-5 md:grid-cols-3">
         <div className="col-span-2">
           <AttendanceCalendar />
         </div>
@@ -18,7 +17,7 @@ const Attendance = () => {
           <AttendanceProgress />
         </div>
       </div>
-    </main>
+    </div>
   );
 };
 

@@ -1,20 +1,41 @@
 import { useMemo, useState } from "react";
-import type { ColumnDef } from "@tanstack/react-table";
+import { useSearchParams } from "react-router";
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
+import { EyeIcon, PencilIcon } from "lucide-react";
 import type { StudentFormValues } from "../components/StudentForms";
-import StudentsFilter from "../components/StudentsFilter";
-import StudentsTable from "../components/StudentsTable";
-import Title from "../components/Title";
 import CreateStudentModal from "../components/CreateStudentModal";
 import StudentInfoModal from "../components/StudentInfoModal";
 import EditStudentModal from "../components/EditStudentModal";
+import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { QueryState } from "@/components/ui/query-state";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { EmptyState } from "@/components/ui/states";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { SearchField, Toolbar } from "@/components/ui/toolbar";
 import { useGrades, useStudents } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { usePermission } from "@/auth/usePermission";
 import { accountStandingLabels, genderLabels } from "@/shared/labels";
 import type { StudentListItem } from "@/shared/schemas";
 
-const PAGE_SIZE = 10;
+const ALL_GRADES = "all";
+
+/** Server sort keys for the sortable columns. */
+const sortKeys = {
+  fullName: "fullName",
+  studentNumber: "studentNumber",
+  class: "grade",
+} as const;
+type SortableColumn = keyof typeof sortKeys;
+const isSortable = (id: string): id is SortableColumn => id in sortKeys;
 
 const classLabel = (s: StudentListItem): string =>
   s.gradeName && s.sectionName ? `${s.gradeName} - ${s.sectionName}` : "—";
@@ -38,117 +59,241 @@ const Students = () => {
   const [openEdit, setOpenEdit] = useState(false);
   const [selected, setSelected] = useState<StudentListItem | null>(null);
 
+  // The search lives in the URL: the quick search (Ctrl+K) links here.
+  const [params, setParams] = useSearchParams();
+  const search = params.get("q") ?? "";
+  const setSearch = (q: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (q) next.set("q", q);
+        else next.delete("q");
+        return next;
+      },
+      { replace: true },
+    );
+
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [gradeId, setGradeId] = useState("");
+  const [pageSize, setPageSize] = useState(20);
+  const [gradeId, setGradeId] = useState(ALL_GRADES);
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "fullName", desc: false },
+  ]);
   const debouncedSearch = useDebouncedValue(search.trim());
+
+  // Back to the first page whenever the result set changes.
+  const [prevQuery, setPrevQuery] = useState(debouncedSearch);
+  if (prevQuery !== debouncedSearch) {
+    setPrevQuery(debouncedSearch);
+    setPage(1);
+  }
 
   const canCreate = usePermission("create", "students");
   const canUpdate = usePermission("update", "students");
 
+  const sort = sorting[0];
   const students = useStudents({
     page,
-    pageSize: PAGE_SIZE,
+    pageSize,
     search: debouncedSearch || undefined,
-    gradeId: gradeId || undefined,
+    gradeId: gradeId === ALL_GRADES ? undefined : gradeId,
+    sortBy: sort && isSortable(sort.id) ? sortKeys[sort.id] : "fullName",
+    sortDir: sort?.desc ? "desc" : "asc",
   });
+
   const grades = useGrades();
   const gradeOptions = useMemo(
     () =>
       (grades.data ?? [])
         .filter((g) => g.archivedAt === null)
-        .sort((a, b) => a.order - b.order)
-        .map((g) => ({ id: g.id, name: g.name })),
+        .sort((a, b) => a.order - b.order),
     [grades.data],
   );
 
   const columns = useMemo<ColumnDef<StudentListItem>[]>(
     () => [
-      { accessorKey: "fullName", header: "اسم الطالب" },
+      {
+        id: "fullName",
+        header: "اسم الطالب",
+        enableHiding: false,
+        cell: ({ row }) => (
+          <span className="font-medium">{row.original.fullName}</span>
+        ),
+      },
+      {
+        id: "studentNumber",
+        header: "رقم الطالب",
+        cell: ({ row }) => (
+          <span className="tabular">{row.original.studentNumber}</span>
+        ),
+      },
       {
         id: "class",
-        header: "الفصل",
+        header: "الصف",
         cell: ({ row }) => classLabel(row.original),
       },
       {
-        id: "fees",
-        header: "الرسوم",
-        cell: ({ row }) => accountStandingLabels[row.original.standing],
+        id: "guardian",
+        header: "ولي الأمر",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="grid">
+            <span>{row.original.guardianName ?? "—"}</span>
+            {row.original.guardianPhone && (
+              <span
+                dir="ltr"
+                className="tabular text-end text-caption text-muted-foreground"
+              >
+                {row.original.guardianPhone}
+              </span>
+            )}
+          </span>
+        ),
       },
       {
-        id: "actions",
-        header: "إجراءات",
+        id: "status",
+        header: "الحالة",
+        enableSorting: false,
         cell: ({ row }) => (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelected(row.original);
-                setOpenView(true);
-              }}
-              className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
-            >
-              عرض
-            </button>
-            {canUpdate && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelected(row.original);
-                  setOpenEdit(true);
-                }}
-                className="rounded-2xl border border-slate-200 bg-emerald-600 px-3 py-2 text-sm text-white"
-              >
-                تعديل
-              </button>
-            )}
-          </div>
+          <StatusBadge kind="student" status={row.original.status} />
+        ),
+      },
+      {
+        id: "standing",
+        header: "الرسوم",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <StatusBadge kind="standing" status={row.original.standing} />
         ),
       },
     ],
-    [canUpdate],
+    [],
   );
 
+  const view = (s: StudentListItem) => {
+    setSelected(s);
+    setOpenView(true);
+  };
+  const edit = (s: StudentListItem) => {
+    setSelected(s);
+    setOpenEdit(true);
+  };
+
+  const filtered = search.trim() !== "" || gradeId !== ALL_GRADES;
+
   return (
-    <main className="container">
-      <Title
+    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
         title="الطلاب"
-        desc=" قم بادراة ومتابعة جميع طلابك في مختلف الصفوف من مكان واحد"
-        page="طالب"
-        onCreate={canCreate ? () => setOpenCreate(true) : undefined}
+        description="طلاب الفرع والعام المحددين، مع حالة رسوم كل طالب."
+        createAction={
+          canCreate
+            ? { label: "إضافة طالب", onClick: () => setOpenCreate(true) }
+            : undefined
+        }
       />
-      <div className="my-10 overflow-hidden rounded-xl border border-slate-200 bg-white shadow">
-        <StudentsFilter
-          search={search}
-          onSearchChange={(v) => {
-            setSearch(v);
-            setPage(1);
-          }}
-          gradeId={gradeId}
-          onGradeChange={(v) => {
-            setGradeId(v);
-            setPage(1);
-          }}
-          grades={gradeOptions}
-        />
-        <QueryState
-          query={students}
-          isEmpty={(d) => d.total === 0}
-          emptyText="لا يوجد طلاب مطابقون"
-        >
-          {(data) => (
-            <StudentsTable
-              columns={columns}
-              data={data.items}
-              page={data.page}
-              pageSize={data.pageSize}
-              total={data.total}
-              onPageChange={setPage}
-              isFetching={students.isFetching}
-            />
-          )}
-        </QueryState>
-      </div>
+
+      <QueryState query={students}>
+        {(data) => (
+          <DataTable
+            caption="قائمة الطلاب"
+            columns={columns}
+            data={data}
+            getRowId={(s) => s.id}
+            onPageChange={setPage}
+            onPageSizeChange={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+            sorting={sorting}
+            onSortingChange={(updater) => {
+              setSorting(updater);
+              setPage(1);
+            }}
+            enableColumnHiding
+            isFetching={students.isFetching}
+            rowActions={() => [
+              { label: "عرض", icon: <EyeIcon />, onSelect: view },
+              ...(canUpdate
+                ? [{ label: "تعديل", icon: <PencilIcon />, onSelect: edit }]
+                : []),
+            ]}
+            toolbar={
+              <Toolbar>
+                <SearchField
+                  label="بحث بالاسم أو الرقم أو هاتف ولي الأمر"
+                  value={search}
+                  onChange={setSearch}
+                />
+                <Select
+                  value={gradeId}
+                  onValueChange={(v) => {
+                    setGradeId(v);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger aria-label="الصف" className="w-44 bg-card">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_GRADES}>كل الصفوف</SelectItem>
+                    {gradeOptions.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Toolbar>
+            }
+            empty={
+              <EmptyState
+                title={filtered ? "لا يوجد طلاب مطابقون" : "لا يوجد طلاب بعد"}
+                description={
+                  filtered
+                    ? "جرّب كلمة بحث أخرى أو صفاً آخر."
+                    : "سجّل أول طالب في هذا الفرع والعام."
+                }
+                action={
+                  filtered ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSearch("");
+                        setGradeId(ALL_GRADES);
+                      }}
+                    >
+                      مسح البحث والتصفية
+                    </Button>
+                  ) : undefined
+                }
+              />
+            }
+            renderMobileCard={(s, actions) => (
+              <div className="grid gap-3 rounded-xl border bg-card p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => view(s)}
+                    className="grid text-start"
+                  >
+                    <span className="font-medium">{s.fullName}</span>
+                    <span className="tabular text-caption text-muted-foreground">
+                      {s.studentNumber}، {classLabel(s)}
+                    </span>
+                  </button>
+                  {actions}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <StatusBadge kind="student" status={s.status} />
+                  <StatusBadge kind="standing" status={s.standing} />
+                </div>
+              </div>
+            )}
+          />
+        )}
+      </QueryState>
 
       <CreateStudentModal
         open={openCreate}
@@ -180,7 +325,7 @@ const Students = () => {
           }}
         />
       )}
-    </main>
+    </div>
   );
 };
 

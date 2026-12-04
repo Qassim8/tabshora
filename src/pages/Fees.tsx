@@ -1,14 +1,13 @@
-import Title from "../components/Title";
+import { PageHeader } from "@/components/ui/page-header";
 
 const Fees = () => {
   return (
-    <main className="container">
-      <Title
+    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
         title="المالية"
-        desc="إدارة ومتابعة الرسوم والمدفوعات من مكان واحد"
-        page="رسوم"
+        description="الرسوم والمدفوعات في الفرع والعام المحددين."
       />
-    </main>
+    </div>
   );
 };
 

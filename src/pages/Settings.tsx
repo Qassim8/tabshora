@@ -1,18 +1,17 @@
 import { useState } from "react";
-import Title from "../components/Title";
+import { PageHeader } from "@/components/ui/page-header";
 
 const Settings = () => {
   const [theme, setTheme] = useState("default");
 
   return (
-    <main className="container pb-10">
-      <Title
+    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
         title="الإعدادات"
-        desc="تعديل معلومات الحساب والمدرسة وتفضيلات العرض"
-        page="إعداد"
+        description="معلومات الحساب والمدرسة وتفضيلات العرض."
       />
 
-      <div className="mt-10 space-y-5">
+      <div className="space-y-5">
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow">
           <div>
             <h2 className="text-xl font-bold">معلومات الملف الشخصي</h2>
@@ -153,7 +152,7 @@ const Settings = () => {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 };
 

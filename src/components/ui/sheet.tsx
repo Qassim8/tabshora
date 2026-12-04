@@ -147,8 +147,56 @@ function SheetDescription({
   );
 }
 
+type SheetPanelProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: React.ReactNode;
+  /** Buttons pinned to the bottom (save/cancel). */
+  footer?: React.ReactNode;
+  size?: keyof typeof sheetSizes;
+  children: React.ReactNode;
+};
+
+/**
+ * A side panel for forms and details: header, scrolling body, optional
+ * footer. Full screen on phones. Replaces the old Modal.
+ */
+function SheetPanel({
+  open,
+  onOpenChange,
+  title,
+  description,
+  footer,
+  size = "lg",
+  children,
+}: SheetPanelProps) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent size={size} className="gap-0">
+        <SheetHeader className="border-b px-6 py-5 pe-12">
+          <SheetTitle className="text-title">{title}</SheetTitle>
+          {description ? (
+            <SheetDescription>{description}</SheetDescription>
+          ) : (
+            <SheetDescription className="sr-only">{title}</SheetDescription>
+          )}
+        </SheetHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">{children}</div>
+        {footer && (
+          <SheetFooter className="flex-row justify-end gap-2 border-t bg-muted/40 px-6 py-4">
+            {footer}
+          </SheetFooter>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 export {
   Sheet,
+  SheetPanel,
+  type SheetPanelProps,
   SheetTrigger,
   SheetClose,
   SheetContent,

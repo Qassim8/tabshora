@@ -1,6 +1,6 @@
 import type { TeacherFormValues } from "./TeacherForms";
 import { CreateTeacherForm } from "./TeacherForms";
-import Modal from "./Modal";
+import { SheetPanel } from "@/components/ui/sheet";
 
 const CreateTeacherModal = ({
   open,
@@ -12,14 +12,16 @@ const CreateTeacherModal = ({
   onSubmit: (values: TeacherFormValues) => void;
 }) => {
   return (
-    <Modal
+    <SheetPanel
       open={open}
       title="إضافة معلم جديد"
-      subtitle="املأ بياناته الشخصية ومعلومات وظيفته"
-      onClose={onClose}
+      description="املأ بياناته الشخصية ومعلومات وظيفته"
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
       <CreateTeacherForm onSubmit={onSubmit} />
-    </Modal>
+    </SheetPanel>
   );
 };
 
