@@ -23,12 +23,14 @@ const attendanceData: Record<number, number> = {
 const DateHeader = ({ date }: { date: Date }) => {
   const attendance = attendanceData[date.getDate()];
 
-  let color = "";
-
-  if (attendance === undefined) color = "";
-  else if (attendance >= 95) color = "bg-green-500";
-  else if (attendance >= 85) color = "bg-yellow-400";
-  else color = "bg-red-500";
+  const color =
+    attendance === undefined
+      ? ""
+      : attendance >= 95
+        ? "bg-green-500"
+        : attendance >= 85
+          ? "bg-yellow-400"
+          : "bg-red-500";
 
   return (
     <div className="flex flex-col items-center py-1">
