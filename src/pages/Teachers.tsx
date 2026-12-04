@@ -1,4 +1,4 @@
-import type { TeacherFormValues } from "@/shared/types/forms";
+import type { TeacherFormValues } from "../components/TeacherForms";
 import type { Teacher } from "@/shared/types/people";
 import { useState } from "react";
 import TeachersFilter from "../components/TeachersFilter";

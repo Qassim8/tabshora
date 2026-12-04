@@ -1,0 +1,150 @@
+/**
+ * Read models returned by services (joins done "server side").
+ * Not tables: they combine rows the UI would otherwise fetch separately.
+ */
+import { z } from "zod";
+import { CurrencyCode, Gender, Id, IsoDate, Money } from "./common";
+import { Section } from "./academic";
+import { Employee } from "./staff";
+import { Enrollment, Guardian, Student, StudentGuardian } from "./students";
+import {
+  ChargeAdjustment,
+  Payment,
+  PaymentAllocation,
+  PaymentLine,
+  StudentCharge,
+} from "./fees";
+import { Grant, Role, User } from "./access";
+import { AuditLog } from "./access";
+
+export const ChargeStatus = z.enum([
+  "paid",
+  "partial",
+  "due",
+  "overdue",
+  "cancelled",
+]);
+export type ChargeStatus = z.infer<typeof ChargeStatus>;
+
+/** Student account standing, derived from its open charges. */
+export const AccountStanding = z.enum(["clear", "due", "partial", "overdue"]);
+export type AccountStanding = z.infer<typeof AccountStanding>;
+
+export const StudentListItem = z.object({
+  id: Id,
+  studentNumber: z.string(),
+  fullName: z.string(),
+  gender: Gender,
+  birthDate: IsoDate,
+  status: Student.shape.status,
+  enrollmentId: Id.nullable(),
+  branchId: Id.nullable(),
+  sectionId: Id.nullable(),
+  sectionName: z.string().nullable(),
+  gradeName: z.string().nullable(),
+  guardianName: z.string().nullable(),
+  guardianPhone: z.string().nullable(),
+  /** 0..100 over the current academic year, null if no sessions. */
+  attendanceRate: z.number().min(0).max(100).nullable(),
+  standing: AccountStanding,
+});
+export type StudentListItem = z.infer<typeof StudentListItem>;
+
+export const AccountSummary = z.object({
+  currency: CurrencyCode,
+  grossMinor: z.int(),
+  discountMinor: z.int(),
+  surchargeMinor: z.int(),
+  netMinor: z.int(),
+  paidMinor: z.int(),
+  remainingMinor: z.int(),
+  overdueMinor: z.int(),
+});
+export type AccountSummary = z.infer<typeof AccountSummary>;
+
+export const StudentDetail = z.object({
+  student: Student,
+  enrollments: z.array(Enrollment),
+  guardians: z.array(z.object({ link: StudentGuardian, guardian: Guardian })),
+  siblings: z.array(z.object({ id: Id, fullName: z.string() })),
+});
+export type StudentDetail = z.infer<typeof StudentDetail>;
+
+export const StudentAccount = z.object({
+  studentId: Id,
+  asOf: IsoDate,
+  /** One entry per currency; never summed across currencies. */
+  summaries: z.array(AccountSummary),
+  charges: z.array(
+    z.object({
+      charge: StudentCharge,
+      adjustments: z.array(ChargeAdjustment),
+      status: ChargeStatus,
+      balance: Money,
+    }),
+  ),
+  payments: z.array(
+    z.object({
+      payment: Payment,
+      lines: z.array(PaymentLine),
+      allocations: z.array(PaymentAllocation),
+    }),
+  ),
+});
+export type StudentAccount = z.infer<typeof StudentAccount>;
+
+export const SectionListItem = Section.extend({
+  gradeName: z.string(),
+  stageName: z.string(),
+  stageOrder: z.int(),
+  branchName: z.string(),
+  homeroomName: z.string().nullable(),
+  activeCount: z.int().nonnegative(),
+});
+export type SectionListItem = z.infer<typeof SectionListItem>;
+
+export const EmployeeListItem = Employee.extend({
+  branchName: z.string(),
+  sections: z.array(z.object({ id: Id, name: z.string() })),
+});
+export type EmployeeListItem = z.infer<typeof EmployeeListItem>;
+
+export const CurrentUser = z.object({
+  user: User,
+  roles: z.array(Role),
+  grants: z.array(Grant),
+});
+export type CurrentUser = z.infer<typeof CurrentUser>;
+
+export const DashboardSummary = z.object({
+  activeStudents: z.int(),
+  newStudents: z.int(),
+  withdrawnStudents: z.int(),
+  teachers: z.int(),
+  activeSections: z.int(),
+  /** Rate over the last recorded school day, null if none. */
+  lastDayAttendanceRate: z.number().nullable(),
+  /** Change vs the previous recorded day, in percentage points. */
+  attendanceRateChange: z.number().nullable(),
+  attendanceByDay: z.array(
+    z.object({
+      date: IsoDate,
+      present: z.int(),
+      absent: z.int(),
+      late: z.int(),
+      excused: z.int(),
+    }),
+  ),
+  /** Active enrollments per month of the year (cumulative by start date). */
+  enrollmentByMonth: z.array(z.object({ month: z.string(), count: z.int() })),
+  /** Per currency, never summed across currencies. */
+  collections: z.array(
+    z.object({
+      currency: CurrencyCode,
+      collectedMinor: z.int(),
+      overdueMinor: z.int(),
+    }),
+  ),
+  recentActivity: z.array(AuditLog.extend({ actorName: z.string() })),
+});
+export type DashboardSummary = z.infer<typeof DashboardSummary>;

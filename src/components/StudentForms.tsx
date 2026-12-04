@@ -1,4 +1,3 @@
-import type { StudentFormValues } from "@/shared/types/forms";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
 
@@ -13,6 +12,19 @@ const studentSchema = Yup.object().shape({
   feesAmount: Yup.string().required("مطلوب المبلغ"),
   feesStatus: Yup.string().required("مطلوب حالة الدفع"),
 });
+
+/** Legacy Formik form values; replaced when this form moves to RHF + Zod. */
+export type StudentFormValues = {
+  name: string;
+  className: string;
+  birthDate: string;
+  gender: string;
+  phone: string;
+  parentName: string;
+  parentPhone: string;
+  feesAmount: string;
+  feesStatus: string;
+};
 
 const inputClass =
   "w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500";

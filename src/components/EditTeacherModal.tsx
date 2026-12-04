@@ -1,4 +1,4 @@
-import type { TeacherFormValues } from "@/shared/types/forms";
+import type { TeacherFormValues } from "./TeacherForms";
 import { EditTeacherForm } from "./TeacherForms";
 import Modal from "./Modal";
 

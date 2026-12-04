@@ -1,4 +1,3 @@
-import type { TeacherFormValues } from "@/shared/types/forms";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
 
@@ -12,6 +11,16 @@ const teacherSchema = Yup.object().shape({
   joined: Yup.string().required("مطلوب تاريخ الانضمام"),
   experience: Yup.number().required("مطلوب سنوات الخبرة"),
 });
+
+/** Legacy Formik form values; replaced when this form moves to RHF + Zod. */
+export type TeacherFormValues = {
+  name: string;
+  email: string;
+  phone: string;
+  specialist: string;
+  joined: string;
+  experience: string;
+};
 
 const inputClass =
   "w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500";

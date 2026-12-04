@@ -1,5 +1,5 @@
 import type { CellContext } from "@tanstack/react-table";
-import type { StudentFormValues } from "@/shared/types/forms";
+import type { StudentFormValues } from "../components/StudentForms";
 import type { Student } from "@/shared/types/people";
 import { useState } from "react";
 import StudentsFilter from "../components/StudentsFilter";

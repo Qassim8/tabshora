@@ -1,4 +1,4 @@
-import type { FeeFormValues } from "@/shared/types/forms";
+import type { FeeFormValues } from "./FeeForm";
 import FeeForm from "./FeeForm";
 import Modal from "./Modal";
 
