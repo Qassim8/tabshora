@@ -210,6 +210,10 @@ export function registerStudent(
   const studentNumber = formatStudentNumber(db.studentSequence + 1);
   const student: Student = {
     ...input.student,
+    phone:
+      input.student.phone === null
+        ? null
+        : storedPhone(db, branch.id, input.student.phone, "هاتف الطالب"),
     id: ctx.newId(),
     studentNumber,
     status: "active",
@@ -311,7 +315,20 @@ export function updateStudent(
     throw conflict("يوجد طالب آخر بالاسم وتاريخ الميلاد نفسيهما");
   }
   const before = { ...student };
-  Object.assign(student, parsed.data, { updatedAt: ctx.now });
+  const { phone: rawPhone, ...rest } = parsed.data;
+  const patch: Partial<Student> = { ...rest };
+  if (rawPhone !== undefined) {
+    patch.phone =
+      rawPhone === null
+        ? null
+        : storedPhone(
+            ctx.db,
+            activeEnrollment(ctx.db, id)?.branchId ?? null,
+            rawPhone,
+            "هاتف الطالب",
+          );
+  }
+  Object.assign(student, patch, { updatedAt: ctx.now });
   writeAudit(ctx, {
     action: "student.update",
     entityType: "student",

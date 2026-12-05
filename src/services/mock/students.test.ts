@@ -652,6 +652,30 @@ describe("editing guardians", () => {
     expect(updated.phone).toBe("+966509876543");
   });
 
+  it("stores the student's own phone in E.164, on register and on edit", async () => {
+    as("studentAffairs");
+    const section = sectionIn(jeddah(), (s) => s.gender !== "boys");
+    const st = await svc.students.register(
+      registration(section.id, [newGuardian("0501234567")], {
+        student: {
+          fullName: "ليان محمد الحربي",
+          gender: "female",
+          birthDate: "2020-03-14",
+          phone: "٠٥٥ ٥٥٥ ٥٥٥٥",
+          photoUrl: null,
+          notes: null,
+        },
+      }),
+    );
+    expect(st.phone).toBe("+966555555555");
+    const updated = await svc.students.update(st.id, { phone: "0599999999" });
+    expect(updated.phone).toBe("+966599999999");
+    await expectCode(svc.students.update(st.id, { phone: "12" }), "validation");
+    expect(
+      (await svc.students.update(st.id, { phone: null })).phone,
+    ).toBeNull();
+  });
+
   it("a branch-limited user cannot edit another branch's student guardians", async () => {
     as("studentAffairs"); // Jeddah
     const id = studentWithTwo(); // Riyadh data (seed puts families by branch)

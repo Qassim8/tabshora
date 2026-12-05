@@ -10,6 +10,9 @@ export const StudentStatus = z.enum([
 ]);
 export type StudentStatus = z.infer<typeof StudentStatus>;
 
+/** Stored phone numbers are always E.164 (`+966501234567`), see shared/phone. */
+const StoredPhone = z.string().refine(isE164, "رقم الهاتف غير صالح");
+
 export const Student = z.object({
   id: Id,
   /** Unique within the school. */
@@ -17,7 +20,7 @@ export const Student = z.object({
   fullName: z.string().min(2),
   gender: Gender,
   birthDate: IsoDate,
-  phone: z.string().nullable(),
+  phone: StoredPhone.nullable(),
   photoUrl: z.string().nullable(),
   status: StudentStatus,
   notes: z.string().nullable(),
@@ -29,6 +32,9 @@ export const CreateStudentInput = Student.omit({
   ...systemKeys,
   studentNumber: true,
   status: true,
+}).extend({
+  /** As typed; the service normalises it (shared/phone) before storing. */
+  phone: z.string().nullable(),
 });
 export type CreateStudentInput = z.infer<typeof CreateStudentInput>;
 export const UpdateStudentInput = CreateStudentInput.partial();
@@ -36,9 +42,6 @@ export type UpdateStudentInput = z.infer<typeof UpdateStudentInput>;
 
 export const PreferredContact = z.enum(["phone", "whatsapp", "sms", "email"]);
 export type PreferredContact = z.infer<typeof PreferredContact>;
-
-/** Stored phone numbers are always E.164 (`+966501234567`), see shared/phone. */
-const StoredPhone = z.string().refine(isE164, "رقم الهاتف غير صالح");
 
 export const Guardian = z.object({
   id: Id,
