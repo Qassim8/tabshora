@@ -92,7 +92,7 @@ const Dashboard = () => {
   ];
 
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
         title={`مرحباً بك من جديد${name ? `، ${name}` : ""}`}
         description="آخر المستجدات في مدرستك للفرع والعام المحددين."
@@ -103,12 +103,12 @@ const Dashboard = () => {
           const stats = statsOf(d).filter((s) => s.show);
           return (
             <>
-              <div className="grid grid-cols-2 gap-5 md:grid-cols-4">
+              <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 md:grid-cols-4">
                 {stats.map((s) => (
                   <DashboardStatsCard key={s.title} {...s} />
                 ))}
               </div>
-              <div className="grid gap-5 lg:grid-cols-2">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
                 <StudentStats
                   data={d.enrollmentByMonth.map((m) => ({
                     month: m.month,
