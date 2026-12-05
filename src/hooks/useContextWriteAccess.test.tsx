@@ -56,4 +56,15 @@ describe("useContextWriteAccess", () => {
     const { result } = renderHook(() => useContextWriteAccess(), { wrapper });
     await waitFor(() => expect(result.current.canWrite).toBe(true));
   });
+
+  it("is read-only in an archived year, with the year in the reason", async () => {
+    useAppContext.setState({
+      currentUserId: seed.users.owner,
+      branch: seed.scenarios.branches.riyadh,
+      academicYearId: seed.scenarios.previousYear,
+    });
+    const { result } = renderHook(() => useContextWriteAccess(), { wrapper });
+    await waitFor(() => expect(result.current.reason).toMatch(/مؤرشف/));
+    expect(result.current.canWrite).toBe(false);
+  });
 });
