@@ -10,7 +10,8 @@ import {
   type Paginated,
   type User,
 } from "@/shared/schemas";
-import { AppError, forbidden, network } from "@/shared/errors";
+import { AppError, forbidden, moduleDisabled, network } from "@/shared/errors";
+import { isModuleEnabled, moduleLabel, type ModuleKey } from "@/shared/modules";
 import {
   accessFilter,
   can,
@@ -123,6 +124,12 @@ export function createKernel(opts: MockOptions) {
     };
   }
 
+  /** Throws module_disabled unless the product module is switched on (DEC-019). */
+  function requireModule(key: ModuleKey): void {
+    if (!isModuleEnabled(opts.getDb().school.enabledModules, key))
+      throw moduleDisabled(moduleLabel(key));
+  }
+
   /** Grants of any user (to list who may do something). */
   function grantsOf(userId: Id) {
     const db = opts.getDb();
@@ -136,6 +143,7 @@ export function createKernel(opts: MockOptions) {
     require,
     access,
     opContext,
+    requireModule,
     today,
     grantsOf,
   };
@@ -175,3 +183,26 @@ export const byNumber =
   <T>(get: (row: T) => number | null) =>
   (a: T, b: T) =>
     (get(a) ?? -Infinity) - (get(b) ?? -Infinity);
+
+/**
+ * A repository whose every operation refuses (module_disabled) while its
+ * product module is off. The check runs on each call, so switching a module
+ * takes effect at once.
+ */
+export function guardedByModule<T extends object>(
+  k: { requireModule: (key: ModuleKey) => void },
+  key: ModuleKey,
+  repo: T,
+): T {
+  const out: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(repo)) {
+    out[name] =
+      typeof value === "function"
+        ? async (...args: unknown[]) => {
+            k.requireModule(key);
+            return (value as (...a: unknown[]) => unknown)(...args);
+          }
+        : value;
+  }
+  return out as T;
+}

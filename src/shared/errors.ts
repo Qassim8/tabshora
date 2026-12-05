@@ -5,7 +5,9 @@ export type AppErrorCode =
   | "conflict"
   | "validation"
   | "network"
-  | "unauthenticated";
+  | "unauthenticated"
+  /** A product module that is switched off (DEC-019). */
+  | "module_disabled";
 
 export class AppError extends Error {
   readonly code: AppErrorCode;
@@ -24,6 +26,8 @@ export const notFound = (what: string) =>
   new AppError("not_found", `${what} غير موجود`);
 export const conflict = (msg: string, details?: unknown) =>
   new AppError("conflict", msg, details);
+export const moduleDisabled = (label: string) =>
+  new AppError("module_disabled", `ميزة «${label}» غير مفعّلة`);
 export const validation = (msg: string, details?: unknown) =>
   new AppError("validation", msg, details);
 export const network = () =>

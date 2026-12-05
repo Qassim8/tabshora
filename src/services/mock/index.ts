@@ -1,5 +1,5 @@
 import type { Services } from "../contracts";
-import { createKernel, type MockOptions } from "./kernel";
+import { createKernel, guardedByModule, type MockOptions } from "./kernel";
 import { mockAcademic, mockSchool, mockSession } from "./core";
 import { mockPlatforms } from "./platforms";
 import { mockAttachments, mockGuardians, mockStudents } from "./students";
@@ -21,14 +21,14 @@ export function createMockServices(opts: MockOptions): Services {
     school: mockSchool(k),
     academic: mockAcademic(k),
     students: mockStudents(k),
-    platforms: mockPlatforms(k),
+    platforms: guardedByModule(k, "platforms", mockPlatforms(k)),
     attachments: mockAttachments(k),
     guardians: mockGuardians(k),
-    finance: mockFinance(k),
-    cash: mockCash(k),
-    attendance: mockAttendance(k),
-    transport: mockTransport(k),
-    employees: mockEmployees(k),
+    finance: guardedByModule(k, "fees", mockFinance(k)),
+    cash: guardedByModule(k, "cash", mockCash(k)),
+    attendance: guardedByModule(k, "attendance", mockAttendance(k)),
+    transport: guardedByModule(k, "transport", mockTransport(k)),
+    employees: guardedByModule(k, "staff", mockEmployees(k)),
     audit: mockAudit(k),
     dashboard: mockDashboard(k),
   };

@@ -38,6 +38,7 @@ import { deriveFullName } from "@/shared/names";
 import { familyNames, femaleNames, maleNames, specialties } from "./names";
 import type { MockDb, OpContext } from "./types";
 import { cancelPayment, createPayment } from "./ops/payments";
+import { defaultEnabledModules } from "@/shared/modules";
 import { applyFeePlan, formatStudentNumber } from "./ops/students";
 import { writeAudit } from "./ops/audit";
 import { effectiveAllocations, isEnrolledOn } from "./ops/queries";
@@ -313,6 +314,7 @@ export function buildSeed(): Seed {
       timezone: "Asia/Riyadh",
       defaultCountryCode: "966",
       country: "SA",
+      enabledModules: defaultEnabledModules(),
       ...base("2025-06-01"),
     },
     currencies: [

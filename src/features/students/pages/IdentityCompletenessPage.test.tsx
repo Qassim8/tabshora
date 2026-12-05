@@ -14,7 +14,7 @@ import IdentityCompletenessPage from "./IdentityCompletenessPage";
 let seed: Seed;
 
 beforeEach(() => {
-  seed = resetDb();
+  seed = resetDb("all");
   setActorProvider(() => useAppContext.getState().currentUserId);
 });
 

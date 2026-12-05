@@ -11,6 +11,7 @@ import type {
   StudentDetail,
   StudentListItem,
 } from "@/shared/schemas";
+import { isModuleEnabled } from "@/shared/modules";
 import { forbidden, notFound } from "@/shared/errors";
 import {
   accessFilter,
@@ -139,6 +140,8 @@ function scopeHelpers(k: Kernel) {
     grants: Parameters<typeof can>[0],
   ) => {
     const db = k.db();
+    // Identity switched off: its data is not sent at all.
+    if (!isModuleEnabled(db.school.enabledModules, "identity")) return false;
     const link = db.studentGuardians.find((l) => l.guardianId === guardianId);
     const branchId = link ? placementOf(db, link.studentId).branchId : null;
     return can(grants, action, "student_identity", { branchId });
@@ -157,6 +160,7 @@ function scopeHelpers(k: Kernel) {
     branchId: Id | null,
   ) => {
     if (!hasGuardianIdentityInput(input)) return;
+    k.requireModule("identity");
     const ok = guardianId
       ? guardianIdentityAllowed(guardianId, "update", grants)
       : can(grants, "update", "student_identity", { branchId });
@@ -346,6 +350,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
 
     getIdentity: (id) =>
       k.run(() => {
+        k.requireModule("identity");
         const db = k.db();
         if (!db.students.some((s) => s.id === id)) throw notFound("الطالب");
         k.require("view", "student_identity", placementOf(db, id));
@@ -354,6 +359,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
 
     updateIdentity: (id, input) =>
       k.run(() => {
+        k.requireModule("identity");
         const db = k.db();
         if (!db.students.some((s) => s.id === id)) throw notFound("الطالب");
         const target = placementOf(db, id);
@@ -363,6 +369,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
 
     checkDocumentDuplicate: ({ excludeStudentId, ...doc }) =>
       k.run(() => {
+        k.requireModule("identity");
         // Only people who may edit identity data are told about other holders.
         const f = k.access("update", "student_identity");
         const sf = accessFilter(f.actor.grants, "view", "students");
@@ -392,6 +399,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
 
     identityReport: (params) =>
       k.run((): IdentityReport => {
+        k.requireModule("identity");
         const f = k.access("view", "student_identity");
         const db = k.db();
         const scope = inIdentityScope(db, params, f);
@@ -432,6 +440,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
 
     exportIdentity: (params) =>
       k.run((): IdentityExportRow[] => {
+        k.requireModule("identity");
         const f = k.access("export", "student_identity");
         const db = k.db();
         const scope = inIdentityScope(db, params, f);
@@ -504,6 +513,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
         );
         if (!section) throw notFound("الشعبة");
         const target = { branchId: section.branchId, sectionId: section.id };
+        if (input.identity) k.requireModule("identity");
         // Scope is checked against the section's branch, whatever the UI shows.
         const a = k.require("create", "students", target);
         if (!can(a.grants, "create", "enrollments", target)) throw forbidden();

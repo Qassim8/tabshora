@@ -37,7 +37,7 @@ const expectCode = async (p: Promise<unknown>, code: AppError["code"]) => {
 };
 
 beforeEach(() => {
-  seed = resetDb();
+  seed = resetDb("all");
   db = seed.db;
   svc = make();
   as("owner");

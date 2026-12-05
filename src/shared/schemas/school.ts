@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { COUNTRY_CODE_PATTERN, DEFAULT_COUNTRY_CODE } from "../phone";
+import { defaultEnabledModules, ModuleKey } from "../modules";
 import {
   archiveFields,
   auditFields,
@@ -41,6 +42,8 @@ export const SchoolSettings = z.object({
     .default(DEFAULT_COUNTRY_CODE),
   /** ISO country of the school: residence permits follow its rules (shared/identity). */
   country: CountryCode.default("SA"),
+  /** Provider-controlled switch of product modules (DEC-019). */
+  enabledModules: z.array(ModuleKey).default(defaultEnabledModules),
   ...auditFields,
 });
 export type SchoolSettings = z.infer<typeof SchoolSettings>;

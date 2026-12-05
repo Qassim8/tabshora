@@ -16,7 +16,7 @@ vi.setConfig({ testTimeout: 20_000 });
 let seed: Seed;
 
 beforeEach(() => {
-  seed = resetDb();
+  seed = resetDb("all");
   setActorProvider(() => useAppContext.getState().currentUserId);
 });
 
