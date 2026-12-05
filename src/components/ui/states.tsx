@@ -4,7 +4,9 @@ import {
   InboxIcon,
   LockKeyholeIcon,
   RotateCwIcon,
+  SearchXIcon,
 } from "lucide-react";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -149,6 +151,39 @@ function ForbiddenState({
   );
 }
 
+type NotFoundStateProps = {
+  title?: string;
+  description?: ReactNode;
+  /** The list to return to; without it no button is shown. */
+  backTo?: string;
+  className?: string;
+};
+
+/** The record does not exist (or was removed): not an error to retry. */
+function NotFoundState({
+  title = "غير موجود",
+  description = "قد يكون الرابط قديماً أو السجل لم يعد موجوداً.",
+  backTo,
+  className,
+}: NotFoundStateProps) {
+  return (
+    <StateFrame
+      role="status"
+      icon={<SearchXIcon />}
+      title={title}
+      description={description}
+      className={className}
+      action={
+        backTo && (
+          <Button variant="outline" asChild>
+            <Link to={backTo}>العودة إلى القائمة</Link>
+          </Button>
+        )
+      }
+    />
+  );
+}
+
 type LoadingStateProps = {
   /** Number of placeholder rows. */
   rows?: number;
@@ -185,8 +220,10 @@ export {
   ErrorState,
   ForbiddenState,
   LoadingState,
+  NotFoundState,
   type EmptyStateProps,
   type ErrorStateProps,
   type ForbiddenStateProps,
   type LoadingStateProps,
+  type NotFoundStateProps,
 };

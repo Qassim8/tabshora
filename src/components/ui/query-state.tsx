@@ -6,6 +6,7 @@ import {
   ErrorState,
   ForbiddenState,
   LoadingState,
+  NotFoundState,
 } from "@/components/ui/states";
 
 type QueryStateProps<T> = {
@@ -18,6 +19,8 @@ type QueryStateProps<T> = {
   empty?: ReactNode;
   /** Replace the default skeleton. */
   loading?: ReactNode;
+  /** Shown for a not_found error: the list to go back to, and what is missing. */
+  notFound?: { backTo?: string; title?: string; description?: ReactNode };
   children: (data: T) => ReactNode;
 };
 
@@ -31,12 +34,15 @@ function QueryState<T>({
   emptyText = "لا توجد بيانات لعرضها",
   empty,
   loading,
+  notFound,
   children,
 }: QueryStateProps<T>) {
   if (query.isPending) return loading ?? <LoadingState />;
   if (query.isError) {
     const err = query.error;
     if (isAppError(err) && err.code === "forbidden") return <ForbiddenState />;
+    if (isAppError(err) && err.code === "not_found")
+      return <NotFoundState {...notFound} />;
     return (
       <ErrorState
         description={err instanceof Error ? err.message : "حدث خطأ غير متوقع"}

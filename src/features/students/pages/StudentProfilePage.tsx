@@ -47,7 +47,10 @@ export default function StudentProfilePage() {
           { label: student.data?.student.fullName ?? "ملف الطالب" },
         ]}
       />
-      <QueryState query={student}>
+      <QueryState
+        query={student}
+        notFound={{ title: "الطالب غير موجود", backTo: "/students" }}
+      >
         {(detail) => {
           const placement =
             detail.enrollments.find(

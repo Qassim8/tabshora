@@ -36,7 +36,10 @@ export default function GuardianProfilePage() {
           { label: guardian.data?.guardian.fullName ?? "ولي الأمر" },
         ]}
       />
-      <QueryState query={guardian}>
+      <QueryState
+        query={guardian}
+        notFound={{ title: "ولي الأمر غير موجود", backTo: "/guardians" }}
+      >
         {({ guardian: g, children, balances }) => (
           <>
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
