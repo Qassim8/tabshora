@@ -275,8 +275,8 @@ function WithdrawFlow({
               </Notice>
             )}
             <p className="text-caption text-muted-foreground">
-              يُغلق القيد بحالة «منسحب» وتتغير حالة الطالب إلى «منسحب». لا
-              يُحذف شيء، ويمكن إعادة قيده لاحقاً بقيد جديد.
+              يُغلق القيد بحالة «منسحب» وتتغير حالة الطالب إلى «منسحب». لا يُحذف
+              شيء، ويمكن إعادة قيده لاحقاً بقيد جديد.
             </p>
             <FormRootError />
           </Form>
@@ -304,7 +304,7 @@ function WithdrawFlow({
         title={`تسجيل انسحاب ${student.fullName}؟`}
         description={`آخر يوم: ${date ? formatDateAr(date) : ""}.${
           canSeeFees && selected.size > 0
-            ? ` سيُلغى ${selected.size} قسط مستقبلي، وتبقى المستحقات حتى تاريخ الانسحاب ديناً.`
+            ? ` الأقساط المستقبلية التي ستُلغى: ${selected.size}. تبقى المستحقات حتى تاريخ الانسحاب ديناً.`
             : ""
         }`}
         confirmLabel="تسجيل الانسحاب"

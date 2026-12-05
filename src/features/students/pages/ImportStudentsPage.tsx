@@ -159,7 +159,7 @@ export default function ImportStudentsPage() {
       if (body.length === 0) throw new Error("لا توجد صفوف طلاب تحت العناوين");
       if (body.length > MAX_IMPORT_ROWS)
         throw new Error(
-          `في الملف ${body.length} صفاً، والحد الأقصى ${MAX_IMPORT_ROWS} صف في الملف الواحد. قسّمه إلى ملفات أصغر.`,
+          `عدد صفوف الملف ${body.length}، والحد الأقصى ${MAX_IMPORT_ROWS} صف في الملف الواحد. قسّمه إلى ملفات أصغر.`,
         );
       setFile({
         name: picked.name,
@@ -252,7 +252,7 @@ export default function ImportStudentsPage() {
     try {
       const res = await importer.mutateAsync(importable);
       setResult(res);
-      toast.success(`استُورد ${res.created} طالباً`);
+      toast.success(`اكتمل الاستيراد. الطلاب المستوردون: ${res.created}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "تعذّر الاستيراد", {
         description: "لم يُحفظ أي صف. أعد المعاينة ثم حاول مجدداً.",
@@ -264,7 +264,7 @@ export default function ImportStudentsPage() {
   const step = result ? 4 : rows ? 3 : file ? 2 : 1;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
         title="استيراد طلاب من Excel"
         description={`إلى ${branchName ?? "فرع محدد"} للعام المحدد. صف لكل طالب مع ولي أمره وشعبته.`}
@@ -372,8 +372,8 @@ export default function ImportStudentsPage() {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-h3 font-semibold">مطابقة الأعمدة</h2>
             <span className="text-small text-muted-foreground">
-              {file.name} · <span className="tabular">{file.body.length}</span>{" "}
-              صفاً
+              {file.name}، عدد الصفوف:{" "}
+              <span className="tabular">{file.body.length}</span>
             </span>
           </div>
           <p className="text-small text-muted-foreground">
@@ -464,7 +464,17 @@ export default function ImportStudentsPage() {
             </Notice>
           )}
 
-          <div className="overflow-x-auto rounded-xl border bg-card">
+          <ul className="grid gap-3 md:hidden">
+            {shown.slice((page - 1) * PAGE, page * PAGE).map((r) => (
+              <PreviewCard key={r.rowNumber} row={r} file={file} />
+            ))}
+            {shown.length === 0 && (
+              <li className="py-8 text-center text-muted-foreground">
+                لا توجد صفوف بهذه الحالة
+              </li>
+            )}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -506,7 +516,7 @@ export default function ImportStudentsPage() {
               disabled={importable.length === 0}
               onClick={() => setConfirming(true)}
             >
-              استيراد {importable.length} طالباً
+              استيراد الصالح ({importable.length})
             </WriteButton>
             <Button variant="outline" onClick={() => setRows(null)}>
               رجوع للمطابقة
@@ -518,14 +528,14 @@ export default function ImportStudentsPage() {
           <ConfirmDialog
             open={confirming}
             onOpenChange={setConfirming}
-            title={`استيراد ${importable.length} طالباً إلى ${branchName ?? "الفرع"}؟`}
+            title={`استيراد الصفوف الصالحة (${importable.length}) إلى ${branchName ?? "الفرع"}؟`}
             description={
               <>
                 تُستورد الصفوف الصالحة دفعة واحدة: إما كلها أو لا شيء.
                 {counts.error > 0 &&
-                  ` ${counts.error} صفاً فيها أخطاء لن تُستورد.`}
+                  ` الصفوف التي فيها أخطاء (${counts.error}) لن تُستورد.`}
                 {counts.warning > 0 &&
-                  ` راجع ${counts.warning} صفاً فيها تنبيهات قبل المتابعة.`}
+                  ` راجع الصفوف التي فيها تنبيهات (${counts.warning}) قبل المتابعة.`}
               </>
             }
             confirmLabel="استيراد"
@@ -553,8 +563,9 @@ export default function ImportStudentsPage() {
             />
           </dl>
           <p className="text-small text-muted-foreground">
-            أُنشئ <span className="tabular">{result.guardiansCreated}</span> ولي
-            أمر جديد، وسُجّلت العملية في سجل التدقيق.
+            أولياء أمور جدد:{" "}
+            <span className="tabular">{result.guardiansCreated}</span>. سُجّلت
+            العملية في سجل التدقيق.
           </p>
           {feesOn && (
             <Notice tone="info" title="لم تُطبّق الرسوم">
@@ -655,7 +666,8 @@ function ResultStat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function PreviewRow({ row, file }: { row: Checked; file: FileState }) {
+/** What the preview shows of a row: parsed values, or the raw cells. */
+function rowView(row: Checked, file: FileState) {
   const at = (key: keyof ColumnMapping) => {
     const i = file.mapping[key];
     return i === null || i === undefined ? "" : (row.raw[i] ?? "");
@@ -667,57 +679,106 @@ function PreviewRow({ row, file }: { row: Checked; file: FileState }) {
     : [at("firstName"), at("fatherName"), at("familyName")]
         .filter(Boolean)
         .join(" ");
+  return {
+    name: name || "—",
+    section:
+      [at("gradeName"), at("sectionName")].filter(Boolean).join(" - ") || "—",
+    guardianName: at("guardianName") || "—",
+    guardianPhone: at("guardianPhone"),
+    // The guardian note already says it; no need to repeat the info line.
+    issues: row.issues.filter(
+      (i) =>
+        !(
+          i.level === "info" &&
+          row.guardianNote &&
+          i.field === "guardianPhone"
+        ),
+    ),
+  };
+}
+
+function StatusPill({ status }: { status: Status }) {
+  return (
+    <Badge variant="outline" className={statusTone[status]}>
+      {statusLabels[status]}
+    </Badge>
+  );
+}
+
+function Guardian({ row, v }: { row: Checked; v: ReturnType<typeof rowView> }) {
+  return (
+    <div className="grid">
+      <span>{v.guardianName}</span>
+      <span
+        dir="ltr"
+        className="tabular justify-self-start text-caption text-muted-foreground"
+      >
+        {v.guardianPhone}
+      </span>
+      {row.guardianNote && (
+        <span className="text-caption text-info">{row.guardianNote}</span>
+      )}
+    </div>
+  );
+}
+
+function Issues({ issues }: { issues: ImportIssue[] }) {
+  if (issues.length === 0)
+    return <span className="text-muted-foreground">—</span>;
+  return (
+    <ul className="grid gap-0.5 text-small">
+      {issues.map((i, n) => (
+        <li key={n} className={issueTone[i.level]}>
+          {i.message}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PreviewRow({ row, file }: { row: Checked; file: FileState }) {
+  const v = rowView(row, file);
   return (
     <TableRow
       className={cn(row.status === "error" && "bg-destructive-subtle/40")}
     >
       <TableCell className="tabular">{row.rowNumber}</TableCell>
       <TableCell>
-        <Badge variant="outline" className={statusTone[row.status]}>
-          {statusLabels[row.status]}
-        </Badge>
+        <StatusPill status={row.status} />
       </TableCell>
-      <TableCell className="font-medium">{name || "—"}</TableCell>
+      <TableCell className="font-medium">{v.name}</TableCell>
+      <TableCell>{v.section}</TableCell>
       <TableCell>
-        {[at("gradeName"), at("sectionName")].filter(Boolean).join(" - ") ||
-          "—"}
+        <Guardian row={row} v={v} />
       </TableCell>
       <TableCell>
-        <div className="grid">
-          <span>{at("guardianName") || "—"}</span>
-          <span
-            dir="ltr"
-            className="tabular text-start text-caption text-muted-foreground"
-          >
-            {at("guardianPhone")}
-          </span>
-          {row.guardianNote && (
-            <span className="text-caption text-info">{row.guardianNote}</span>
-          )}
-        </div>
-      </TableCell>
-      <TableCell>
-        {row.issues.length === 0 ? (
-          <span className="text-muted-foreground">—</span>
-        ) : (
-          <ul className="grid gap-0.5 text-small">
-            {row.issues
-              .filter(
-                (i) =>
-                  !(
-                    i.level === "info" &&
-                    row.guardianNote &&
-                    i.field === "guardianPhone"
-                  ),
-              )
-              .map((i, n) => (
-                <li key={n} className={issueTone[i.level]}>
-                  {i.message}
-                </li>
-              ))}
-          </ul>
-        )}
+        <Issues issues={v.issues} />
       </TableCell>
     </TableRow>
+  );
+}
+
+function PreviewCard({ row, file }: { row: Checked; file: FileState }) {
+  const v = rowView(row, file);
+  return (
+    <li
+      className={cn(
+        "grid gap-2 rounded-lg border bg-card p-3 text-small",
+        row.status === "error" && "border-destructive/30",
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <span className="text-caption text-muted-foreground">
+          الصف <span className="tabular">{row.rowNumber}</span>
+        </span>
+        <StatusPill status={row.status} />
+      </div>
+      <div className="grid">
+        <span className="font-medium">{v.name}</span>
+        <span className="text-muted-foreground">{v.section}</span>
+      </div>
+      <Guardian row={row} v={v} />
+      {v.issues.length > 0 && <Issues issues={v.issues} />}
+    </li>
   );
 }

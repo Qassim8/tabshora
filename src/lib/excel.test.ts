@@ -105,6 +105,13 @@ describe("writing", () => {
 });
 
 describe("reading (import normalisation)", () => {
+  it("takes off the guard's apostrophe, so our own files read back as written", () => {
+    expect(cellText("'+966 55 111 2233")).toBe("+966 55 111 2233");
+    expect(cellText("'=HYPERLINK(1)")).toBe("=HYPERLINK(1)");
+    expect(cellText("'أحمد")).toBe("'أحمد");
+    expect(cellText(guardText("-5"))).toBe("-5");
+  });
+
   it("reads a Date cell with its UTC parts, also at midnight", () => {
     // exceljs gives the calendar day at UTC midnight; local parts could
     // move it to the day before in zones west of UTC.

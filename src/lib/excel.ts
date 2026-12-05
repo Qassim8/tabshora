@@ -280,7 +280,11 @@ export function unwrapCell(raw: unknown): CellInput {
   return null;
 }
 
-/** Text of a cell: trimmed, Arabic/Persian digits made Western. */
+/**
+ * Text of a cell: trimmed, Arabic/Persian digits made Western, and the
+ * apostrophe `guardText` puts before "+966…" or "=…" taken off again, so a
+ * file we wrote (the error file) reads back as it was.
+ */
 export function cellText(v: CellInput): string {
   if (v === null) return "";
   if (v instanceof Date) return dateFromCell(v) ?? "";
@@ -289,7 +293,8 @@ export function cellText(v: CellInput): string {
       ? BigInt(Math.round(v)).toString()
       : String(v);
   if (typeof v === "boolean") return v ? "نعم" : "لا";
-  return toWesternDigits(v).trim();
+  const text = toWesternDigits(v).trim();
+  return /^'[=+\-@\t\r]/.test(text) ? text.slice(1).trim() : text;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

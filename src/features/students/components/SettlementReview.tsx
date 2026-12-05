@@ -5,11 +5,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
 import { formatDateAr } from "@/shared/dates";
 import { money } from "@/shared/money";
-import type {
-  Id,
-  SettlementCharge,
-  SettlementPreview,
-} from "@/shared/schemas";
+import type { Id, SettlementCharge, SettlementPreview } from "@/shared/schemas";
 
 type SettlementReviewProps = {
   preview: SettlementPreview;
@@ -55,8 +51,14 @@ export function SettlementReview({
                   <bdi>{s.currency}</bdi>
                 </p>
               )}
-              <SummaryItem label="إجمالي المستحق" value={money(s.netMinor, s.currency)} />
-              <SummaryItem label="المدفوع" value={money(s.paidMinor, s.currency)} />
+              <SummaryItem
+                label="إجمالي المستحق"
+                value={money(s.netMinor, s.currency)}
+              />
+              <SummaryItem
+                label="المدفوع"
+                value={money(s.paidMinor, s.currency)}
+              />
               <SummaryItem
                 label="المتبقي"
                 value={money(s.remainingMinor, s.currency)}
@@ -157,8 +159,9 @@ export function SettlementReview({
 
       {settled.length > 0 && (
         <p className="text-caption text-muted-foreground">
-          <span className="tabular">{settled.length}</span> قسط مسدَّد بالكامل
-          حتى {endLabel} يبقى في سجل القيد القديم.
+          الأقساط المسدَّدة بالكامل حتى {endLabel} (
+          <span className="tabular">{settled.length}</span>) تبقى في سجل القيد
+          القديم.
         </p>
       )}
 

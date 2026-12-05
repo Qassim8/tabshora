@@ -89,8 +89,10 @@ function ExportForm({ onOpenChange, filters, isFiltered }: Props) {
   const groups = useWatch({ control: form.control, name: "groups" });
   const [stage, setStage] = useState<number | null>(null);
 
-  const label = (options: { value: string; label: string }[], id: string | null) =>
-    options.find((o) => o.value === id)?.label;
+  const label = (
+    options: { value: string; label: string }[],
+    id: string | null,
+  ) => options.find((o) => o.value === id)?.label;
   const filtersText = (s: Values["scope"]) => {
     if (s === "all") return "كل الطلاب في العام المحدد";
     const parts = [
@@ -100,7 +102,9 @@ function ExportForm({ onOpenChange, filters, isFiltered }: Props) {
       label(classes.sectionOptions, filters.sectionId),
       filters.status && studentStatusLabels[filters.status],
       filters.gender && genderLabels[filters.gender],
-      canFeesFilter && filters.standing && accountStandingLabels[filters.standing],
+      canFeesFilter &&
+        filters.standing &&
+        accountStandingLabels[filters.standing],
     ].filter(Boolean);
     return parts.length > 0 ? `المرشحات: ${parts.join("، ")}` : "كل الطلاب";
   };
@@ -137,7 +141,7 @@ function ExportForm({ onOpenChange, filters, isFiltered }: Props) {
         ),
         sheets,
       );
-      toast.success(`تم تصدير ${data.students.length} طالباً`, {
+      toast.success(`تم التصدير. عدد الطلاب: ${data.students.length}`, {
         description: "سُجّلت عملية التصدير في سجل التدقيق.",
       });
       form.reset(v);
@@ -269,7 +273,11 @@ function ExportForm({ onOpenChange, filters, isFiltered }: Props) {
                 aria-hidden
                 className={cn(
                   "size-2 rounded-full",
-                  i < stage ? "bg-success" : i === stage ? "animate-pulse bg-primary" : "bg-muted",
+                  i < stage
+                    ? "bg-success"
+                    : i === stage
+                      ? "animate-pulse bg-primary"
+                      : "bg-muted",
                 )}
               />
               {s}

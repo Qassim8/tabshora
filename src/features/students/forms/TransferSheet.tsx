@@ -236,12 +236,7 @@ function TransferFlow({
         }
       >
         {step === "details" ? (
-          <Form
-            id={FORM_ID}
-            form={form}
-            onSubmit={next}
-            className="gap-6"
-          >
+          <Form id={FORM_ID} form={form} onSubmit={next} className="gap-6">
             <FormField
               control={form.control}
               name="kind"
@@ -333,7 +328,9 @@ function TransferFlow({
               label="تاريخ النقل"
               required
               hint={`أول يوم في الشعبة الجديدة؛ ينتهي القيد الحالي في اليوم السابق.${
-                date ? ` (آخر يوم في القيد الحالي: ${formatDateAr(addDays(date, -1))})` : ""
+                date
+                  ? ` (آخر يوم في القيد الحالي: ${formatDateAr(addDays(date, -1))})`
+                  : ""
               }`}
               render={({ field, a11y }) => (
                 <DateInput
@@ -354,8 +351,8 @@ function TransferFlow({
               </Notice>
             )}
             <p className="text-caption text-muted-foreground">
-              لا يُحذف شيء: يُغلق القيد الحالي بحالة «منقول» ويُفتح قيد جديد،
-              ويبقى السجل السابق ظاهراً في «سجل التسجيل».
+              لا يُحذف شيء: يُغلق القيد الحالي بحالة «منقول» ويُفتح قيد جديد، ويبقى
+              السجل السابق ظاهراً في «سجل التسجيل».
             </p>
             <FormRootError />
           </Form>
@@ -385,7 +382,7 @@ function TransferFlow({
           section
             ? `إلى ${section.branchName} · ${section.gradeName} - ${section.name} اعتباراً من ${date ? formatDateAr(date) : ""}.${
                 canSeeFees && selected.size > 0
-                  ? ` سيُلغى ${selected.size} قسط مستقبلي.`
+                  ? ` الأقساط المستقبلية التي ستُلغى: ${selected.size}.`
                   : ""
               }`
             : undefined
