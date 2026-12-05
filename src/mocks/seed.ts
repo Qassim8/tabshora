@@ -1434,7 +1434,8 @@ export function buildSeed(): Seed {
     source: PlatformSource,
     label: string,
     format: PlatformField["format"],
-  ): PlatformField => ({ id: newId(), source, label, format });
+    required = true,
+  ): PlatformField => ({ id: newId(), source, label, format, required });
   const examplePlatform = (name: string, fields: PlatformField[]) => {
     const row: ExternalPlatform = {
       id: newId(),
@@ -1450,7 +1451,7 @@ export function buildSeed(): Seed {
     platformField("documentNumber", "رقم الهوية / الإقامة", "text"),
     platformField("firstName", "الاسم الأول", "text"),
     platformField("fatherName", "اسم الأب", "text"),
-    platformField("grandfatherName", "اسم الجد", "text"),
+    platformField("grandfatherName", "اسم الجد", "text", false),
     platformField("familyName", "اسم العائلة", "text"),
     platformField("birthDate", "تاريخ الميلاد", "date_dmy"),
     platformField("gender", "الجنس", "text"),

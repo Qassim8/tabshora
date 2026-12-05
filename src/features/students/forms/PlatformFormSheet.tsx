@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useSavePlatform } from "@/hooks/queries";
 import {
   copyFormatLabels,
@@ -37,6 +38,7 @@ const blankField = (): SavePlatformInput["fields"][number] => ({
   source: "firstName",
   label: platformSources.firstName.label,
   format: "text",
+  required: true,
 });
 
 /** Name plus the ordered fields of the platform (order = the platform's own). */
@@ -46,10 +48,11 @@ export function PlatformFormSheet({ platform, open, onOpenChange }: Props) {
     resolver: zodResolver(SavePlatformInput),
     defaultValues: {
       name: platform?.name ?? "",
-      fields: platform?.fields.map(({ source, label, format }) => ({
+      fields: platform?.fields.map(({ source, label, format, required }) => ({
         source,
         label,
         format,
+        required,
       })) ?? [blankField()],
     },
   });
@@ -100,7 +103,7 @@ function FieldsEditor() {
           return (
             <li
               key={item.id}
-              className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-[auto_1fr_1fr_1fr_auto] sm:items-start"
+              className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-[auto_1fr_1fr_1fr_auto_auto] sm:items-start"
             >
               <span className="tabular grid size-7 place-items-center rounded-full bg-muted text-caption sm:mt-7">
                 {i + 1}
@@ -170,6 +173,19 @@ function FieldsEditor() {
                       ))}
                     </SelectContent>
                   </Select>
+                )}
+              />
+              <FormField
+                control={control}
+                name={`fields.${i}.required`}
+                label="إلزامي"
+                render={({ field, a11y }) => (
+                  <Switch
+                    id={a11y.id}
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    aria-label={`الحقل ${i + 1} إلزامي`}
+                  />
                 )}
               />
               <div className="flex gap-1 sm:mt-7">

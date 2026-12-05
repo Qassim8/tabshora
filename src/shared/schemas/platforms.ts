@@ -49,6 +49,8 @@ export const PlatformField = z.object({
   /** The label as the platform shows it (what the employee looks for). */
   label: z.string().trim().min(1, "اكتب اسم الحقل كما يظهر في المنصة"),
   format: CopyFormat,
+  /** Must have a value before the student can be marked entered with Enter. */
+  required: z.boolean(),
 });
 export type PlatformField = z.infer<typeof PlatformField>;
 

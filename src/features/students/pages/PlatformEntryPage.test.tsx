@@ -132,6 +132,25 @@ describe("platform entry assistant", () => {
     );
   });
 
+  it("Enter marks a student whose only missing field is optional", async () => {
+    asUser("owner", "jeddah");
+    const ready = (await readyStudents("jeddah")).find((r) => r.missingCount === 0);
+    if (!ready) throw new Error("no student without required gaps");
+    renderPage(`?platform=${platformId()}&student=${ready.studentId}`);
+    await screen.findByRole("heading", { name: ready.fullName });
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    await waitFor(async () => {
+      const q = await services.platforms.queue({
+        platformId: platformId(),
+        branchId: seed.scenarios.branches.jeddah,
+        academicYearId: seed.scenarios.currentYear,
+      });
+      expect(q.rows.find((r) => r.studentId === ready.studentId)?.status).toBe(
+        "entered",
+      );
+    });
+  });
+
   it("another employee's student is shown as being entered, not opened", async () => {
     asUser("owner", "jeddah");
     const target = (await readyStudents("jeddah"))[0];

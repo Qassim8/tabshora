@@ -68,7 +68,7 @@ describe("external platforms", () => {
     await expectCode(
       svc.platforms.save(null, {
         name: "منصة جديدة",
-        fields: [{ source: "fullName", label: "الاسم", format: "text" }],
+        fields: [{ source: "fullName", label: "الاسم", format: "text", required: true }],
       }),
       "forbidden",
     );
@@ -82,9 +82,9 @@ describe("external platforms", () => {
     const saved = await svc.platforms.save(null, {
       name: "منصة جديدة",
       fields: [
-        { source: "birthDate", label: "تاريخ الميلاد", format: "date_dmy" },
-        { source: "firstName", label: "الاسم الأول", format: "text" },
-        { source: "familyName", label: "اسم العائلة", format: "text" },
+        { source: "birthDate", label: "تاريخ الميلاد", format: "date_dmy", required: true },
+        { source: "firstName", label: "الاسم الأول", format: "text", required: true },
+        { source: "familyName", label: "اسم العائلة", format: "text", required: true },
       ],
     });
     expect(saved.fields.map((f) => f.source)).toEqual([

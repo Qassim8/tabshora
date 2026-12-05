@@ -81,7 +81,8 @@ function entryContext(
 }
 
 const missingCount = (platform: ExternalPlatform, c: EntryContext) =>
-  platform.fields.filter((f) => platformValue(f, c) === null).length;
+  platform.fields.filter((f) => f.required && platformValue(f, c) === null)
+    .length;
 
 export function mockPlatforms(k: Kernel): PlatformsRepository {
   const placementOf = (db: MockDb, studentId: Id, academicYearId: Id) => {

@@ -129,7 +129,7 @@ function EntryBody({
     field: f,
     value: platformValue(f, ctx),
   }));
-  const missing = fields.filter((f) => f.value === null);
+  const missing = fields.filter((f) => f.value === null && f.field.required);
 
   const copyField = async (i: number) => {
     const item = fields[i];
@@ -288,7 +288,7 @@ function EntryBody({
       {missing.length > 0 && (
         <Notice
           tone="warning"
-          title={`ينقص ${missing.length} من ${fields.length} حقول`}
+          title={`ينقص ${missing.length} من الحقول الإلزامية`}
           actions={
             canEdit ? (
               <Button size="sm" onClick={() => onComplete(studentId)}>
@@ -310,7 +310,10 @@ function EntryBody({
               key={field.id}
               className={cn(
                 "grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-lg border bg-card p-3",
-                value === null && "border-destructive/40 bg-destructive-subtle",
+                value === null &&
+                  (field.required
+                    ? "border-destructive/40 bg-destructive-subtle"
+                    : "bg-muted/40"),
               )}
             >
               <span className="tabular grid size-7 place-items-center rounded-full bg-muted text-caption">
@@ -324,10 +327,16 @@ function EntryBody({
                   </span>
                 </span>
                 {value === null ? (
-                  <span className="flex items-center gap-1 font-medium text-destructive">
-                    <AlertTriangleIcon aria-hidden className="size-4" />
-                    ناقص
-                  </span>
+                  field.required ? (
+                    <span className="flex items-center gap-1 font-medium text-destructive">
+                      <AlertTriangleIcon aria-hidden className="size-4" />
+                      ناقص
+                    </span>
+                  ) : (
+                    <span className="text-small text-muted-foreground">
+                      غير مطلوب في هذه المنصة
+                    </span>
+                  )
                 ) : (
                   <span
                     dir="auto"
