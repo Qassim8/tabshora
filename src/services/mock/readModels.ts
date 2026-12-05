@@ -8,7 +8,11 @@ import type {
   SectionListItem,
   StudentListItem,
 } from "@/shared/schemas";
-import { accountStanding, deriveChargeStatus } from "@/shared/finance";
+import {
+  accountStanding,
+  deriveChargeStatus,
+  studentAccountSummary,
+} from "@/shared/finance";
 import type { MockDb } from "@/mocks/types";
 import { effectiveAllocations, latestEnrollment } from "@/mocks/ops/queries";
 
@@ -82,10 +86,12 @@ export function studentListItems(
     if (!enr) continue;
     const section = db.sections.find((s) => s.id === enr.sectionId);
     const grade = db.grades.find((g) => g.id === section?.gradeId);
+    // The list shows who pays; falls back to the contact, then any guardian.
+    const links = db.studentGuardians.filter((g) => g.studentId === st.id);
     const link =
-      db.studentGuardians.find(
-        (g) => g.studentId === st.id && g.isPrimaryContact,
-      ) ?? db.studentGuardians.find((g) => g.studentId === st.id);
+      links.find((g) => g.isPayer) ??
+      links.find((g) => g.isPrimaryContact) ??
+      links[0];
     const guardian = db.guardians.find((g) => g.id === link?.guardianId);
     const standing: AccountStanding = accountStanding(
       statuses.get(st.id) ?? [],
@@ -167,4 +173,25 @@ export function groupBy<T, K>(
     else m.set(k, [r]);
   }
   return m;
+}
+
+/** Open balance per currency over some students' charges (never mixes currencies). */
+export function balancesOfStudents(
+  db: MockDb,
+  studentIds: ReadonlySet<Id>,
+  asOf: IsoDate,
+): { currency: string; remainingMinor: number; overdueMinor: number }[] {
+  const charges = db.studentCharges.filter((c) => studentIds.has(c.studentId));
+  const ids = new Set(charges.map((c) => c.id));
+  const summaries = studentAccountSummary(
+    charges,
+    db.chargeAdjustments.filter((a) => ids.has(a.chargeId)),
+    effectiveAllocations(db).filter((a) => ids.has(a.chargeId)),
+    asOf,
+  );
+  return summaries.map((s) => ({
+    currency: s.currency,
+    remainingMinor: s.remainingMinor,
+    overdueMinor: s.overdueMinor,
+  }));
 }

@@ -35,6 +35,7 @@ import type {
   Student,
   StudentCharge,
   StudentGuardian,
+  StudentSensitive,
   TeacherAssignment,
   Term,
   TransportRoute,
@@ -87,6 +88,8 @@ export type MockDb = {
   /** Next receipt number per branch (like a PostgreSQL sequence). */
   paymentSequences: Record<Id, number>;
   studentSequence: number;
+  /** Health/private notes: a separate table behind `student_sensitive`. */
+  studentSensitive: StudentSensitive[];
 };
 
 /** Everything an operation needs besides the data. */

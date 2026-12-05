@@ -25,7 +25,17 @@ import type {
   ExchangeRate,
   Expense,
   Grade,
+  Gender,
   Guardian,
+  GuardianDetail,
+  GuardianListItem,
+  GuardianPhoneCheck,
+  DuplicateStudentCheck,
+  StudentGuardian,
+  StudentSensitive,
+  UpdateGuardianInput,
+  UpdateStudentSensitiveInput,
+  AddGuardianLinkInput,
   Id,
   IsoDate,
   ListParams,
@@ -92,17 +102,62 @@ export type StudentListParams = ListParams &
   YearFilter & {
     sectionId?: Id;
     gradeId?: Id;
+    stageId?: Id;
+    gender?: Gender;
     status?: StudentStatus;
+    /** Ignored (and never computed) for callers without `fees:view`. */
     standing?: AccountStanding;
     sortBy?: "fullName" | "studentNumber" | "grade" | "attendanceRate";
   };
 
+export type GuardianListParams = ListParams & {
+  sortBy?: "fullName" | "childrenCount";
+};
+
 export interface StudentsRepository {
   list(params: StudentListParams): Promise<Paginated<StudentListItem>>;
+  /** Without health/private notes: see getSensitive. */
   get(id: Id): Promise<StudentDetail>;
+  /** Needs `student_sensitive:view`; forbidden otherwise. null = nothing recorded. */
+  getSensitive(id: Id): Promise<StudentSensitive | null>;
+  /** Needs `student_sensitive:update`. */
+  updateSensitive(
+    id: Id,
+    input: UpdateStudentSensitiveInput,
+  ): Promise<StudentSensitive>;
+  /**
+   * Student + guardians + links + enrollment in one transaction (all or
+   * nothing). Caller needs `students:create` in the section's branch.
+   */
   register(input: RegisterStudentInput): Promise<Student>;
   update(id: Id, input: UpdateStudentInput): Promise<Student>;
+  /** Only guardians the caller can reach (through children in their scope). */
   searchGuardians(query: string): Promise<Guardian[]>;
+  /** Before creating a guardian: does this phone already exist? (§5.2) */
+  checkGuardianPhone(
+    phone: string,
+    branchId: Id | null,
+  ): Promise<GuardianPhoneCheck>;
+  /** Before saving a student: same name + birth date already registered? */
+  checkDuplicateStudent(input: {
+    fullName: string;
+    birthDate: IsoDate;
+    excludeStudentId?: Id;
+  }): Promise<DuplicateStudentCheck>;
+  linkGuardian(
+    studentId: Id,
+    input: AddGuardianLinkInput,
+  ): Promise<StudentGuardian>;
+  /** Rejected for the payer and for the last guardian. */
+  unlinkGuardian(studentId: Id, guardianId: Id): Promise<void>;
+  /** Moves the payer role; there is always exactly one. */
+  setPayer(studentId: Id, guardianId: Id): Promise<void>;
+}
+
+export interface GuardiansRepository {
+  list(params: GuardianListParams): Promise<Paginated<GuardianListItem>>;
+  get(id: Id): Promise<GuardianDetail>;
+  update(id: Id, input: UpdateGuardianInput): Promise<Guardian>;
 }
 
 /* ---------- fees & payments ---------- */
@@ -197,6 +252,7 @@ export interface Services {
   school: SchoolRepository;
   academic: AcademicRepository;
   students: StudentsRepository;
+  guardians: GuardiansRepository;
   finance: FinanceRepository;
   cash: CashRepository;
   attendance: AttendanceRepository;

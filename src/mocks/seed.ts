@@ -55,6 +55,8 @@ export type SeedScenarios = {
   previousYear: Id;
   currentYear: Id;
   guardianWithThreeChildren: Id;
+  /** Has a StudentSensitive row (health notes, allergies, private notes). */
+  sensitiveStudent: Id;
   withdrawnStudent: Id;
   transferredStudent: Id;
   overdueStudent: Id;
@@ -96,6 +98,7 @@ const ALL_RESOURCES: Resource[] = [
   "branches",
   "academic",
   "students",
+  "student_sensitive",
   "guardians",
   "enrollments",
   "fees",
@@ -138,6 +141,7 @@ const ROLE_DEFS: RoleDef[] = [
       ["branches", ["view"]],
       ["academic", ["view", "create", "update"]],
       ["students", ["view", "create", "update", "export"]],
+      ["student_sensitive", ["view"]],
       ["guardians", ["view", "create", "update"]],
       ["enrollments", ["view", "create", "update", "approve"]],
       ["fees", ["view", "approve"]],
@@ -157,6 +161,7 @@ const ROLE_DEFS: RoleDef[] = [
       ["branches", ["view"]],
       ["academic", ["view"]],
       ["students", ["view", "create", "update", "export"]],
+      ["student_sensitive", ["view"]],
       ["guardians", ["view", "create", "update"]],
       ["enrollments", ["view", "create", "update"]],
       ["fees", ["view"]],
@@ -192,6 +197,7 @@ const ROLE_DEFS: RoleDef[] = [
       ["branches", ["view"]],
       ["academic", ["view"]],
       ["students", ["view", "create", "update", "export"]],
+      ["student_sensitive", ["view", "update"]],
       ["guardians", ["view", "create", "update"]],
       ["enrollments", ["view", "create", "update"]],
       ["attendance", ["view", "create", "update"]],
@@ -290,6 +296,7 @@ export function buildSeed(): Seed {
       address: "الرياض، حي النرجس",
       referenceCurrency: "SAR",
       timezone: "Asia/Riyadh",
+      defaultCountryCode: "966",
       ...base("2025-06-01"),
     },
     currencies: [
@@ -354,6 +361,7 @@ export function buildSeed(): Seed {
     auditLogs: [],
     paymentSequences: {},
     studentSequence: 0,
+    studentSensitive: [],
   };
 
   const opCtx = (actorId: Id, date: IsoDate, h = 10, m = 0): OpContext => ({
@@ -384,6 +392,7 @@ export function buildSeed(): Seed {
       genderPolicy,
       operatingCurrency,
       timezone: null,
+      defaultCountryCode: null,
       ...base("2025-06-01"),
       archivedAt: null,
     };
@@ -870,8 +879,8 @@ export function buildSeed(): Seed {
     const g: Guardian = {
       id: newId(),
       fullName,
-      phone: `05${rng.int(10000000, 99999999)}`,
-      altPhone: rng.chance(0.3) ? `05${rng.int(10000000, 99999999)}` : null,
+      phone: `+9665${rng.int(10000000, 99999999)}`,
+      altPhone: rng.chance(0.3) ? `+9665${rng.int(10000000, 99999999)}` : null,
       email: null,
       address: null,
       preferredContact: rng.pick([
@@ -1258,6 +1267,32 @@ export function buildSeed(): Seed {
   const withdrawnStudent = studentAt(sectionAt(RYD, "G5", "أ"), 5);
   const transferredStudent = firstMaleIn(sectionAt(JED, "G4", "أ"));
   const draftStudent = studentAt(sectionAt(JED, "G3", "أ"), 1);
+  // Health/private notes live in their own table (resource student_sensitive).
+  const sensitiveStudent = studentAt(sectionAt(RYD, "G3", "أ"), 0);
+  for (const [studentId, healthNotes, allergies, privateNotes] of [
+    [
+      sensitiveStudent,
+      "ربو خفيف، يحتاج بخاخاً في الحقيبة",
+      "الفول السوداني",
+      "الأم تفضل الاتصال بعد الثانية ظهراً",
+    ],
+    [overdueStudent, null, "الحليب", null],
+    [
+      transferredStudent,
+      "سكري من النوع الأول",
+      null,
+      "بروتوكول طوارئ مع الممرضة",
+    ],
+  ] as const) {
+    db.studentSensitive.push({
+      id: newId(),
+      studentId,
+      healthNotes,
+      allergies,
+      privateNotes,
+      ...base("2026-08-20", affairs.id),
+    });
+  }
   const alwaysFull = new Set([
     partialPaymentStudent,
     fullyPaidStudent,
@@ -1624,6 +1659,7 @@ export function buildSeed(): Seed {
       previousYear: prevYear.id,
       currentYear: curYear.id,
       guardianWithThreeChildren: threeKids.guardian.id,
+      sensitiveStudent,
       withdrawnStudent,
       transferredStudent,
       overdueStudent,

@@ -1,16 +1,76 @@
-import type { Id, StudentDetail } from "@/shared/schemas";
+import type {
+  ChildRef,
+  Guardian,
+  GuardianChild,
+  GuardianDetail,
+  GuardianListItem,
+  Id,
+  StudentDetail,
+  StudentListItem,
+} from "@/shared/schemas";
 import { forbidden, notFound } from "@/shared/errors";
-import { allows } from "@/shared/permissions";
+import {
+  accessFilter,
+  allows,
+  can,
+  type AccessFilter,
+} from "@/shared/permissions";
+import {
+  looksLikePhone,
+  normalizePhone,
+  phoneMatchesQuery,
+} from "@/shared/phone";
 import { matchesSearch } from "@/shared/text";
-import { registerStudent, updateStudent } from "@/mocks/ops/students";
-import { activeEnrollment } from "@/mocks/ops/queries";
-import type { StudentsRepository } from "../contracts";
+import {
+  countryCodeFor,
+  findDuplicateStudents,
+  guardiansWithPhone,
+  linkGuardian,
+  registerStudent,
+  setPayer,
+  unlinkGuardian,
+  updateGuardian,
+  updateStudent,
+  updateStudentSensitive,
+} from "@/mocks/ops/students";
+import { activeEnrollment, latestEnrollment } from "@/mocks/ops/queries";
+import type { MockDb } from "@/mocks/types";
+import type { GuardiansRepository, StudentsRepository } from "../contracts";
 import { byNumber, byText, page, type Kernel } from "./kernel";
-import { studentListItems } from "./readModels";
+import {
+  balancesOfStudents,
+  chargeStatusesByStudent,
+  studentListItems,
+} from "./readModels";
+import { accountStanding } from "@/shared/finance";
 
-export function mockStudents(k: Kernel): StudentsRepository {
+/** Search by name/number/guardian text, or by phone when it looks like one. */
+const textOrPhone = (
+  query: string,
+  phones: readonly (string | null)[],
+  ...fields: (string | null | undefined)[]
+) =>
+  matchesSearch(query, ...fields) ||
+  (looksLikePhone(query) &&
+    phones.some((p) => p && phoneMatchesQuery(p, query)));
+
+/** Helpers shared by the students and guardians repositories. */
+function scopeHelpers(k: Kernel) {
+  /** The student's branch for scope checks: current enrollment, else latest. */
+  const placementOf = (db: MockDb, studentId: Id) => {
+    const enr =
+      activeEnrollment(db, studentId) ??
+      [...db.enrollments]
+        .filter((e) => e.studentId === studentId)
+        .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+    return {
+      branchId: enr?.branchId ?? null,
+      sectionId: enr?.sectionId ?? null,
+    };
+  };
+
   /** A student is visible if any of their enrollments falls in the caller's scope. */
-  const visible = (studentId: Id, f: ReturnType<Kernel["access"]>) =>
+  const visible = (studentId: Id, f: AccessFilter) =>
     k
       .db()
       .enrollments.some(
@@ -19,32 +79,95 @@ export function mockStudents(k: Kernel): StudentsRepository {
           allows(f, { branchId: e.branchId, sectionId: e.sectionId }),
       );
 
+  /** A guardian is reachable through a visible child (or school scope, if childless). */
+  const guardianReachable = (guardianId: Id, f: AccessFilter) => {
+    const links = k
+      .db()
+      .studentGuardians.filter((l) => l.guardianId === guardianId);
+    return links.length === 0
+      ? f.all
+      : links.some((l) => visible(l.studentId, f));
+  };
+
+  const childrenOf = (guardianId: Id, f: AccessFilter): ChildRef[] => {
+    const db = k.db();
+    return db.studentGuardians
+      .filter((l) => l.guardianId === guardianId && visible(l.studentId, f))
+      .flatMap((l) => {
+        const s = db.students.find((x) => x.id === l.studentId);
+        return s
+          ? [
+              {
+                id: s.id,
+                studentNumber: s.studentNumber,
+                fullName: s.fullName,
+                status: s.status,
+              },
+            ]
+          : [];
+      });
+  };
+
+  return { placementOf, visible, guardianReachable, childrenOf };
+}
+
+export function mockStudents(k: Kernel): StudentsRepository {
+  const { placementOf, visible, guardianReachable, childrenOf } =
+    scopeHelpers(k);
+
   return {
     list: (params) =>
       k.run(() => {
         const f = k.access("view", "students");
-        const rows = studentListItems(
-          k.db(),
-          params.academicYearId,
-          (branchId) => k.today(branchId),
-        ).filter(
-          (s) =>
-            allows(f, { branchId: s.branchId, sectionId: s.sectionId }) &&
-            (params.branchId === null || s.branchId === params.branchId) &&
-            (!params.sectionId || s.sectionId === params.sectionId) &&
-            (!params.gradeId ||
-              k.db().sections.find((x) => x.id === s.sectionId)?.gradeId ===
-                params.gradeId) &&
-            (!params.status || s.status === params.status) &&
-            (!params.standing || s.standing === params.standing) &&
-            matchesSearch(
-              params.search ?? "",
-              s.fullName,
-              s.studentNumber,
-              s.guardianPhone,
-              s.guardianName,
-            ),
+        const { grants } = f.actor;
+        const db = k.db();
+        const phonesOf = (studentId: Id) =>
+          db.studentGuardians
+            .filter((l) => l.studentId === studentId)
+            .flatMap((l) => {
+              const g = db.guardians.find((x) => x.id === l.guardianId);
+              return g ? [g.phone, g.altPhone] : [];
+            });
+        const guardianNamesOf = (studentId: Id) =>
+          db.studentGuardians
+            .filter((l) => l.studentId === studentId)
+            .map(
+              (l) => db.guardians.find((g) => g.id === l.guardianId)?.fullName,
+            );
+
+        const items = studentListItems(db, params.academicYearId, (branchId) =>
+          k.today(branchId),
         );
+        // Standing is financial: omitted (not just hidden) without fees:view.
+        // A caller with no fees access at all: the standing filter is ignored.
+        const anyFees = can(grants, "view", "fees");
+        const canFees = (s: StudentListItem) =>
+          can(grants, "view", "fees", { branchId: s.branchId });
+        const rows = items
+          .filter((s) => {
+            const section = db.sections.find((x) => x.id === s.sectionId);
+            const grade = db.grades.find((g) => g.id === section?.gradeId);
+            return (
+              allows(f, { branchId: s.branchId, sectionId: s.sectionId }) &&
+              (params.branchId === null || s.branchId === params.branchId) &&
+              (!params.sectionId || s.sectionId === params.sectionId) &&
+              (!params.gradeId || grade?.id === params.gradeId) &&
+              (!params.stageId || grade?.stageId === params.stageId) &&
+              (!params.gender || s.gender === params.gender) &&
+              (!params.status || s.status === params.status) &&
+              (!params.standing ||
+                !anyFees ||
+                (canFees(s) && s.standing === params.standing)) &&
+              textOrPhone(
+                params.search ?? "",
+                phonesOf(s.id),
+                s.fullName,
+                s.studentNumber,
+                ...guardianNamesOf(s.id),
+              )
+            );
+          })
+          .map((s) => (canFees(s) ? s : { ...s, standing: null }));
         return page(
           rows,
           { sortBy: "fullName", ...params },
@@ -64,69 +187,316 @@ export function mockStudents(k: Kernel): StudentsRepository {
         const student = db.students.find((s) => s.id === id);
         if (!student) throw notFound("الطالب");
         if (!visible(id, f)) throw forbidden();
+        const years = new Map(db.academicYears.map((y) => [y.id, y.name]));
         const links = db.studentGuardians.filter((g) => g.studentId === id);
-        const guardianIds = new Set(links.map((l) => l.guardianId));
-        const siblingIds = new Set(
-          db.studentGuardians
-            .filter((g) => guardianIds.has(g.guardianId) && g.studentId !== id)
-            .map((g) => g.studentId),
-        );
         return {
           student,
           enrollments: db.enrollments
             .filter((e) => e.studentId === id)
-            .sort((a, b) => b.startDate.localeCompare(a.startDate)),
+            .sort((a, b) => b.startDate.localeCompare(a.startDate))
+            .map((e) => {
+              const section = db.sections.find((s) => s.id === e.sectionId);
+              return {
+                ...e,
+                academicYearName: years.get(e.academicYearId) ?? "",
+                branchName:
+                  db.branches.find((b) => b.id === e.branchId)?.name ?? "",
+                sectionName: section?.name ?? "",
+                gradeName:
+                  db.grades.find((g) => g.id === section?.gradeId)?.name ?? "",
+              };
+            }),
           guardians: links.flatMap((link) => {
             const guardian = db.guardians.find((g) => g.id === link.guardianId);
-            return guardian ? [{ link, guardian }] : [];
+            return guardian
+              ? [
+                  {
+                    link,
+                    guardian,
+                    otherChildren: childrenOf(guardian.id, f).filter(
+                      (c) => c.id !== id,
+                    ),
+                  },
+                ]
+              : [];
           }),
-          siblings: db.students
-            .filter((s) => siblingIds.has(s.id))
-            .map((s) => ({ id: s.id, fullName: s.fullName })),
         };
+      }),
+
+    getSensitive: (id) =>
+      k.run(() => {
+        const db = k.db();
+        if (!db.students.some((s) => s.id === id)) throw notFound("الطالب");
+        k.require("view", "student_sensitive", placementOf(db, id));
+        return db.studentSensitive.find((r) => r.studentId === id) ?? null;
+      }),
+
+    updateSensitive: (id, input) =>
+      k.run(() => {
+        const db = k.db();
+        if (!db.students.some((s) => s.id === id)) throw notFound("الطالب");
+        const target = placementOf(db, id);
+        k.require("update", "student_sensitive", target);
+        return updateStudentSensitive(k.opContext(target.branchId), id, input);
       }),
 
     register: (input) =>
       k.run(() => {
-        const section = k
-          .db()
-          .sections.find((s) => s.id === input.placement.sectionId);
+        const db = k.db();
+        const section = db.sections.find(
+          (s) => s.id === input.placement.sectionId,
+        );
         if (!section) throw notFound("الشعبة");
-        k.require("create", "students", {
-          branchId: section.branchId,
-          sectionId: section.id,
+        const target = { branchId: section.branchId, sectionId: section.id };
+        // Scope is checked against the section's branch, whatever the UI shows.
+        const a = k.require("create", "students", target);
+        if (!can(a.grants, "create", "enrollments", target)) throw forbidden();
+        if (
+          input.guardians.some((g) => g.guardian.mode === "new") &&
+          !can(a.grants, "create", "guardians", target)
+        )
+          throw forbidden("ليست لديك صلاحية إضافة أولياء أمور");
+        return registerStudent(k.opContext(section.branchId), input, {
+          canWriteSensitive: can(
+            a.grants,
+            "update",
+            "student_sensitive",
+            target,
+          ),
         });
-        return registerStudent(k.opContext(section.branchId), input);
       }),
 
     update: (id, input) =>
       k.run(() => {
-        const enr = activeEnrollment(k.db(), id);
-        k.require("update", "students", {
-          branchId: enr?.branchId,
-          sectionId: enr?.sectionId,
-        });
-        return updateStudent(k.opContext(enr?.branchId ?? null), id, input);
+        const target = placementOf(k.db(), id);
+        k.require("update", "students", target);
+        return updateStudent(k.opContext(target.branchId), id, input);
       }),
 
     searchGuardians: (query) =>
       k.run(() => {
         const f = k.access("view", "guardians");
         if (query.trim().length < 2) return [];
-        const db = k.db();
-        // Only guardians of students the caller can reach.
-        const reachable = new Set(
-          db.studentGuardians
-            .filter((l) => visible(l.studentId, f))
-            .map((l) => l.guardianId),
-        );
-        return db.guardians
-          .filter(
+        return k
+          .db()
+          .guardians.filter(
             (g) =>
-              reachable.has(g.id) &&
-              matchesSearch(query, g.fullName, g.phone, g.altPhone),
+              guardianReachable(g.id, f) &&
+              textOrPhone(query, [g.phone, g.altPhone], g.fullName),
           )
           .slice(0, 20);
+      }),
+
+    checkGuardianPhone: (phone, branchId) =>
+      k.run(() => {
+        const f = k.access("view", "guardians");
+        const db = k.db();
+        const e164 = normalizePhone(phone, countryCodeFor(db, branchId));
+        if (!e164)
+          return { phone: null, exists: false, guardian: null, children: [] };
+        const found = guardiansWithPhone(db, e164)[0];
+        if (!found)
+          return { phone: e164, exists: false, guardian: null, children: [] };
+        // A guardian of another branch exists but is not shown (limited scope).
+        if (!guardianReachable(found.id, f))
+          return { phone: e164, exists: true, guardian: null, children: [] };
+        return {
+          phone: e164,
+          exists: true,
+          guardian: found,
+          children: childrenOf(
+            found.id,
+            accessFilter(f.actor.grants, "view", "students"),
+          ),
+        };
+      }),
+
+    checkDuplicateStudent: ({ fullName, birthDate, excludeStudentId }) =>
+      k.run(() => {
+        const f = k.access("view", "students");
+        const db = k.db();
+        const all = findDuplicateStudents(db, { fullName, birthDate }).filter(
+          (s) => s.id !== excludeStudentId,
+        );
+        const shown = all.filter((s) => visible(s.id, f));
+        return {
+          matches: shown.map((s) => {
+            const { branchId } = placementOf(db, s.id);
+            return {
+              id: s.id,
+              studentNumber: s.studentNumber,
+              fullName: s.fullName,
+              status: s.status,
+              birthDate: s.birthDate,
+              branchName:
+                db.branches.find((b) => b.id === branchId)?.name ?? null,
+            };
+          }),
+          hiddenCount: all.length - shown.length,
+        };
+      }),
+
+    linkGuardian: (studentId, input) =>
+      k.run(() => {
+        const db = k.db();
+        if (!db.students.some((s) => s.id === studentId))
+          throw notFound("الطالب");
+        const target = placementOf(db, studentId);
+        const a = k.require("update", "students", target);
+        if (!can(a.grants, "update", "guardians", target)) throw forbidden();
+        if (
+          input.guardian.mode === "new" &&
+          !can(a.grants, "create", "guardians", target)
+        )
+          throw forbidden("ليست لديك صلاحية إضافة أولياء أمور");
+        return linkGuardian(
+          k.opContext(target.branchId),
+          studentId,
+          input,
+          target.branchId,
+        );
+      }),
+
+    unlinkGuardian: (studentId, guardianId) =>
+      k.run(() => {
+        const db = k.db();
+        const target = placementOf(db, studentId);
+        const a = k.require("update", "students", target);
+        if (!can(a.grants, "update", "guardians", target)) throw forbidden();
+        unlinkGuardian(
+          k.opContext(target.branchId),
+          studentId,
+          guardianId,
+          target.branchId,
+        );
+      }),
+
+    setPayer: (studentId, guardianId) =>
+      k.run(() => {
+        const db = k.db();
+        const target = placementOf(db, studentId);
+        const a = k.require("update", "students", target);
+        if (!can(a.grants, "update", "guardians", target)) throw forbidden();
+        setPayer(
+          k.opContext(target.branchId),
+          studentId,
+          guardianId,
+          target.branchId,
+        );
+      }),
+  };
+}
+
+export function mockGuardians(k: Kernel): GuardiansRepository {
+  const { placementOf, guardianReachable, childrenOf } = scopeHelpers(k);
+
+  return {
+    list: (params) =>
+      k.run(() => {
+        const f = k.access("view", "guardians");
+        const fs = accessFilter(f.actor.grants, "view", "students");
+        const db = k.db();
+        const rows: GuardianListItem[] = db.guardians
+          .filter(
+            (g) =>
+              guardianReachable(g.id, f) &&
+              textOrPhone(
+                params.search ?? "",
+                [g.phone, g.altPhone],
+                g.fullName,
+              ),
+          )
+          .map((g) => {
+            const kids = childrenOf(g.id, fs);
+            const branchIds = new Set(
+              kids.map((c) => placementOf(db, c.id).branchId),
+            );
+            return {
+              ...g,
+              childrenCount: kids.length,
+              branchNames: db.branches
+                .filter((b) => branchIds.has(b.id))
+                .map((b) => b.name),
+            };
+          });
+        return page(
+          rows,
+          { sortBy: "fullName", ...params },
+          {
+            fullName: byText((g) => g.fullName),
+            childrenCount: byNumber((g) => g.childrenCount),
+          },
+        );
+      }),
+
+    get: (id) =>
+      k.run((): GuardianDetail => {
+        const f = k.access("view", "guardians");
+        const db = k.db();
+        const guardian = db.guardians.find((g) => g.id === id);
+        if (!guardian) throw notFound("ولي الأمر");
+        if (!guardianReachable(id, f)) throw forbidden();
+        const { grants } = f.actor;
+        const kids = childrenOf(id, accessFilter(grants, "view", "students"));
+        const statuses = chargeStatusesByStudent(db, (b) => k.today(b));
+        const children: GuardianChild[] = kids.map((c) => {
+          const link = db.studentGuardians.find(
+            (l) => l.studentId === c.id && l.guardianId === id,
+          );
+          const enr =
+            latestEnrollment(
+              db,
+              c.id,
+              db.academicYears.find((y) => y.isCurrent)?.id ?? "",
+            ) ?? db.enrollments.find((e) => e.studentId === c.id);
+          const section = db.sections.find((s) => s.id === enr?.sectionId);
+          const canFees = can(grants, "view", "fees", {
+            branchId: enr?.branchId,
+          });
+          return {
+            ...c,
+            relation: link?.relation ?? "other",
+            isPayer: link?.isPayer ?? false,
+            branchName:
+              db.branches.find((b) => b.id === enr?.branchId)?.name ?? null,
+            gradeName:
+              db.grades.find((g) => g.id === section?.gradeId)?.name ?? null,
+            sectionName: section?.name ?? null,
+            standing: canFees
+              ? accountStanding(statuses.get(c.id) ?? [])
+              : null,
+          };
+        });
+        const feeKids = new Set(
+          kids
+            .filter((c) =>
+              can(grants, "view", "fees", {
+                branchId: placementOf(db, c.id).branchId,
+              }),
+            )
+            .map((c) => c.id),
+        );
+        return {
+          guardian,
+          children,
+          balances:
+            feeKids.size === 0 && kids.length > 0
+              ? null
+              : balancesOfStudents(db, feeKids, k.today(null)),
+        };
+      }),
+
+    update: (id, input) =>
+      k.run((): Guardian => {
+        const db = k.db();
+        if (!db.guardians.some((g) => g.id === id)) throw notFound("ولي الأمر");
+        const f = k.access("update", "guardians");
+        if (!guardianReachable(id, f)) throw forbidden();
+        const links = db.studentGuardians.filter((l) => l.guardianId === id);
+        const branchId = links[0]
+          ? placementOf(db, links[0].studentId).branchId
+          : null;
+        return updateGuardian(k.opContext(branchId), id, input, branchId);
       }),
   };
 }

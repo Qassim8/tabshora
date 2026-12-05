@@ -5,9 +5,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
+  AddGuardianLinkInput,
   Id,
+  IsoDate,
   RegisterStudentInput,
   UpdateStudentInput,
+  UpdateStudentSensitiveInput,
 } from "@/shared/schemas";
 import { services, type StudentListParams } from "@/services";
 import { queryKeys } from "./keys";
@@ -42,41 +45,149 @@ export function useStudent(id: Id | null) {
   });
 }
 
+/** Health/private notes. Only enable for users who hold `student_sensitive:view`. */
+export function useStudentSensitive(id: Id | null, enabled: boolean) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.students.sensitive(s, id ?? ""),
+    queryFn: () => services.students.getSensitive(id ?? ""),
+    enabled: s.userId !== null && id !== null && enabled,
+  });
+}
+
 export function useGuardianSearch(query: string) {
   const s = useQueryScope();
   const q = query.trim();
   return useQuery({
-    queryKey: queryKeys.students.guardians(s, q),
+    queryKey: queryKeys.students.guardianSearch(s, q),
     queryFn: () => services.students.searchGuardians(q),
     enabled: s.userId !== null && q.length >= 2,
     staleTime: 30_000,
   });
 }
 
-export function useRegisterStudent() {
+/** Does this typed phone already belong to a guardian? (§5.2) */
+export function useGuardianPhoneCheck(phone: string, enabled = true) {
+  const s = useQueryScope();
+  const p = phone.trim();
+  return useQuery({
+    queryKey: queryKeys.students.phoneCheck(s, p),
+    queryFn: () => services.students.checkGuardianPhone(p, s.branchId),
+    enabled: s.userId !== null && enabled && p.length >= 6,
+    staleTime: 10_000,
+  });
+}
+
+export function useDuplicateStudentCheck(
+  input: { fullName: string; birthDate: IsoDate | ""; excludeStudentId?: Id },
+  enabled = true,
+) {
+  const s = useQueryScope();
+  const name = input.fullName.trim();
+  return useQuery({
+    queryKey: queryKeys.students.duplicateCheck(
+      s,
+      name,
+      `${input.birthDate}:${input.excludeStudentId ?? ""}`,
+    ),
+    queryFn: () =>
+      services.students.checkDuplicateStudent({
+        fullName: name,
+        birthDate: input.birthDate as IsoDate,
+        excludeStudentId: input.excludeStudentId,
+      }),
+    enabled:
+      s.userId !== null &&
+      enabled &&
+      name.length >= 2 &&
+      input.birthDate !== "",
+    staleTime: 10_000,
+  });
+}
+
+/** Everything a student/guardian write can change on screen. */
+function useInvalidateStudents() {
   const qc = useQueryClient();
+  return (extra: readonly (readonly string[])[] = []) =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: queryKeys.students.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.guardians.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.audit.all }),
+      ...extra.map((queryKey) => qc.invalidateQueries({ queryKey })),
+    ]);
+}
+
+export function useRegisterStudent() {
+  const invalidate = useInvalidateStudents();
   return useMutation({
     mutationFn: (input: RegisterStudentInput) =>
       services.students.register(input),
     onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: queryKeys.students.all }),
-        qc.invalidateQueries({ queryKey: queryKeys.academic.all }),
-        qc.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
-        qc.invalidateQueries({ queryKey: queryKeys.audit.all }),
-      ]),
+      invalidate([queryKeys.academic.all, queryKeys.dashboard.all]),
   });
 }
 
 export function useUpdateStudent() {
-  const qc = useQueryClient();
+  const invalidate = useInvalidateStudents();
   return useMutation({
     mutationFn: ({ id, input }: { id: Id; input: UpdateStudentInput }) =>
       services.students.update(id, input),
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: queryKeys.students.all }),
-        qc.invalidateQueries({ queryKey: queryKeys.audit.all }),
-      ]),
+    onSuccess: () => invalidate(),
+  });
+}
+
+export function useUpdateStudentSensitive() {
+  const invalidate = useInvalidateStudents();
+  return useMutation({
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: Id;
+      input: UpdateStudentSensitiveInput;
+    }) => services.students.updateSensitive(id, input),
+    onSuccess: () => invalidate(),
+  });
+}
+
+export function useLinkGuardian() {
+  const invalidate = useInvalidateStudents();
+  return useMutation({
+    mutationFn: ({
+      studentId,
+      input,
+    }: {
+      studentId: Id;
+      input: AddGuardianLinkInput;
+    }) => services.students.linkGuardian(studentId, input),
+    onSuccess: () => invalidate(),
+  });
+}
+
+export function useUnlinkGuardian() {
+  const invalidate = useInvalidateStudents();
+  return useMutation({
+    mutationFn: ({
+      studentId,
+      guardianId,
+    }: {
+      studentId: Id;
+      guardianId: Id;
+    }) => services.students.unlinkGuardian(studentId, guardianId),
+    onSuccess: () => invalidate(),
+  });
+}
+
+export function useSetPayer() {
+  const invalidate = useInvalidateStudents();
+  return useMutation({
+    mutationFn: ({
+      studentId,
+      guardianId,
+    }: {
+      studentId: Id;
+      guardianId: Id;
+    }) => services.students.setPayer(studentId, guardianId),
+    onSuccess: () => invalidate([queryKeys.finance.all]),
   });
 }

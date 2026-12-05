@@ -9,6 +9,7 @@ import type {
   AuditListParams,
   EmployeeListParams,
   ExpenseListParams,
+  GuardianListParams,
   MovementListParams,
   PaymentListParams,
   SectionListParams,
@@ -54,8 +55,21 @@ export const queryKeys = {
       ["students", "list", s, p] as const,
     detail: (s: QueryScope, id: Id) =>
       ["students", "detail", s.userId, id] as const,
-    guardians: (s: QueryScope, q: string) =>
-      ["students", "guardians", s.userId, q] as const,
+    sensitive: (s: QueryScope, id: Id) =>
+      ["students", "sensitive", s.userId, id] as const,
+    guardianSearch: (s: QueryScope, q: string) =>
+      ["students", "guardian-search", s.userId, q] as const,
+    phoneCheck: (s: QueryScope, phone: string) =>
+      ["students", "phone-check", s, phone] as const,
+    duplicateCheck: (s: QueryScope, name: string, birthDate: string) =>
+      ["students", "duplicate-check", s.userId, name, birthDate] as const,
+  },
+  guardians: {
+    all: ["guardians"] as const,
+    list: (s: QueryScope, p: GuardianListParams) =>
+      ["guardians", "list", s.userId, p] as const,
+    detail: (s: QueryScope, id: Id) =>
+      ["guardians", "detail", s.userId, id] as const,
   },
   finance: {
     all: ["finance"] as const,

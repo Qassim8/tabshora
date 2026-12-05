@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { auditFields, Gender, Id, IsoDate, systemKeys } from "./common";
+import { isE164 } from "../phone";
 
 export const StudentStatus = z.enum([
   "active",
@@ -35,11 +36,14 @@ export type UpdateStudentInput = z.infer<typeof UpdateStudentInput>;
 
 export const PreferredContact = z.enum(["phone", "whatsapp", "sms", "email"]);
 
+/** Stored phone numbers are always E.164 (`+966501234567`), see shared/phone. */
+const StoredPhone = z.string().refine(isE164, "رقم الهاتف غير صالح");
+
 export const Guardian = z.object({
   id: Id,
   fullName: z.string().min(2),
-  phone: z.string().min(6),
-  altPhone: z.string().nullable(),
+  phone: StoredPhone,
+  altPhone: StoredPhone.nullable(),
   email: z.email().nullable(),
   address: z.string().nullable(),
   preferredContact: PreferredContact,
@@ -47,7 +51,14 @@ export const Guardian = z.object({
 });
 export type Guardian = z.infer<typeof Guardian>;
 
-export const CreateGuardianInput = Guardian.omit(systemKeys);
+/**
+ * What a form or API client sends: numbers as typed. The service normalises
+ * them (shared/phone) with the branch/school country code before storing.
+ */
+export const CreateGuardianInput = Guardian.omit(systemKeys).extend({
+  phone: z.string().min(6, "رقم الهاتف غير صالح"),
+  altPhone: z.string().min(6, "رقم الهاتف غير صالح").nullable(),
+});
 export type CreateGuardianInput = z.infer<typeof CreateGuardianInput>;
 export const UpdateGuardianInput = CreateGuardianInput.partial();
 export type UpdateGuardianInput = z.infer<typeof UpdateGuardianInput>;
@@ -111,15 +122,84 @@ export const CreateEnrollmentInput = Enrollment.pick({
 });
 export type CreateEnrollmentInput = z.infer<typeof CreateEnrollmentInput>;
 
-/** Registration form: student + guardian (new or existing) + placement. */
-export const RegisterStudentInput = z.object({
-  student: CreateStudentInput,
+/**
+ * Health and private notes. Their own table and resource (`student_sensitive`):
+ * the services never include them in Student/StudentDetail, only in the
+ * dedicated `getSensitive` call for users who may view them.
+ */
+export const StudentSensitive = z.object({
+  id: Id,
+  studentId: Id,
+  healthNotes: z.string().nullable(),
+  allergies: z.string().nullable(),
+  privateNotes: z.string().nullable(),
+  ...auditFields,
+});
+export type StudentSensitive = z.infer<typeof StudentSensitive>;
+
+export const UpdateStudentSensitiveInput = StudentSensitive.pick({
+  healthNotes: true,
+  allergies: true,
+  privateNotes: true,
+});
+export type UpdateStudentSensitiveInput = z.infer<
+  typeof UpdateStudentSensitiveInput
+>;
+
+export const MAX_GUARDIANS_PER_STUDENT = 6;
+
+/** One guardian in the registration form: existing record or a new one. */
+export const RegisterGuardianInput = z.object({
   guardian: z.discriminatedUnion("mode", [
     z.object({ mode: z.literal("existing"), guardianId: Id }),
-    z.object({ mode: z.literal("new"), data: CreateGuardianInput }),
+    z.object({
+      mode: z.literal("new"),
+      data: CreateGuardianInput,
+      /**
+       * The user saw the existing guardian with this phone and chose to
+       * create a separate record anyway (analysis doc §5.2).
+       */
+      confirmDuplicatePhone: z.boolean().default(false),
+    }),
   ]),
   relation: GuardianRelation,
   isPayer: z.boolean(),
-  placement: CreateEnrollmentInput.omit({ studentId: true }),
+  isPrimaryContact: z.boolean().default(false),
 });
-export type RegisterStudentInput = z.infer<typeof RegisterStudentInput>;
+export type RegisterGuardianInput = z.infer<typeof RegisterGuardianInput>;
+
+/**
+ * Registration: student + guardians (at least one, exactly one payer) +
+ * placement in a section. One operation: all of it or nothing.
+ */
+export const RegisterStudentInput = z
+  .object({
+    student: CreateStudentInput,
+    guardians: z
+      .array(RegisterGuardianInput)
+      .min(1, "أضف ولي أمر واحداً على الأقل")
+      .max(MAX_GUARDIANS_PER_STUDENT),
+    placement: CreateEnrollmentInput.omit({ studentId: true }),
+    /** Needs `student_sensitive:update`; ignored fields are rejected, not dropped. */
+    sensitive: UpdateStudentSensitiveInput.nullable().default(null),
+    /** The user saw a student with the same name and birth date and went on. */
+    confirmDuplicateStudent: z.boolean().default(false),
+  })
+  .refine((v) => v.guardians.filter((g) => g.isPayer).length === 1, {
+    path: ["guardians"],
+    message: "يجب تحديد ولي أمر واحد فقط كدافع للرسوم",
+  })
+  .refine((v) => v.guardians.filter((g) => g.isPrimaryContact).length <= 1, {
+    path: ["guardians"],
+    message: "جهة اتصال أساسية واحدة فقط",
+  });
+export type RegisterStudentInput = z.input<typeof RegisterStudentInput>;
+export type RegisterStudentData = z.output<typeof RegisterStudentInput>;
+
+/** Link an existing guardian to a student (edit flow). */
+export const AddGuardianLinkInput = z.object({
+  guardian: RegisterGuardianInput.shape.guardian,
+  relation: GuardianRelation,
+  isPrimaryContact: z.boolean().default(false),
+});
+export type AddGuardianLinkInput = z.input<typeof AddGuardianLinkInput>;

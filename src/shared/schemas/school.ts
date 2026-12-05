@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COUNTRY_CODE_PATTERN, DEFAULT_COUNTRY_CODE } from "../phone";
 import {
   archiveFields,
   auditFields,
@@ -32,12 +33,18 @@ export const SchoolSettings = z.object({
   referenceCurrency: CurrencyCode,
   /** IANA zone for "today" (due dates, attendance). Branches may override. */
   timezone: Timezone.default(DEFAULT_TIMEZONE),
+  /** Country calling code (no "+") assumed for local phone numbers. */
+  defaultCountryCode: z
+    .string()
+    .regex(COUNTRY_CODE_PATTERN)
+    .default(DEFAULT_COUNTRY_CODE),
   ...auditFields,
 });
 export type SchoolSettings = z.infer<typeof SchoolSettings>;
 
 export const BranchStatus = z.enum(["active", "suspended"]);
 export const GenderPolicy = z.enum(["mixed", "boys", "girls", "separated"]);
+export type GenderPolicy = z.infer<typeof GenderPolicy>;
 
 export const Branch = z.object({
   id: Id,
@@ -52,6 +59,12 @@ export const Branch = z.object({
   operatingCurrency: CurrencyCode.nullable(),
   /** null = inherit the school's timezone. */
   timezone: Timezone.nullable().default(null),
+  /** null = inherit the school's default country code. */
+  defaultCountryCode: z
+    .string()
+    .regex(COUNTRY_CODE_PATTERN)
+    .nullable()
+    .default(null),
   ...auditFields,
   ...archiveFields,
 });

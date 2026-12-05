@@ -150,6 +150,7 @@ export const resourceLabels: Record<Resource, string> = {
   branches: "الفروع",
   academic: "الشؤون الأكاديمية",
   students: "الطلاب",
+  student_sensitive: "بيانات الطالب الحساسة",
   guardians: "أولياء الأمور",
   enrollments: "التسجيلات",
   fees: "الرسوم",

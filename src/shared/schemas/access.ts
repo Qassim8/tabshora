@@ -6,6 +6,7 @@ export const Resource = z.enum([
   "branches",
   "academic",
   "students",
+  "student_sensitive",
   "guardians",
   "enrollments",
   "fees",

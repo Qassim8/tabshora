@@ -51,6 +51,7 @@ export const Grade = z.object({
 export type Grade = z.infer<typeof Grade>;
 
 export const SectionGender = z.enum(["mixed", "boys", "girls"]);
+export type SectionGender = z.infer<typeof SectionGender>;
 
 export const Section = z.object({
   id: Id,

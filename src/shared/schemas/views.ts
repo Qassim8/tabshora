@@ -48,7 +48,8 @@ export const StudentListItem = z.object({
   guardianPhone: z.string().nullable(),
   /** 0..100 over the current academic year, null if no sessions. */
   attendanceRate: z.number().min(0).max(100).nullable(),
-  standing: AccountStanding,
+  /** null when the caller lacks `fees:view`: the service does not compute it. */
+  standing: AccountStanding.nullable(),
 });
 export type StudentListItem = z.infer<typeof StudentListItem>;
 
@@ -64,13 +65,95 @@ export const AccountSummary = z.object({
 });
 export type AccountSummary = z.infer<typeof AccountSummary>;
 
+/** A child shown under a guardian (only children the caller may see). */
+export const ChildRef = z.object({
+  id: Id,
+  studentNumber: z.string(),
+  fullName: z.string(),
+  status: Student.shape.status,
+});
+export type ChildRef = z.infer<typeof ChildRef>;
+
+export const EnrollmentHistoryItem = Enrollment.extend({
+  academicYearName: z.string(),
+  branchName: z.string(),
+  sectionName: z.string(),
+  gradeName: z.string(),
+});
+export type EnrollmentHistoryItem = z.infer<typeof EnrollmentHistoryItem>;
+
+/**
+ * Never contains health/private notes (see StudentSensitive): those come
+ * from `getSensitive` and only for users with `student_sensitive:view`.
+ */
 export const StudentDetail = z.object({
   student: Student,
-  enrollments: z.array(Enrollment),
-  guardians: z.array(z.object({ link: StudentGuardian, guardian: Guardian })),
-  siblings: z.array(z.object({ id: Id, fullName: z.string() })),
+  enrollments: z.array(EnrollmentHistoryItem),
+  guardians: z.array(
+    z.object({
+      link: StudentGuardian,
+      guardian: Guardian,
+      /** The guardian's other children (siblings of this student). */
+      otherChildren: z.array(ChildRef),
+    }),
+  ),
 });
 export type StudentDetail = z.infer<typeof StudentDetail>;
+
+/** Result of checking a typed phone against existing guardians. */
+export const GuardianPhoneCheck = z.object({
+  /** Normalised (E.164) form of what was typed; null if not a valid number. */
+  phone: z.string().nullable(),
+  /** A guardian already has this number. */
+  exists: z.boolean(),
+  /** Null when `exists` but the caller cannot see that guardian (other branch). */
+  guardian: Guardian.nullable(),
+  children: z.array(ChildRef),
+});
+export type GuardianPhoneCheck = z.infer<typeof GuardianPhoneCheck>;
+
+export const DuplicateStudentCheck = z.object({
+  matches: z.array(
+    ChildRef.extend({ birthDate: IsoDate, branchName: z.string().nullable() }),
+  ),
+  /** Same name + birth date outside the caller's scope. */
+  hiddenCount: z.int().nonnegative(),
+});
+export type DuplicateStudentCheck = z.infer<typeof DuplicateStudentCheck>;
+
+export const GuardianListItem = Guardian.extend({
+  childrenCount: z.int().nonnegative(),
+  /** Branch names of the children the caller can see. */
+  branchNames: z.array(z.string()),
+});
+export type GuardianListItem = z.infer<typeof GuardianListItem>;
+
+export const GuardianChild = ChildRef.extend({
+  relation: StudentGuardian.shape.relation,
+  isPayer: z.boolean(),
+  branchName: z.string().nullable(),
+  gradeName: z.string().nullable(),
+  sectionName: z.string().nullable(),
+  /** null without `fees:view`. */
+  standing: AccountStanding.nullable(),
+});
+export type GuardianChild = z.infer<typeof GuardianChild>;
+
+export const GuardianDetail = z.object({
+  guardian: Guardian,
+  children: z.array(GuardianChild),
+  /** Open balances per currency across the visible children; null without `fees:view`. */
+  balances: z
+    .array(
+      z.object({
+        currency: CurrencyCode,
+        remainingMinor: z.int(),
+        overdueMinor: z.int(),
+      }),
+    )
+    .nullable(),
+});
+export type GuardianDetail = z.infer<typeof GuardianDetail>;
 
 export const StudentAccount = z.object({
   studentId: Id,

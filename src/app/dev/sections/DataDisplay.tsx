@@ -255,9 +255,10 @@ export function Tables() {
         id: "standing",
         header: "الرسوم",
         enableSorting: false,
-        cell: ({ row }) => (
-          <StatusBadge kind="standing" status={row.original.standing} />
-        ),
+        cell: ({ row }) =>
+          row.original.standing && (
+            <StatusBadge kind="standing" status={row.original.standing} />
+          ),
       },
     ],
     [],
@@ -358,7 +359,9 @@ export function Tables() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <StatusBadge kind="student" status={s.status} />
-                  <StatusBadge kind="standing" status={s.standing} />
+                  {s.standing && (
+                    <StatusBadge kind="standing" status={s.standing} />
+                  )}
                 </div>
               </div>
             )}
