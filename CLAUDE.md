@@ -27,6 +27,10 @@
 - **لا رصيد دائن (DEC-010)**: يُرفض الدفع الزائد، والخصم الذي يجعل الصافي أقل من المدفوع، وإلغاء قسط عليه توزيعات فعالة. `balanceOfCharge` يرمي `FinanceInvariantError` بدل القص عند الصفر.
 - **الهاتف (DEC-013)**: يُخزَّن E.164 عبر `normalizePhone` في `src/shared/phone.ts` (رمز الدولة من إعدادات المدرسة/الفرع)، ويُعرض بـ`formatPhoneDisplay` داخل `dir="ltr"`. لا تقارن أرقاماً مكتوبة يدوياً. حقول الإدخال تستخدم `PhoneInput` (يحوّل الأرقام العربية إلى غربية أثناء الكتابة).
 - **البيانات الحساسة (DEC-012)**: الصحة والملاحظات الخاصة في `StudentSensitive` خلف المورد `student_sensitive`؛ لا تدخل في `Student`/`StudentDetail` ولا في سجل التدقيق.
+- **اسم الطالب (DEC-016)**: أجزاء `firstName/fatherName/grandfatherName?/familyName`؛ `fullName` مشتق (في PostgreSQL عمود `GENERATED ALWAYS AS ... STORED`) فلا يُكتب مباشرة. استخدم `NameFields` في النماذج.
+- **بيانات الهوية (DEC-015)**: `StudentIdentity` خلف المورد `student_identity` (عرض/تعديل/تصدير)، لا تدخل في `Student` ولا يسجّل التدقيق قيمها (أسماء الحقول فقط). هوية ولي الأمر الاختيارية على `Guardian` خلف الصلاحية نفسها (`withoutGuardianIdentity`). الصورة `Student.photoAttachmentId` (مرفق 4:5، ≤300KB، `shared/photo.ts` و`lib/image.ts`) يراها كل من يرى الطالب. قواعد رقم الوثيقة بحسب الدولة تحذيرية.
+- **المنصات الخارجية (DEC-017)**: `ExternalPlatform` (حقول مرتبة: مصدر، اسم كما في المنصة، صيغة نسخ) و`ExternalRegistration` و`PlatformAssignment` خلف المورد `external_platform`. القيم والصيغ والاختصارات والقفل الناعم في `shared/platformEntry.ts` (نقية ومختبرة)، والصفحة `/students/platform-entry` وإدارة المنصات `/settings/platforms`. كل تغيير حالة يكتب `AuditLog`. الأرقام المنسوخة لاتينية دائماً. ترتيب حقول المنصات الحكومية الفعلية سؤال مفتوح (§20)، والمنصتان في الـmock أمثلة.
+- **التصدير إلى Excel**: عبر `lib/excel.ts` فقط (`exportToExcel` + `ExcelColumn`)، مكتبة `write-excel-file` تُحمَّل كسولاً. كل تصدير لبيانات حساسة يُسجَّل في التدقيق بالعدد والمرشحات دون القيم.
 - **"اليوم" (DEC-011)** = `today(timezone)` من `src/shared/dates.ts` بمنطقة الفرع (أو المدرسة)، لا تاريخ المتصفح/الخادم. في الواجهة `useToday()`.
 
 ## الواجهة
