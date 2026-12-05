@@ -10,6 +10,7 @@ import type {
   EmployeeListParams,
   ExpenseListParams,
   GuardianListParams,
+  IdentityReportParams,
   MovementListParams,
   PaymentListParams,
   SectionListParams,
@@ -57,6 +58,8 @@ export const queryKeys = {
       ["students", "detail", s.userId, id] as const,
     sensitive: (s: QueryScope, id: Id) =>
       ["students", "sensitive", s.userId, id] as const,
+    identityReport: (s: QueryScope, p: Scoped<IdentityReportParams>) =>
+      ["students", "identity-report", s, p] as const,
     identity: (s: QueryScope, id: Id) =>
       ["students", "identity", s.userId, id] as const,
     documentCheck: (s: QueryScope, key: string) =>

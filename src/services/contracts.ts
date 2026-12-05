@@ -35,6 +35,9 @@ import type {
   StudentSensitive,
   StudentIdentity,
   AttachmentContent,
+  IdentityExportRow,
+  IdentityField,
+  IdentityReport,
   UploadAttachmentInput,
   UpdateStudentIdentityInput,
   CountryCode,
@@ -120,6 +123,24 @@ export type GuardianListParams = ListParams & {
   sortBy?: "fullName" | "childrenCount";
 };
 
+export type IdentityReportParams = ListParams &
+  BranchFilter &
+  YearFilter & {
+    stageId?: Id;
+    gradeId?: Id;
+    sectionId?: Id;
+    /** Only students missing this counted field. */
+    missing?: IdentityField;
+    /** Only documents expired / expiring within 60 days / either. */
+    alerts?: "expired" | "expiring" | "any";
+    sortBy?: "fullName" | "studentNumber" | "grade" | "completeness";
+  };
+
+export type IdentityExportParams = Omit<
+  IdentityReportParams,
+  "page" | "pageSize" | "sortBy" | "sortDir"
+>;
+
 export interface StudentsRepository {
   list(params: StudentListParams): Promise<Paginated<StudentListItem>>;
   /** Without health/private notes: see getSensitive. */
@@ -148,6 +169,13 @@ export interface StudentsRepository {
     documentNumber: string | null;
     excludeStudentId?: Id;
   }): Promise<DuplicateStudentCheck>;
+  /** Needs `student_identity:view`; only students in the caller's scope. */
+  identityReport(params: IdentityReportParams): Promise<IdentityReport>;
+  /**
+   * Full identity data of the filtered students. Needs
+   * `student_identity:export`; every export is written to the audit log.
+   */
+  exportIdentity(params: IdentityExportParams): Promise<IdentityExportRow[]>;
   /**
    * Student + guardians + links + enrollment in one transaction (all or
    * nothing). Caller needs `students:create` in the section's branch.

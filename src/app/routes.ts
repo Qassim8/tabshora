@@ -4,6 +4,7 @@
  */
 import type { ComponentType } from "react";
 import {
+  BadgeCheckIcon,
   BadgeDollarSignIcon,
   BookOpenIcon,
   BusIcon,
@@ -119,6 +120,16 @@ export const appRoutes: readonly AppRoute[] = [
     status: "ready",
     inNav: false,
     page: () => import("@/features/students/pages/StudentProfilePage"),
+  },
+  {
+    id: "identity-completeness",
+    path: "/students/identity-completeness",
+    title: "اكتمال بيانات الهوية",
+    icon: BadgeCheckIcon,
+    group: "students",
+    permission: view("student_identity"),
+    status: "ready",
+    page: () => import("@/features/students/pages/IdentityCompletenessPage"),
   },
   {
     id: "guardians",

@@ -5,6 +5,9 @@ import type {
   GuardianDetail,
   GuardianListItem,
   Id,
+  IdentityExportRow,
+  IdentityReport,
+  IdentityReportRow,
   StudentDetail,
   StudentListItem,
 } from "@/shared/schemas";
@@ -38,12 +41,19 @@ import {
   updateStudentSensitive,
 } from "@/mocks/ops/students";
 import { uploadAttachment } from "@/mocks/ops/attachments";
-import { findDocumentDuplicates, updateStudentIdentity } from "@/mocks/ops/identity";
+import {
+  findDocumentDuplicates,
+  identityReportRows,
+  sectionCompleteness,
+  updateStudentIdentity,
+} from "@/mocks/ops/identity";
+import { writeAudit } from "@/mocks/ops/audit";
 import { activeEnrollment, latestEnrollment } from "@/mocks/ops/queries";
 import type { MockDb } from "@/mocks/types";
 import type {
   AttachmentsRepository,
   GuardiansRepository,
+  IdentityExportParams,
   StudentsRepository,
 } from "../contracts";
 import { byNumber, byText, page, type Kernel } from "./kernel";
@@ -161,6 +171,42 @@ function scopeHelpers(k: Kernel) {
     shapeGuardian,
     requireGuardianIdentityWrite,
   };
+}
+
+/** Branch, stage, grade, section and the caller's row scope. */
+function inIdentityScope(
+  db: MockDb,
+  params: IdentityExportParams,
+  f: AccessFilter,
+) {
+  const gradeIds = params.stageId
+    ? new Set(
+        db.grades.filter((g) => g.stageId === params.stageId).map((g) => g.id),
+      )
+    : null;
+  return (r: IdentityReportRow) => {
+    const section = db.sections.find((s) => s.id === r.sectionId);
+    return (
+      allows(f, { branchId: r.branchId, sectionId: r.sectionId }) &&
+      (params.branchId === null || r.branchId === params.branchId) &&
+      (!params.sectionId || r.sectionId === params.sectionId) &&
+      (!params.gradeId || section?.gradeId === params.gradeId) &&
+      (!gradeIds || (section ? gradeIds.has(section.gradeId) : false))
+    );
+  };
+}
+
+/** The report's own filters: a missing field, an expiry alert. */
+function passesIdentityFilters(
+  r: IdentityReportRow,
+  params: IdentityExportParams,
+): boolean {
+  if (params.missing && r.fields[params.missing]) return false;
+  if (params.alerts === "expired" && r.expiry !== "expired") return false;
+  if (params.alerts === "expiring" && r.expiry !== "expiring") return false;
+  if (params.alerts === "any" && r.expiry !== "expired" && r.expiry !== "expiring")
+    return false;
+  return true;
 }
 
 export function mockStudents(k: Kernel): StudentsRepository {
@@ -342,6 +388,112 @@ export function mockStudents(k: Kernel): StudentsRepository {
           }),
           hiddenCount: all.length - shown.length,
         };
+      }),
+
+    identityReport: (params) =>
+      k.run((): IdentityReport => {
+        const f = k.access("view", "student_identity");
+        const db = k.db();
+        const scope = inIdentityScope(db, params, f);
+        const all = identityReportRows(db, params.academicYearId, (b) =>
+          k.today(b),
+        ).filter(scope);
+        const matching = all.filter((r) => passesIdentityFilters(r, params));
+        const search = params.search ?? "";
+        const rows = matching.filter(
+          (r) => !search || matchesNameSearch(search, r.fullName, r.studentNumber),
+        );
+        const byGrade = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+          (a.gradeName ?? "").localeCompare(b.gradeName ?? "", "ar") ||
+          (a.sectionName ?? "").localeCompare(b.sectionName ?? "", "ar") ||
+          a.fullName.localeCompare(b.fullName, "ar");
+        const sorted = [...rows].sort(byGrade);
+        return {
+          rows: page(
+            sorted,
+            { sortBy: "grade", ...params },
+            {
+              fullName: byText((r) => r.fullName),
+              studentNumber: byText((r) => r.studentNumber),
+              grade: byGrade,
+              completeness: byNumber((r) => r.filled),
+            },
+          ),
+          sections: sectionCompleteness(db, all),
+          alerts: {
+            expired: all.filter((r) => r.expiry === "expired").length,
+            expiring: all.filter((r) => r.expiry === "expiring").length,
+          },
+          incompleteIds: sorted
+            .filter((r) => r.filled < r.total)
+            .map((r) => r.studentId),
+        };
+      }),
+
+    exportIdentity: (params) =>
+      k.run((): IdentityExportRow[] => {
+        const f = k.access("export", "student_identity");
+        const db = k.db();
+        const scope = inIdentityScope(db, params, f);
+        const rows = identityReportRows(db, params.academicYearId, (b) =>
+          k.today(b),
+        )
+          .filter(scope)
+          .filter((r) => passesIdentityFilters(r, params))
+          .sort(
+            (a, b) =>
+              (a.gradeName ?? "").localeCompare(b.gradeName ?? "", "ar") ||
+              (a.sectionName ?? "").localeCompare(b.sectionName ?? "", "ar") ||
+              a.fullName.localeCompare(b.fullName, "ar"),
+          );
+        const out = rows.flatMap((r): IdentityExportRow[] => {
+          const s = db.students.find((x) => x.id === r.studentId);
+          if (!s) return [];
+          const id = db.studentIdentity.find((x) => x.studentId === s.id);
+          return [
+            {
+              studentNumber: s.studentNumber,
+              firstName: s.firstName,
+              fatherName: s.fatherName,
+              grandfatherName: s.grandfatherName,
+              familyName: s.familyName,
+              fullName: s.fullName,
+              gender: s.gender,
+              birthDate: s.birthDate,
+              branchName:
+                db.branches.find((b) => b.id === r.branchId)?.name ?? null,
+              gradeName: r.gradeName,
+              sectionName: r.sectionName,
+              nationality: id?.nationality ?? null,
+              documentType: id?.documentType ?? null,
+              documentNumber: id?.documentNumber ?? null,
+              issueDate: id?.issueDate ?? null,
+              expiryDate: id?.expiryDate ?? null,
+              issuePlace: id?.issuePlace ?? null,
+              placeOfBirth: id?.placeOfBirth ?? null,
+              motherFullName: id?.motherFullName ?? null,
+              hasPhoto: s.photoAttachmentId !== null,
+            },
+          ];
+        });
+        // Who exported what, when and how much: the values are never logged.
+        writeAudit(k.opContext(params.branchId), {
+          action: "student.identity.export",
+          entityType: "student_identity",
+          entityId: params.academicYearId,
+          branchId: params.branchId,
+          after: {
+            count: out.length,
+            filters: {
+              stageId: params.stageId ?? null,
+              gradeId: params.gradeId ?? null,
+              sectionId: params.sectionId ?? null,
+              missing: params.missing ?? null,
+              alerts: params.alerts ?? null,
+            },
+          },
+        });
+        return out;
       }),
 
     register: (input) =>

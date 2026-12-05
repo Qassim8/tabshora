@@ -3,7 +3,14 @@
  * Not tables: they combine rows the UI would otherwise fetch separately.
  */
 import { z } from "zod";
-import { CurrencyCode, Gender, Id, IsoDate, Money } from "./common";
+import {
+  CurrencyCode,
+  Gender,
+  Id,
+  IsoDate,
+  Money,
+  paginated,
+} from "./common";
 import { Section } from "./academic";
 import { Employee } from "./staff";
 import { Enrollment, Guardian, Student, StudentGuardian } from "./students";
@@ -18,6 +25,7 @@ import { AuditLog, Grant, Role, User } from "./access";
 import { Cashbox } from "./cash";
 import { AttendanceSession, AttendanceStatus } from "./attendance";
 import { TransportRoute } from "./transport";
+import { CountryCode, DocumentType, IdentityFieldSchema } from "./identity";
 
 export const ChargeStatus = z.enum([
   "paid",
@@ -281,3 +289,79 @@ export const DemoUser = z.object({
   roleNames: z.array(z.string()),
 });
 export type DemoUser = z.infer<typeof DemoUser>;
+
+/* ---------- identity completeness report (DEC-015) ---------- */
+
+export const ExpiryStateSchema = z.enum(["expired", "expiring", "ok", "none"]);
+
+export const IdentityReportRow = z.object({
+  studentId: Id,
+  studentNumber: z.string(),
+  fullName: z.string(),
+  photoAttachmentId: Id.nullable(),
+  branchId: Id.nullable(),
+  sectionId: Id.nullable(),
+  sectionName: z.string().nullable(),
+  gradeName: z.string().nullable(),
+  /** true = filled. Keys are the counted fields. */
+  fields: z.record(IdentityFieldSchema, z.boolean()),
+  filled: z.int().nonnegative(),
+  total: z.int().positive(),
+  expiryDate: IsoDate.nullable(),
+  /** Judged against the student's own branch date (DEC-011). */
+  expiry: ExpiryStateSchema,
+  daysLeft: z.int().nullable(),
+});
+export type IdentityReportRow = z.infer<typeof IdentityReportRow>;
+
+export const SectionCompleteness = z.object({
+  sectionId: Id,
+  sectionName: z.string(),
+  gradeName: z.string(),
+  branchId: Id,
+  students: z.int().nonnegative(),
+  /** Filled and total counted fields summed over the section's students. */
+  filled: z.int().nonnegative(),
+  total: z.int().nonnegative(),
+  /** 0..100, whole number. */
+  percent: z.int().min(0).max(100),
+});
+export type SectionCompleteness = z.infer<typeof SectionCompleteness>;
+
+export const IdentityReport = z.object({
+  rows: paginated(IdentityReportRow),
+  sections: z.array(SectionCompleteness),
+  /** Over every student in scope, whatever the "missing" filter says. */
+  alerts: z.object({
+    expired: z.int().nonnegative(),
+    expiring: z.int().nonnegative(),
+  }),
+  /** Ids of the filtered students who are not complete, in table order. */
+  incompleteIds: z.array(Id),
+});
+export type IdentityReport = z.infer<typeof IdentityReport>;
+
+/** One line of the Excel export: full identity data. */
+export const IdentityExportRow = z.object({
+  studentNumber: z.string(),
+  firstName: z.string(),
+  fatherName: z.string(),
+  grandfatherName: z.string().nullable(),
+  familyName: z.string(),
+  fullName: z.string(),
+  gender: Gender,
+  birthDate: IsoDate,
+  branchName: z.string().nullable(),
+  gradeName: z.string().nullable(),
+  sectionName: z.string().nullable(),
+  nationality: CountryCode.nullable(),
+  documentType: DocumentType.nullable(),
+  documentNumber: z.string().nullable(),
+  issueDate: IsoDate.nullable(),
+  expiryDate: IsoDate.nullable(),
+  issuePlace: z.string().nullable(),
+  placeOfBirth: z.string().nullable(),
+  motherFullName: z.string().nullable(),
+  hasPhoto: z.boolean(),
+});
+export type IdentityExportRow = z.infer<typeof IdentityExportRow>;

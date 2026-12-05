@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { FilterXIcon, SlidersHorizontalIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { SearchField, Toolbar } from "@/components/ui/toolbar";
-import { useGrades, useSections, useStages } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   accountStandingLabels,
@@ -11,6 +10,7 @@ import {
   studentStatusLabels,
 } from "@/shared/labels";
 import { AccountStanding, Gender, StudentStatus } from "@/shared/schemas";
+import { useClassOptions } from "../hooks/useClassOptions";
 import type { StudentFilters } from "../hooks/useStudentFilters";
 
 const optionsOf = <K extends string>(labels: Record<K, string>) =>
@@ -36,9 +36,10 @@ export function StudentFilterBar({
   activeCount,
   canFilterStanding,
 }: StudentFilterBarProps) {
-  const stages = useStages();
-  const grades = useGrades();
-  const sections = useSections({ pageSize: 200 });
+  const { stageOptions, gradeOptions, sectionOptions } = useClassOptions(
+    filters.stageId,
+    filters.gradeId,
+  );
   const [open, setOpen] = useState(false);
 
   // The text box types freely; the URL follows after a short pause.
@@ -54,50 +55,6 @@ export function StudentFilterBar({
     setSeenQ(filters.q);
     if (filters.q !== text.trim()) setText(filters.q);
   }
-
-  const stageOptions = useMemo(
-    () =>
-      (stages.data ?? [])
-        .filter((s) => s.archivedAt === null)
-        .sort((a, b) => a.order - b.order)
-        .map((s) => ({ value: s.id, label: s.name })),
-    [stages.data],
-  );
-  const gradeOptions = useMemo(
-    () =>
-      (grades.data ?? [])
-        .filter(
-          (g) =>
-            g.archivedAt === null &&
-            (!filters.stageId || g.stageId === filters.stageId),
-        )
-        .sort((a, b) => a.order - b.order)
-        .map((g) => ({ value: g.id, label: g.name })),
-    [grades.data, filters.stageId],
-  );
-  const sectionOptions = useMemo(() => {
-    const gradeIds = new Set(
-      (grades.data ?? [])
-        .filter((g) => !filters.stageId || g.stageId === filters.stageId)
-        .map((g) => g.id),
-    );
-    return (sections.data?.items ?? [])
-      .filter(
-        (s) =>
-          s.archivedAt === null &&
-          (filters.gradeId
-            ? s.gradeId === filters.gradeId
-            : gradeIds.has(s.gradeId)),
-      )
-      .sort(
-        (a, b) =>
-          a.gradeOrder - b.gradeOrder || a.name.localeCompare(b.name, "ar"),
-      )
-      .map((s) => ({
-        value: s.id,
-        label: filters.gradeId ? s.name : `${s.gradeName} - ${s.name}`,
-      }));
-  }, [sections.data, grades.data, filters.stageId, filters.gradeId]);
 
   return (
     <Toolbar className="w-full">

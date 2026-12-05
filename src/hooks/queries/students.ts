@@ -15,7 +15,12 @@ import type {
   CountryCode,
   DocumentType,
 } from "@/shared/schemas";
-import { services, type StudentListParams } from "@/services";
+import {
+  services,
+  type IdentityExportParams,
+  type IdentityReportParams,
+  type StudentListParams,
+} from "@/services";
 import { queryKeys } from "./keys";
 import { hasYear, useQueryScope, yearOf } from "./scope";
 
@@ -65,6 +70,42 @@ export function useStudentIdentity(id: Id | null, enabled: boolean) {
     queryKey: queryKeys.students.identity(s, id ?? ""),
     queryFn: () => services.students.getIdentity(id ?? ""),
     enabled: s.userId !== null && id !== null && enabled,
+  });
+}
+
+/** Identity completeness for the selected branch and year (needs `student_identity:view`). */
+export function useIdentityReport(
+  params: Scoped<IdentityReportParams> = {},
+  options: { enabled?: boolean } = {},
+) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.students.identityReport(s, params),
+    queryFn: () =>
+      services.students.identityReport({
+        ...params,
+        branchId: s.branchId,
+        academicYearId: yearOf(s),
+      }),
+    enabled: hasYear(s) && (options.enabled ?? true),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Full identity data of the filtered students (audited by the service). */
+export function useExportIdentity() {
+  const s = useQueryScope();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: Scoped<IdentityExportParams>) =>
+      services.students.exportIdentity({
+        ...params,
+        branchId: s.branchId,
+        academicYearId: yearOf(s),
+      }),
+    // The audit log has a new entry.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.audit.all }),
   });
 }
 
