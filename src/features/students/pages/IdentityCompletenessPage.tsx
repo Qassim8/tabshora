@@ -257,7 +257,7 @@ export default function IdentityCompletenessPage() {
         alerts: params.alerts,
       });
       await exportToExcel(excelFileName("بيانات-الهوية", today), {
-        sheetName: "بيانات الهوية",
+        name: "بيانات الهوية",
         columns: identityExportColumns,
         rows,
       });
