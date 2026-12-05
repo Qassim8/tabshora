@@ -1,4 +1,7 @@
-import { PencilIcon } from "lucide-react";
+import { AlertTriangleIcon, PencilIcon } from "lucide-react";
+import { usePermission } from "@/auth/usePermission";
+import { Badge } from "@/components/ui/badge";
+import { useStudentSensitive } from "@/hooks/queries";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WriteButton } from "@/components/ui/write-button";
 import type { StudentDetail } from "@/shared/schemas";
@@ -19,6 +22,17 @@ export function StudentHeader({
   onEdit,
 }: StudentHeaderProps) {
   const { student, enrollments } = detail;
+  const branchId =
+    enrollments.find((e) => e.academicYearId === academicYearId)?.branchId ??
+    enrollments[0]?.branchId ??
+    null;
+  const canSeeSensitive = usePermission("view", "student_sensitive", {
+    branchId,
+  });
+  const sensitive = useStudentSensitive(student.id, canSeeSensitive);
+  const hasPickupRestrictions =
+    (sensitive.data?.pickupRestrictions.length ?? 0) > 0;
+  const hasAllergies = Boolean(sensitive.data?.allergies);
   const current =
     enrollments.find((e) => e.academicYearId === academicYearId) ?? null;
 
@@ -35,6 +49,18 @@ export function StudentHeader({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-h2 font-semibold">{student.fullName}</h2>
             <StatusBadge kind="student" status={student.status} />
+            {hasPickupRestrictions && (
+              <Badge variant="warning">
+                <AlertTriangleIcon />
+                قيود استلام
+              </Badge>
+            )}
+            {hasAllergies && (
+              <Badge variant="warning">
+                <AlertTriangleIcon />
+                حساسية
+              </Badge>
+            )}
           </div>
           <p className="text-small text-muted-foreground">
             رقم الطالب <span className="tabular">{student.studentNumber}</span>

@@ -126,29 +126,52 @@ export const CreateEnrollmentInput = Enrollment.pick({
 });
 export type CreateEnrollmentInput = z.infer<typeof CreateEnrollmentInput>;
 
+/** Someone who must not collect the student, and why. */
+export const PickupRestriction = z.object({
+  personName: z.string().trim().min(2, "اكتب اسم الشخص"),
+  reason: z.string().trim().min(2, "اكتب السبب"),
+});
+export type PickupRestriction = z.infer<typeof PickupRestriction>;
+
 /**
- * Health and private notes. Their own table and resource (`student_sensitive`):
- * the services never include them in Student/StudentDetail, only in the
- * dedicated `getSensitive` call for users who may view them.
+ * Health information and private notes, all optional. Their own table and
+ * resource (`student_sensitive`): the services never include them in
+ * Student/StudentDetail, only in the dedicated `getSensitive` call for users
+ * who may view them (DEC-012).
  */
 export const StudentSensitive = z.object({
   id: Id,
   studentId: Id,
-  healthNotes: z.string().nullable(),
   allergies: z.string().nullable(),
-  privateNotes: z.string().nullable(),
+  chronicConditions: z.string().nullable(),
+  medications: z.string().nullable(),
+  /** jsonb in PostgreSQL; empty list when there is none. */
+  pickupRestrictions: z.array(PickupRestriction),
+  otherNotes: z.string().nullable(),
   ...auditFields,
 });
 export type StudentSensitive = z.infer<typeof StudentSensitive>;
 
 export const UpdateStudentSensitiveInput = StudentSensitive.pick({
-  healthNotes: true,
   allergies: true,
-  privateNotes: true,
+  chronicConditions: true,
+  medications: true,
+  pickupRestrictions: true,
+  otherNotes: true,
 });
 export type UpdateStudentSensitiveInput = z.infer<
   typeof UpdateStudentSensitiveInput
 >;
+
+/** True when any of the optional fields holds something. */
+export const hasSensitiveContent = (
+  v: UpdateStudentSensitiveInput | null,
+): boolean =>
+  v !== null &&
+  (v.pickupRestrictions.length > 0 ||
+    [v.allergies, v.chronicConditions, v.medications, v.otherNotes].some(
+      (x) => x !== null && x.trim() !== "",
+    ));
 
 export const MAX_GUARDIANS_PER_STUDENT = 6;
 

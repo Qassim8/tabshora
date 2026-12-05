@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DateInput } from "@/components/ui/date-input";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { KeyValueList } from "@/components/ui/key-value-list";
 import { Label } from "@/components/ui/label";
@@ -34,6 +35,9 @@ import { formatDateAr } from "@/shared/dates";
 import { genderLabels, guardianRelationLabels } from "@/shared/labels";
 import { capacityState, genderPlacementProblem } from "@/shared/placement";
 import { normalizePhone } from "@/shared/phone";
+import { hasSensitiveContent } from "@/shared/schemas";
+import { SensitiveFields } from "./SensitiveFields";
+import { valuesToSensitive } from "./sensitiveValues";
 import type {
   Branch,
   GenderPolicy,
@@ -158,33 +162,12 @@ export function StepStudent({ canSensitive }: { canSensitive: boolean }) {
         render={({ field, a11y }) => <Textarea {...field} {...a11y} rows={2} />}
       />
       {canSensitive && (
-        <fieldset className="grid gap-4 rounded-xl border border-dashed p-4">
-          <legend className="px-2 text-small font-medium">
-            بيانات حساسة (لا تظهر إلا لمن لديه الصلاحية)
-          </legend>
-          <FormField
-            control={control}
-            name="healthNotes"
-            label="الحالة الصحية"
-            render={({ field, a11y }) => (
-              <Textarea {...field} {...a11y} rows={2} />
-            )}
-          />
-          <FormField
-            control={control}
-            name="allergies"
-            label="الحساسية"
-            render={({ field, a11y }) => <Input {...field} {...a11y} />}
-          />
-          <FormField
-            control={control}
-            name="privateNotes"
-            label="ملاحظات خاصة"
-            render={({ field, a11y }) => (
-              <Textarea {...field} {...a11y} rows={2} />
-            )}
-          />
-        </fieldset>
+        <CollapsibleSection
+          title="معلومات صحية وملاحظات خاصة"
+          description="اختيارية. تظهر فقط للمخولين. مثل: حساسية، مرض مزمن، أدوية، قيود استلام الطالب."
+        >
+          <SensitiveFields />
+        </CollapsibleSection>
       )}
     </div>
   );
@@ -509,7 +492,19 @@ export function StepReview({
   const guardians = (v.guardians ?? []) as GuardianEntry[];
   const hasDuplicate = !saved && (dup.data?.matches.length ?? 0) > 0;
   const sensitiveFilled =
-    canSensitive && [v.healthNotes, v.allergies, v.privateNotes].some(Boolean);
+    canSensitive &&
+    hasSensitiveContent(
+      valuesToSensitive({
+        allergies: v.allergies ?? "",
+        chronicConditions: v.chronicConditions ?? "",
+        medications: v.medications ?? "",
+        pickupRestrictions: (v.pickupRestrictions ?? []).map((r) => ({
+          personName: r.personName ?? "",
+          reason: r.reason ?? "",
+        })),
+        otherNotes: v.otherNotes ?? "",
+      }),
+    );
 
   return (
     <div className="grid gap-6">

@@ -25,6 +25,7 @@ import type {
   Section,
   Student,
   StudentCharge,
+  StudentSensitive,
   User,
 } from "@/shared/schemas";
 import { openChargesOf } from "@/shared/finance";
@@ -55,7 +56,7 @@ export type SeedScenarios = {
   previousYear: Id;
   currentYear: Id;
   guardianWithThreeChildren: Id;
-  /** Has a StudentSensitive row (health notes, allergies, private notes). */
+  /** Has a StudentSensitive row (allergy, chronic condition, pickup restriction…). */
   sensitiveStudent: Id;
   withdrawnStudent: Id;
   transferredStudent: Id;
@@ -1269,27 +1270,58 @@ export function buildSeed(): Seed {
   const draftStudent = studentAt(sectionAt(JED, "G3", "أ"), 1);
   // Health/private notes live in their own table (resource student_sensitive).
   const sensitiveStudent = studentAt(sectionAt(RYD, "G3", "أ"), 0);
-  for (const [studentId, healthNotes, allergies, privateNotes] of [
+  const sensitiveRows: [
+    Id,
+    Pick<
+      StudentSensitive,
+      | "allergies"
+      | "chronicConditions"
+      | "medications"
+      | "pickupRestrictions"
+      | "otherNotes"
+    >,
+  ][] = [
     [
       sensitiveStudent,
-      "ربو خفيف، يحتاج بخاخاً في الحقيبة",
-      "الفول السوداني",
-      "الأم تفضل الاتصال بعد الثانية ظهراً",
+      {
+        allergies: "الفول السوداني",
+        chronicConditions: "ربو خفيف",
+        medications: "بخاخ عند اللزوم، يبقى في الحقيبة",
+        pickupRestrictions: [
+          {
+            personName: "خالد سعد العتيبي",
+            reason: "قرار أسري: لا يُسلَّم إلا للأب أو الأم",
+          },
+        ],
+        otherNotes: "الأم تفضل الاتصال بعد الثانية ظهراً",
+      },
     ],
-    [overdueStudent, null, "الحليب", null],
+    [
+      overdueStudent,
+      {
+        allergies: "الحليب",
+        chronicConditions: null,
+        medications: null,
+        pickupRestrictions: [],
+        otherNotes: null,
+      },
+    ],
     [
       transferredStudent,
-      "سكري من النوع الأول",
-      null,
-      "بروتوكول طوارئ مع الممرضة",
+      {
+        allergies: null,
+        chronicConditions: "سكري من النوع الأول",
+        medications: "إنسولين",
+        pickupRestrictions: [],
+        otherNotes: "بروتوكول طوارئ مع الممرضة",
+      },
     ],
-  ] as const) {
+  ];
+  for (const [studentId, fields] of sensitiveRows) {
     db.studentSensitive.push({
       id: newId(),
       studentId,
-      healthNotes,
-      allergies,
-      privateNotes,
+      ...fields,
       ...base("2026-08-20", affairs.id),
     });
   }

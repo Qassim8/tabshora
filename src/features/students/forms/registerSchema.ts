@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { GuardianEntry, MAX_GUARDIANS } from "./guardianEntry";
-import { Gender, IsoDate, type RegisterStudentInput } from "@/shared/schemas";
+import {
+  Gender,
+  IsoDate,
+  PickupRestriction,
+  hasSensitiveContent,
+  type RegisterStudentInput,
+} from "@/shared/schemas";
 import { toRegisterGuardian } from "./guardianEntry";
+import { valuesToSensitive } from "./sensitiveValues";
 
 const present =
   <T>() =>
@@ -21,9 +28,12 @@ export const makeRegisterSchema = (today: IsoDate) =>
       ),
       phone: z.string().trim(),
       notes: z.string().trim(),
-      healthNotes: z.string().trim(),
+      /* optional health information and private notes */
       allergies: z.string().trim(),
-      privateNotes: z.string().trim(),
+      chronicConditions: z.string().trim(),
+      medications: z.string().trim(),
+      pickupRestrictions: z.array(PickupRestriction),
+      otherNotes: z.string().trim(),
       /* step 2: guardians */
       guardians: z
         .array(GuardianEntry)
@@ -63,7 +73,7 @@ export type RegisterFormValues = z.output<
 
 /** Fields validated when leaving each step. */
 export const STEP_FIELDS: readonly (readonly (keyof RegisterFormInput)[])[] = [
-  ["fullName", "gender", "birthDate", "phone", "notes"],
+  ["fullName", "gender", "birthDate", "phone", "notes", "pickupRestrictions"],
   ["guardians"],
   ["sectionId", "startDate"],
   [],
@@ -75,15 +85,8 @@ export function toRegisterInput(
   options: { includeSensitive: boolean },
 ): RegisterStudentInput {
   const blank = (s: string) => (s === "" ? null : s);
-  const sensitive = options.includeSensitive
-    ? {
-        healthNotes: blank(v.healthNotes),
-        allergies: blank(v.allergies),
-        privateNotes: blank(v.privateNotes),
-      }
-    : null;
-  const hasSensitive =
-    sensitive !== null && Object.values(sensitive).some((x) => x !== null);
+  const sensitive = options.includeSensitive ? valuesToSensitive(v) : null;
+  const hasSensitive = hasSensitiveContent(sensitive);
   return {
     student: {
       fullName: v.fullName,

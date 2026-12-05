@@ -61,6 +61,11 @@ type GuardianPickerProps = {
   excludePhones?: ReadonlySet<string>;
   relationFor: (indexHint: "first" | "other") => GuardianEntry["relation"];
   isFirst: boolean;
+  /**
+   * Creating is the common case (adding a guardian from the profile), so it
+   * is the first and default tab. The registration wizard searches first.
+   */
+  newFirst?: boolean;
   /** Existing = the first/payer decision is the parent's. */
   makePayer: boolean;
 };
@@ -76,9 +81,24 @@ export function GuardianPicker({
   excludePhones,
   relationFor,
   isFirst,
+  newFirst = false,
   makePayer,
 }: GuardianPickerProps) {
-  const [mode, setMode] = useState<"existing" | "new">("existing");
+  const [mode, setMode] = useState<"existing" | "new">(
+    newFirst ? "new" : "existing",
+  );
+  const newTab = (
+    <TabsTrigger value="new">
+      <UserPlusIcon />
+      ولي أمر جديد
+    </TabsTrigger>
+  );
+  const existingTab = (link: boolean) => (
+    <TabsTrigger value="existing">
+      <LinkIcon />
+      {link ? "ربط ولي أمر مسجل" : "ولي أمر مسجل"}
+    </TabsTrigger>
+  );
   return (
     <div className="grid gap-4 rounded-xl border bg-muted/30 p-4">
       <Tabs
@@ -86,14 +106,17 @@ export function GuardianPicker({
         onValueChange={(v) => setMode(v === "new" ? "new" : "existing")}
       >
         <TabsList aria-label="طريقة إضافة ولي الأمر">
-          <TabsTrigger value="existing">
-            <LinkIcon />
-            ولي أمر مسجل
-          </TabsTrigger>
-          <TabsTrigger value="new">
-            <UserPlusIcon />
-            ولي أمر جديد
-          </TabsTrigger>
+          {newFirst ? (
+            <>
+              {newTab}
+              {existingTab(true)}
+            </>
+          ) : (
+            <>
+              {existingTab(false)}
+              {newTab}
+            </>
+          )}
         </TabsList>
       </Tabs>
       {mode === "existing" ? (

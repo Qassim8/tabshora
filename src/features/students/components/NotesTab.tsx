@@ -38,8 +38,8 @@ export function NotesTab({
 
       {canView && (
         <PageSection
-          title="بيانات حساسة"
-          description="الصحة والملاحظات الخاصة. تظهر لمن لديه الصلاحية فقط."
+          title="معلومات صحية وملاحظات خاصة"
+          description="تظهر فقط للمخولين. مثل: حساسية، مرض مزمن، أدوية، قيود استلام الطالب."
           actions={
             canEdit && (
               <WriteButton
@@ -60,17 +60,30 @@ export function NotesTab({
               ) : (
                 <KeyValueList
                   items={[
-                    {
-                      label: "الحالة الصحية",
-                      value: s.healthNotes,
-                      wide: true,
-                    },
                     { label: "الحساسية", value: s.allergies },
+                    { label: "الأمراض المزمنة", value: s.chronicConditions },
+                    { label: "الأدوية", value: s.medications, wide: true },
                     {
-                      label: "ملاحظات خاصة",
-                      value: s.privateNotes,
+                      label: "قيود استلام الطالب",
                       wide: true,
+                      value:
+                        s.pickupRestrictions.length === 0 ? null : (
+                          <ul className="grid gap-1">
+                            {s.pickupRestrictions.map((r) => (
+                              <li key={`${r.personName}-${r.reason}`}>
+                                <span className="font-medium">
+                                  {r.personName}
+                                </span>
+                                <span className="text-muted-foreground">
+                                  {" — "}
+                                  {r.reason}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ),
                     },
+                    { label: "ملاحظات أخرى", value: s.otherNotes, wide: true },
                   ]}
                 />
               )

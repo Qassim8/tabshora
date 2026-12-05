@@ -408,12 +408,17 @@ describe("register a student", () => {
 
 describe("sensitive student data", () => {
   const sid = () => seed.scenarios.sensitiveStudent;
-  const secrets = ["ربو خفيف", "الفول السوداني", "الثانية ظهراً"];
+  const secrets = [
+    "ربو خفيف",
+    "الفول السوداني",
+    "الثانية ظهراً",
+    "خالد سعد العتيبي",
+  ];
 
   it("is returned only by getSensitive, to those holding student_sensitive", async () => {
     as("owner");
     const row = await svc.students.getSensitive(sid());
-    expect(row?.healthNotes).toContain("ربو");
+    expect(row?.chronicConditions).toContain("ربو");
     as("studentAffairs"); // Jeddah: not this student's branch
     await expectCode(svc.students.getSensitive(sid()), "forbidden");
   });
@@ -442,7 +447,7 @@ describe("sensitive student data", () => {
       }
       for (const text of json) {
         for (const secret of secrets) expect(text).not.toContain(secret);
-        expect(text).not.toContain("healthNotes");
+        expect(text).not.toContain("chronicConditions");
       }
       await expectCode(svc.students.getSensitive(sid()), "forbidden");
     }
@@ -459,9 +464,11 @@ describe("sensitive student data", () => {
     expect((await svc.students.getSensitive(sid()))?.allergies).toBeTruthy();
     await expectCode(
       svc.students.updateSensitive(sid(), {
-        healthNotes: "x",
-        allergies: null,
-        privateNotes: null,
+        allergies: "x",
+        chronicConditions: null,
+        medications: null,
+        pickupRestrictions: [],
+        otherNotes: null,
       }),
       "forbidden",
     );
@@ -471,14 +478,18 @@ describe("sensitive student data", () => {
     as("owner");
     const before = db.auditLogs.length;
     await svc.students.updateSensitive(sid(), {
-      healthNotes: "نظارة طبية",
       allergies: null,
-      privateNotes: null,
+      chronicConditions: null,
+      medications: "نظارة طبية",
+      pickupRestrictions: [{ personName: "فلان", reason: "سر السبب" }],
+      otherNotes: null,
     });
     const rows = db.auditLogs.slice(before);
     expect(rows.map((r) => r.action)).toEqual(["student.sensitive.update"]);
     expect(JSON.stringify(rows)).not.toContain("نظارة");
-    expect(JSON.stringify(rows)).toContain("healthNotes");
+    expect(JSON.stringify(rows)).not.toContain("سر السبب");
+    expect(JSON.stringify(rows)).toContain("medications");
+    expect(JSON.stringify(rows)).toContain("pickupRestrictions");
   });
 
   it("a user without the permission cannot set it while registering", async () => {
@@ -491,7 +502,13 @@ describe("sensitive student data", () => {
     await expectCode(
       svc.students.register(
         registration(section.id, [newGuardian("0500000095")], {
-          sensitive: { healthNotes: "سر", allergies: null, privateNotes: null },
+          sensitive: {
+            allergies: "سر",
+            chronicConditions: null,
+            medications: null,
+            pickupRestrictions: [],
+            otherNotes: null,
+          },
         }),
       ),
       "forbidden",

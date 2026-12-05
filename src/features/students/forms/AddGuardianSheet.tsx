@@ -173,6 +173,7 @@ export function AddGuardianSheet({
             excludeIds={excludeIds}
             excludePhones={excludePhones}
             isFirst={false}
+            newFirst
             makePayer={false}
             relationFor={() => "mother"}
             onAdd={setEntry}

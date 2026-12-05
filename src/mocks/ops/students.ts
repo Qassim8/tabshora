@@ -6,6 +6,7 @@ import {
   UpdateGuardianInput,
   UpdateStudentInput,
   UpdateStudentSensitiveInput,
+  hasSensitiveContent,
   type AttendanceSession,
   type Enrollment,
   type Guardian,
@@ -115,9 +116,6 @@ export type RegisterOptions = {
   /** The caller holds `student_sensitive:update` for this branch. */
   canWriteSensitive: boolean;
 };
-
-const hasSensitiveContent = (v: UpdateStudentSensitiveInput | null) =>
-  v !== null && Object.values(v).some((x) => x !== null && x.trim() !== "");
 
 /**
  * Student + guardians + links + enrollment as one transaction: everything is
@@ -357,14 +355,27 @@ export function updateStudentSensitive(
   const clean = (v: string | null) =>
     v === null || v.trim() === "" ? null : v.trim();
   const values = {
-    healthNotes: clean(parsed.data.healthNotes),
     allergies: clean(parsed.data.allergies),
-    privateNotes: clean(parsed.data.privateNotes),
+    chronicConditions: clean(parsed.data.chronicConditions),
+    medications: clean(parsed.data.medications),
+    otherNotes: clean(parsed.data.otherNotes),
+    pickupRestrictions: parsed.data.pickupRestrictions,
   };
   let row = ctx.db.studentSensitive.find((r) => r.studentId === studentId);
-  const changed = (
-    ["healthNotes", "allergies", "privateNotes"] as const
-  ).filter((k) => (row?.[k] ?? null) !== values[k]);
+  const textKeys = [
+    "allergies",
+    "chronicConditions",
+    "medications",
+    "otherNotes",
+  ] as const;
+  const changed: string[] = textKeys.filter(
+    (k) => (row?.[k] ?? null) !== values[k],
+  );
+  if (
+    JSON.stringify(row?.pickupRestrictions ?? []) !==
+    JSON.stringify(values.pickupRestrictions)
+  )
+    changed.push("pickupRestrictions");
   if (row) {
     Object.assign(row, values, { updatedAt: ctx.now });
   } else {

@@ -18,6 +18,7 @@ import {
 import { useToday } from "@/hooks/useToday";
 import { genderPlacementProblem } from "@/shared/placement";
 import type { Student } from "@/shared/schemas";
+import { EMPTY_SENSITIVE } from "./sensitiveValues";
 import {
   makeRegisterSchema,
   STEP_FIELDS,
@@ -133,9 +134,7 @@ function RegisterFlow({
       birthDate: null,
       phone: "",
       notes: "",
-      healthNotes: "",
-      allergies: "",
-      privateNotes: "",
+      ...EMPTY_SENSITIVE,
       guardians: [],
       stageId: "",
       gradeId: "",
