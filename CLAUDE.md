@@ -83,5 +83,6 @@ npm run test       # Vitest (jsdom + Testing Library)
 
 ## ديون تقنية معروفة
 
+- applyFeePlan يعمل داخل registerStudent في الـmock؛ يُنقل إلى onEnrolled مع معاينة الأقساط في برومبت الرسوم.
 - تحذير الكونسول "outdated JSX transform" مصدره `uncontrollable@7` عبر react-big-calendar؛ في التطوير فقط، ويُزال باستبدال التقويم في برومبت الحضور.
 - استبدال react-big-calendar بشبكة شهر من مكوناتنا عند بناء وحدة الحضور، وحذف react-big-calendar و @types/react-big-calendar وقواعد .rbc-* من index.css.
