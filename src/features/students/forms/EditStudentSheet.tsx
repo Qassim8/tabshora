@@ -8,6 +8,7 @@ import { FormField } from "@/components/ui/form-field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { Input } from "@/components/ui/input";
 import { NameFields } from "./NameFields";
+import { FormPhotoField } from "./PhotoField";
 import { NAME_SHAPE, namePartsToValues, nameValuesToParts } from "./nameValues";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SheetPanel } from "@/components/ui/sheet";
@@ -41,6 +42,7 @@ const makeSchema = (today: IsoDate) =>
       ),
       phone: z.string().trim(),
       notes: z.string().trim(),
+      photoAttachmentId: z.string().nullable(),
     })
     .refine((v) => v.birthDate <= today, {
       path: ["birthDate"],
@@ -106,6 +108,7 @@ function EditStudentForm({
       birthDate: student.birthDate,
       phone: student.phone ?? "",
       notes: student.notes ?? "",
+      photoAttachmentId: student.photoAttachmentId,
     },
   });
   const blank = (s: string) => (s === "" ? null : s);
@@ -126,6 +129,7 @@ function EditStudentForm({
             birthDate: v.birthDate,
             phone: blank(v.phone),
             notes: blank(v.notes),
+            photoAttachmentId: v.photoAttachmentId,
           },
         });
         toast.success("تم حفظ بيانات الطالب");
@@ -133,6 +137,10 @@ function EditStudentForm({
       }}
     >
       <NameFields />
+      <fieldset className="grid gap-3">
+        <legend className="mb-1 text-small font-medium">صورة الطالب</legend>
+        <FormPhotoField />
+      </fieldset>
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField
           control={form.control}

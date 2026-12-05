@@ -88,6 +88,12 @@ export function StepStudent({
   return (
     <div className="grid gap-5">
       <NameFields autoFocus />
+      <fieldset className="grid gap-3">
+        <legend className="mb-1 text-small font-medium">
+          صورة الطالب <span className="text-muted-foreground">(اختيارية)</span>
+        </legend>
+        <FormPhotoField />
+      </fieldset>
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField
           control={control}
@@ -189,10 +195,7 @@ export function StepStudent({
           title="بيانات الهوية"
           description="اختيارية ولا تمنع التسجيل. تظهر فقط للمخولين، ويمكن إكمالها لاحقاً من ملف الطالب."
         >
-          <div className="grid gap-5">
-            <FormPhotoField />
-            <IdentityFields residenceCountry={residenceCountry} />
-          </div>
+          <IdentityFields residenceCountry={residenceCountry} />
         </CollapsibleSection>
       )}
     </div>
