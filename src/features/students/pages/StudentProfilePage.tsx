@@ -1,0 +1,122 @@
+import { useState } from "react";
+import { useParams, useSearchParams } from "react-router";
+import { usePermission } from "@/auth/usePermission";
+import { PageHeader } from "@/components/ui/page-header";
+import { QueryState } from "@/components/ui/query-state";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useStudent } from "@/hooks/queries";
+import { useAppContext } from "@/stores/appContext";
+import { EnrollmentHistoryTab } from "../components/EnrollmentHistoryTab";
+import { FinanceTab } from "../components/FinanceTab";
+import { GuardiansTab } from "../components/GuardiansTab";
+import { NotesTab } from "../components/NotesTab";
+import { OverviewTab } from "../components/OverviewTab";
+import { StudentHeader } from "../components/StudentHeader";
+import { EditStudentSheet } from "../forms/EditStudentSheet";
+
+const TABS = [
+  "overview",
+  "guardians",
+  "enrollments",
+  "finance",
+  "notes",
+] as const;
+type Tab = (typeof TABS)[number];
+
+export default function StudentProfilePage() {
+  const { studentId = null } = useParams();
+  const student = useStudent(studentId);
+  const academicYearId = useAppContext((s) => s.academicYearId);
+  const canUpdate = usePermission("update", "students");
+  const canFees = usePermission("view", "fees");
+  const [editing, setEditing] = useState(false);
+
+  // The open tab is in the URL, so a link can point at the guardians tab.
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("tab");
+  const tab: Tab =
+    TABS.find((t) => t === requested && (t !== "finance" || canFees)) ??
+    "overview";
+
+  return (
+    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        title="ملف الطالب"
+        breadcrumb={[
+          { label: "قائمة الطلاب", to: "/students" },
+          { label: student.data?.student.fullName ?? "ملف الطالب" },
+        ]}
+      />
+      <QueryState query={student}>
+        {(detail) => {
+          const placement =
+            detail.enrollments.find(
+              (e) => e.academicYearId === academicYearId,
+            ) ?? detail.enrollments[0];
+          return (
+            <>
+              <StudentHeader
+                detail={detail}
+                academicYearId={academicYearId}
+                canEdit={canUpdate}
+                onEdit={() => setEditing(true)}
+              />
+              <Tabs
+                value={tab}
+                onValueChange={(t) =>
+                  setParams(
+                    (prev) => {
+                      const next = new URLSearchParams(prev);
+                      if (t === "overview") next.delete("tab");
+                      else next.set("tab", t);
+                      return next;
+                    },
+                    { replace: true },
+                  )
+                }
+              >
+                <div className="overflow-x-auto">
+                  <TabsList variant="line" aria-label="أقسام ملف الطالب">
+                    <TabsTrigger value="overview">نظرة عامة</TabsTrigger>
+                    <TabsTrigger value="guardians">أولياء الأمور</TabsTrigger>
+                    <TabsTrigger value="enrollments">سجل التسجيل</TabsTrigger>
+                    {canFees && (
+                      <TabsTrigger value="finance">الملخص المالي</TabsTrigger>
+                    )}
+                    <TabsTrigger value="notes">
+                      الملاحظات والمستندات
+                    </TabsTrigger>
+                  </TabsList>
+                </div>
+                <TabsContent value="overview">
+                  <OverviewTab detail={detail} />
+                </TabsContent>
+                <TabsContent value="guardians">
+                  <GuardiansTab detail={detail} />
+                </TabsContent>
+                <TabsContent value="enrollments">
+                  <EnrollmentHistoryTab detail={detail} />
+                </TabsContent>
+                {canFees && (
+                  <TabsContent value="finance">
+                    <FinanceTab studentId={detail.student.id} />
+                  </TabsContent>
+                )}
+                <TabsContent value="notes">
+                  <NotesTab
+                    detail={detail}
+                    branchId={placement?.branchId ?? null}
+                  />
+                </TabsContent>
+              </Tabs>
+            </>
+          );
+        }}
+      </QueryState>
+      <EditStudentSheet
+        studentId={editing ? studentId : null}
+        onOpenChange={setEditing}
+      />
+    </div>
+  );
+}

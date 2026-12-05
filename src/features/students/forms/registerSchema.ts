@@ -1,0 +1,105 @@
+import { z } from "zod";
+import { GuardianEntry, MAX_GUARDIANS } from "./guardianEntry";
+import { Gender, IsoDate, type RegisterStudentInput } from "@/shared/schemas";
+import { toRegisterGuardian } from "./guardianEntry";
+
+const present =
+  <T>() =>
+  (v: T | null): v is T =>
+    v !== null;
+
+/** The registration form's values, step by step (analysis doc §5.3). */
+export const makeRegisterSchema = (today: IsoDate) =>
+  z
+    .object({
+      /* step 1: the student */
+      fullName: z.string().trim().min(2, "اكتب اسم الطالب الكامل"),
+      gender: Gender.nullable().refine(present<Gender>(), "اختر الجنس"),
+      birthDate: IsoDate.nullable().refine(
+        present<IsoDate>(),
+        "أدخل تاريخ الميلاد",
+      ),
+      phone: z.string().trim(),
+      notes: z.string().trim(),
+      healthNotes: z.string().trim(),
+      allergies: z.string().trim(),
+      privateNotes: z.string().trim(),
+      /* step 2: guardians */
+      guardians: z
+        .array(GuardianEntry)
+        .min(1, "أضف ولي أمر واحداً على الأقل")
+        .max(MAX_GUARDIANS, `الحد الأقصى ${MAX_GUARDIANS} أولياء أمور`),
+      /* step 3: placement */
+      stageId: z.string(),
+      gradeId: z.string(),
+      sectionId: z.string().min(1, "اختر الشعبة"),
+      startDate: IsoDate.nullable().refine(
+        present<IsoDate>(),
+        "أدخل تاريخ بدء الدراسة",
+      ),
+      /* step 4: review */
+      confirmDuplicateStudent: z.boolean(),
+    })
+    .superRefine((v, ctx) => {
+      if (v.birthDate && v.birthDate > today)
+        ctx.addIssue({
+          code: "custom",
+          path: ["birthDate"],
+          message: "تاريخ الميلاد لا يمكن أن يكون في المستقبل",
+        });
+      const payers = v.guardians.filter((g) => g.isPayer).length;
+      if (v.guardians.length > 0 && payers !== 1)
+        ctx.addIssue({
+          code: "custom",
+          path: ["guardians"],
+          message: "حدّد ولي أمر واحداً فقط كدافع للرسوم",
+        });
+    });
+
+export type RegisterFormInput = z.input<ReturnType<typeof makeRegisterSchema>>;
+export type RegisterFormValues = z.output<
+  ReturnType<typeof makeRegisterSchema>
+>;
+
+/** Fields validated when leaving each step. */
+export const STEP_FIELDS: readonly (readonly (keyof RegisterFormInput)[])[] = [
+  ["fullName", "gender", "birthDate", "phone", "notes"],
+  ["guardians"],
+  ["sectionId", "startDate"],
+  [],
+];
+
+export function toRegisterInput(
+  v: RegisterFormValues,
+  academicYearId: string,
+  options: { includeSensitive: boolean },
+): RegisterStudentInput {
+  const blank = (s: string) => (s === "" ? null : s);
+  const sensitive = options.includeSensitive
+    ? {
+        healthNotes: blank(v.healthNotes),
+        allergies: blank(v.allergies),
+        privateNotes: blank(v.privateNotes),
+      }
+    : null;
+  const hasSensitive =
+    sensitive !== null && Object.values(sensitive).some((x) => x !== null);
+  return {
+    student: {
+      fullName: v.fullName,
+      gender: v.gender,
+      birthDate: v.birthDate,
+      phone: blank(v.phone),
+      photoUrl: null,
+      notes: blank(v.notes),
+    },
+    guardians: v.guardians.map(toRegisterGuardian),
+    placement: {
+      academicYearId,
+      sectionId: v.sectionId,
+      startDate: v.startDate,
+    },
+    sensitive: hasSensitive ? sensitive : null,
+    confirmDuplicateStudent: v.confirmDuplicateStudent,
+  };
+}

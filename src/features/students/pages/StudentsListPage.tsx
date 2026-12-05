@@ -1,0 +1,289 @@
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
+import { EyeIcon, PencilIcon } from "lucide-react";
+import { usePermission } from "@/auth/usePermission";
+import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
+import { PageHeader } from "@/components/ui/page-header";
+import { PhoneText } from "@/components/ui/phone-text";
+import { QueryState } from "@/components/ui/query-state";
+import { EmptyState } from "@/components/ui/states";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { useBranches, useStudents } from "@/hooks/queries";
+import type { StudentListItem } from "@/shared/schemas";
+import { toBranchFilter, useAppContext } from "@/stores/appContext";
+import { PersonAvatar } from "../components/PersonAvatar";
+import { StudentFilterBar } from "../components/StudentFilterBar";
+import { EditStudentSheet } from "../forms/EditStudentSheet";
+import { RegisterStudentSheet } from "../forms/RegisterStudentSheet";
+import {
+  useStudentFilters,
+  type StudentSort,
+} from "../hooks/useStudentFilters";
+
+const SORT_IDS: Record<string, StudentSort> = {
+  fullName: "fullName",
+  studentNumber: "studentNumber",
+  class: "grade",
+};
+const columnOfSort = (s: StudentSort) =>
+  Object.keys(SORT_IDS).find((k) => SORT_IDS[k] === s) ?? "fullName";
+
+const classLabel = (s: StudentListItem): string =>
+  s.gradeName && s.sectionName ? `${s.gradeName} - ${s.sectionName}` : "—";
+
+export default function StudentsListPage() {
+  const navigate = useNavigate();
+  const { filters, update, clear, activeCount, isFiltered } =
+    useStudentFilters();
+  const canCreate = usePermission("create", "students");
+  const canUpdate = usePermission("update", "students");
+  const canFees = usePermission("view", "fees");
+  const allBranches = useAppContext((s) => toBranchFilter(s.branch) === null);
+  const branches = useBranches();
+  const branchName = (id: string | null) =>
+    branches.data?.find((b) => b.id === id)?.name ?? "—";
+
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const students = useStudents({
+    page: filters.page,
+    pageSize: filters.pageSize,
+    search: filters.q || undefined,
+    stageId: filters.stageId ?? undefined,
+    gradeId: filters.gradeId ?? undefined,
+    sectionId: filters.sectionId ?? undefined,
+    status: filters.status ?? undefined,
+    gender: filters.gender ?? undefined,
+    standing: canFees ? (filters.standing ?? undefined) : undefined,
+    sortBy: filters.sortBy,
+    sortDir: filters.sortDir,
+  });
+
+  const sorting: SortingState = [
+    { id: columnOfSort(filters.sortBy), desc: filters.sortDir === "desc" },
+  ];
+
+  const columns = useMemo<ColumnDef<StudentListItem>[]>(
+    () => [
+      {
+        id: "studentNumber",
+        header: "رقم الطالب",
+        cell: ({ row }) => (
+          <span className="tabular text-muted-foreground">
+            {row.original.studentNumber}
+          </span>
+        ),
+      },
+      {
+        id: "fullName",
+        header: "اسم الطالب",
+        enableHiding: false,
+        cell: ({ row }) => (
+          <Link
+            to={`/students/${row.original.id}`}
+            className="flex items-center gap-3 rounded-sm font-medium hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            <PersonAvatar name={row.original.fullName} size="sm" />
+            {row.original.fullName}
+          </Link>
+        ),
+      },
+      ...(allBranches
+        ? [
+            {
+              id: "branch",
+              header: "الفرع",
+              enableSorting: false,
+              cell: ({ row }) => branchName(row.original.branchId),
+            } satisfies ColumnDef<StudentListItem>,
+          ]
+        : []),
+      {
+        id: "class",
+        header: "الصف والشعبة",
+        cell: ({ row }) => classLabel(row.original),
+      },
+      {
+        id: "guardian",
+        header: "ولي الأمر الدافع",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="grid">
+            <span>{row.original.guardianName ?? "—"}</span>
+            <PhoneText
+              value={row.original.guardianPhone}
+              className="text-caption text-muted-foreground"
+            />
+          </span>
+        ),
+      },
+      {
+        id: "status",
+        header: "الحالة",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <StatusBadge kind="student" status={row.original.status} />
+        ),
+      },
+      ...(canFees
+        ? [
+            {
+              id: "standing",
+              header: "حالة الدفع",
+              enableSorting: false,
+              cell: ({ row }) =>
+                row.original.standing ? (
+                  <StatusBadge kind="standing" status={row.original.standing} />
+                ) : null,
+            } satisfies ColumnDef<StudentListItem>,
+          ]
+        : []),
+    ],
+    // branchName reads the loaded branches list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allBranches, canFees, branches.data],
+  );
+
+  return (
+    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        title="الطلاب"
+        description="طلاب الفرع والعام الدراسي المحددين."
+        createAction={
+          canCreate
+            ? {
+                label: "تسجيل طالب",
+                onClick: () => setRegisterOpen(true),
+                needsBranch: true,
+              }
+            : undefined
+        }
+      />
+
+      <div className="grid gap-3">
+        <StudentFilterBar
+          filters={filters}
+          onChange={update}
+          onClear={clear}
+          activeCount={activeCount}
+          canFilterStanding={canFees}
+        />
+        <QueryState query={students}>
+          {(data) => (
+            <DataTable
+              caption="قائمة الطلاب"
+              columns={columns}
+              data={data}
+              getRowId={(s) => s.id}
+              onPageChange={(page) => update({ page })}
+              onPageSizeChange={(pageSize) => update({ pageSize })}
+              sorting={sorting}
+              onSortingChange={(updater) => {
+                const next = (
+                  typeof updater === "function" ? updater(sorting) : updater
+                )[0];
+                update({
+                  sortBy: next ? (SORT_IDS[next.id] ?? "fullName") : "fullName",
+                  sortDir: next?.desc ? "desc" : "asc",
+                });
+              }}
+              enableColumnHiding
+              isFetching={students.isFetching}
+              onRowClick={(s) => void navigate(`/students/${s.id}`)}
+              rowActions={() => [
+                {
+                  label: "فتح الملف",
+                  icon: <EyeIcon />,
+                  onSelect: (s) => void navigate(`/students/${s.id}`),
+                },
+                ...(canUpdate
+                  ? [
+                      {
+                        label: "تعديل البيانات",
+                        icon: <PencilIcon />,
+                        onSelect: (s: StudentListItem) => setEditingId(s.id),
+                      },
+                    ]
+                  : []),
+              ]}
+              empty={
+                <EmptyState
+                  title={
+                    isFiltered ? "لا يوجد طلاب مطابقون" : "لا يوجد طلاب بعد"
+                  }
+                  description={
+                    isFiltered
+                      ? "غيّر كلمة البحث أو خفّف التصفية."
+                      : "سجّل أول طالب في هذا الفرع والعام."
+                  }
+                  action={
+                    isFiltered ? (
+                      <Button variant="outline" size="sm" onClick={clear}>
+                        مسح البحث والتصفية
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              }
+              renderMobileCard={(s, actions) => (
+                <div className="grid gap-3 rounded-xl border bg-card p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      to={`/students/${s.id}`}
+                      className="flex min-w-0 items-center gap-3 rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                    >
+                      <PersonAvatar name={s.fullName} />
+                      <span className="grid min-w-0">
+                        <span className="truncate font-medium">
+                          {s.fullName}
+                        </span>
+                        <span className="text-caption text-muted-foreground">
+                          <span className="tabular">{s.studentNumber}</span>
+                          {" · "}
+                          {classLabel(s)}
+                        </span>
+                      </span>
+                    </Link>
+                    {actions}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-small">
+                    <span className="truncate">{s.guardianName ?? "—"}</span>
+                    <PhoneText
+                      value={s.guardianPhone}
+                      className="text-muted-foreground"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {allBranches && (
+                      <span className="text-caption text-muted-foreground">
+                        {branchName(s.branchId)}
+                      </span>
+                    )}
+                    <StatusBadge kind="student" status={s.status} />
+                    {s.standing && (
+                      <StatusBadge kind="standing" status={s.standing} />
+                    )}
+                  </div>
+                </div>
+              )}
+            />
+          )}
+        </QueryState>
+      </div>
+
+      {canCreate && (
+        <RegisterStudentSheet
+          open={registerOpen}
+          onOpenChange={setRegisterOpen}
+        />
+      )}
+      <EditStudentSheet
+        studentId={editingId}
+        onOpenChange={(open) => !open && setEditingId(null)}
+      />
+    </div>
+  );
+}

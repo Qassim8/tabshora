@@ -50,6 +50,7 @@ const sheetSizes = {
   sm: "sm:max-w-sm",
   md: "sm:max-w-md",
   lg: "sm:max-w-2xl",
+  xl: "sm:max-w-4xl",
 } as const;
 
 /**
@@ -243,7 +244,6 @@ const SheetCloseContext = React.createContext<(() => void) | null>(null);
  * Close the surrounding SheetPanel the same way the X button does: asks
  * first when a form inside has unsaved edits. For cancel buttons.
  */
-// eslint-disable-next-line react-refresh/only-export-components
 export function useRequestSheetClose(): () => void {
   const close = React.useContext(SheetCloseContext);
   if (!close)

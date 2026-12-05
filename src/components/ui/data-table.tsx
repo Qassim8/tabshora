@@ -82,6 +82,12 @@ type DataTableProps<T> = {
   /** Actions per row, in a menu at the row's end. Return [] for none. */
   rowActions?: (row: T) => RowAction<T>[];
 
+  /**
+   * Clicking a row (outside its own links and buttons) calls this. Keep a real
+   * link in one cell too: the row click is a convenience for the mouse.
+   */
+  onRowClick?: (row: T) => void;
+
   /** Below md, rows render as these cards instead of a scrolling table. */
   renderMobileCard?: (row: T, actions: ReactNode) => ReactNode;
 
@@ -120,6 +126,7 @@ function DataTable<T>({
   onRowSelectionChange,
   rowActions,
   renderMobileCard,
+  onRowClick,
   toolbar,
   empty,
   isFetching = false,
@@ -289,7 +296,24 @@ function DataTable<T>({
                     <tr
                       key={row.id}
                       data-state={row.getIsSelected() ? "selected" : undefined}
-                      className="border-b transition-colors last:border-0 hover:bg-muted/50 data-[state=selected]:bg-primary-subtle"
+                      onClick={
+                        onRowClick
+                          ? (e) => {
+                              // Not when the click was on a control inside the row.
+                              if (
+                                (e.target as HTMLElement).closest(
+                                  "a, button, input, label, [role=menuitem], [role=checkbox]",
+                                )
+                              )
+                                return;
+                              onRowClick(row.original);
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        "border-b transition-colors last:border-0 hover:bg-muted/50 data-[state=selected]:bg-primary-subtle",
+                        onRowClick && "cursor-pointer",
+                      )}
                     >
                       {row.getVisibleCells().map((cell) => {
                         const meta = cell.column.columnDef.meta;

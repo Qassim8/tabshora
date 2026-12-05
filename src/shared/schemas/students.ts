@@ -35,6 +35,7 @@ export const UpdateStudentInput = CreateStudentInput.partial();
 export type UpdateStudentInput = z.infer<typeof UpdateStudentInput>;
 
 export const PreferredContact = z.enum(["phone", "whatsapp", "sms", "email"]);
+export type PreferredContact = z.infer<typeof PreferredContact>;
 
 /** Stored phone numbers are always E.164 (`+966501234567`), see shared/phone. */
 const StoredPhone = z.string().refine(isE164, "رقم الهاتف غير صالح");

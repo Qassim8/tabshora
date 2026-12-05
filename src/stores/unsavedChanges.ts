@@ -52,7 +52,6 @@ export const runDiscardingChanges = (action: () => void): void =>
  */
 export type UnsavedScope = { setDirty: (id: string, dirty: boolean) => void };
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const UnsavedScopeContext = createContext<UnsavedScope | null>(null);
 
 /** Registers a form's dirty state while it is mounted. */

@@ -1,0 +1,68 @@
+import { PencilIcon } from "lucide-react";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { WriteButton } from "@/components/ui/write-button";
+import type { StudentDetail } from "@/shared/schemas";
+import { PersonAvatar } from "./PersonAvatar";
+
+type StudentHeaderProps = {
+  detail: StudentDetail;
+  academicYearId: string | null;
+  canEdit: boolean;
+  onEdit: () => void;
+};
+
+/** Name, number, status and where the student is placed in the selected year. */
+export function StudentHeader({
+  detail,
+  academicYearId,
+  canEdit,
+  onEdit,
+}: StudentHeaderProps) {
+  const { student, enrollments } = detail;
+  const current =
+    enrollments.find((e) => e.academicYearId === academicYearId) ?? null;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
+      <div className="flex min-w-0 items-center gap-4">
+        <PersonAvatar
+          name={student.fullName}
+          photoUrl={student.photoUrl}
+          size="lg"
+          className="size-16 text-title"
+        />
+        <div className="grid min-w-0 gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-h2 font-semibold">{student.fullName}</h2>
+            <StatusBadge kind="student" status={student.status} />
+          </div>
+          <p className="text-small text-muted-foreground">
+            رقم الطالب <span className="tabular">{student.studentNumber}</span>
+          </p>
+          <p className="text-small">
+            {current ? (
+              <>
+                {current.branchName} · {current.gradeName} -{" "}
+                {current.sectionName}
+                <span className="text-muted-foreground">
+                  {" "}
+                  ({current.academicYearName})
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">
+                غير مسجل في العام الدراسي المحدد
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
+      {canEdit && (
+        <WriteButton variant="outline" onClick={onEdit}>
+          <PencilIcon />
+          تعديل البيانات
+        </WriteButton>
+      )}
+    </div>
+  );
+}

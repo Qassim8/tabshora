@@ -13,6 +13,7 @@ import type {
   PaymentMethod,
   PaymentStatus,
   PermissionAction,
+  PreferredContact,
   Resource,
   ScopeType,
   StudentStatus,
@@ -48,6 +49,13 @@ export const guardianRelationLabels: Record<GuardianRelation, string> = {
   aunt: "العمة/الخالة",
   grandparent: "الجد/الجدة",
   other: "أخرى",
+};
+
+export const preferredContactLabels: Record<PreferredContact, string> = {
+  phone: "اتصال هاتفي",
+  whatsapp: "واتساب",
+  sms: "رسالة نصية",
+  email: "بريد إلكتروني",
 };
 
 export const feeItemKindLabels: Record<FeeItemKind, string> = {
