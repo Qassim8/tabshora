@@ -7,6 +7,7 @@ import { DateInput } from "@/components/ui/date-input";
 import { FormField } from "@/components/ui/form-field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { SheetPanel } from "@/components/ui/sheet";
 import {
   Select,
@@ -179,13 +180,7 @@ function EditStudentForm({
         name="phone"
         label="هاتف الطالب"
         render={({ field, a11y }) => (
-          <Input
-            {...field}
-            {...a11y}
-            dir="ltr"
-            inputMode="tel"
-            className="text-end sm:max-w-64"
-          />
+          <PhoneInput {...field} {...a11y} className="sm:max-w-64" />
         )}
       />
       <FormField

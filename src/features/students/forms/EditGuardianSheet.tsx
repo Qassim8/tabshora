@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { FormField } from "@/components/ui/form-field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
 import {
   Select,
   SelectContent,
@@ -104,29 +105,13 @@ export function EditGuardianSheet({
           name="phone"
           label="رقم الهاتف"
           required
-          render={({ field, a11y }) => (
-            <Input
-              {...field}
-              {...a11y}
-              dir="ltr"
-              inputMode="tel"
-              className="text-end"
-            />
-          )}
+          render={({ field, a11y }) => <PhoneInput {...field} {...a11y} />}
         />
         <FormField
           control={form.control}
           name="altPhone"
           label="رقم بديل"
-          render={({ field, a11y }) => (
-            <Input
-              {...field}
-              {...a11y}
-              dir="ltr"
-              inputMode="tel"
-              className="text-end"
-            />
-          )}
+          render={({ field, a11y }) => <PhoneInput {...field} {...a11y} />}
         />
       </div>
       <FormField

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useBlocker } from "react-router";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { useUnsavedChanges } from "@/stores/unsavedChanges";
+import { hasUnsavedChanges, useUnsavedChanges } from "@/stores/unsavedChanges";
 
 /**
  * Asks before unsaved edits are lost: switching branch/year (via
@@ -13,9 +13,11 @@ export function UnsavedChangesGuard() {
   const confirm = useUnsavedChanges((s) => s.confirm);
   const dismiss = useUnsavedChanges((s) => s.dismiss);
 
+  // Read the store when the navigation happens, not the value of the last
+  // render: a form that was just saved clears its flag and leaves at once.
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname,
+      hasUnsavedChanges() && currentLocation.pathname !== nextLocation.pathname,
   );
 
   useEffect(() => {

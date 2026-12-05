@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DateInput } from "@/components/ui/date-input";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { KeyValueList } from "@/components/ui/key-value-list";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
@@ -113,13 +114,7 @@ export function StepStudent({ canSensitive }: { canSensitive: boolean }) {
         label="هاتف الطالب"
         hint="اختياري"
         render={({ field, a11y }) => (
-          <Input
-            {...field}
-            {...a11y}
-            dir="ltr"
-            inputMode="tel"
-            className="text-end sm:max-w-64"
-          />
+          <PhoneInput {...field} {...a11y} className="sm:max-w-64" />
         )}
       />
       {dup.data && dup.data.matches.length > 0 && (
@@ -493,6 +488,8 @@ type ReviewProps = {
   yearName: string;
   sections: readonly SectionListItem[];
   canSensitive: boolean;
+  /** After the save the new student would match itself; stop warning. */
+  saved?: boolean;
 };
 
 export function StepReview({
@@ -500,6 +497,7 @@ export function StepReview({
   yearName,
   sections,
   canSensitive,
+  saved = false,
 }: ReviewProps) {
   const { control } = useFormContext<RegisterFormInput>();
   const v = useWatch({ control });
@@ -509,7 +507,7 @@ export function StepReview({
   });
   const section = sections.find((s) => s.id === v.sectionId);
   const guardians = (v.guardians ?? []) as GuardianEntry[];
-  const hasDuplicate = (dup.data?.matches.length ?? 0) > 0;
+  const hasDuplicate = !saved && (dup.data?.matches.length ?? 0) > 0;
   const sensitiveFilled =
     canSensitive && [v.healthNotes, v.allergies, v.privateNotes].some(Boolean);
 

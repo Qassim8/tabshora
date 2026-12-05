@@ -13,3 +13,12 @@ if (!("ResizeObserver" in globalThis)) {
     disconnect() {}
   };
 }
+
+// jsdom lacks the pointer-capture and scroll APIs Radix Select relies on.
+if (typeof Element !== "undefined") {
+  const proto = Element.prototype;
+  proto.hasPointerCapture ??= () => false;
+  proto.setPointerCapture ??= () => undefined;
+  proto.releasePointerCapture ??= () => undefined;
+  proto.scrollIntoView ??= () => undefined;
+}

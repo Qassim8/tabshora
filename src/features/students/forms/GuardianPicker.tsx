@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { Notice } from "@/components/ui/notice";
 import { PhoneText } from "@/components/ui/phone-text";
 import {
@@ -251,31 +252,13 @@ function NewGuardian({
           label="رقم الهاتف"
           required
           hint="يُقبل 0501234567 أو +966501234567"
-          render={({ field, a11y }) => (
-            <Input
-              {...field}
-              {...a11y}
-              dir="ltr"
-              inputMode="tel"
-              autoComplete="off"
-              className="text-end"
-            />
-          )}
+          render={({ field, a11y }) => <PhoneInput {...field} {...a11y} />}
         />
         <FormField
           control={form.control}
           name="altPhone"
           label="رقم بديل"
-          render={({ field, a11y }) => (
-            <Input
-              {...field}
-              {...a11y}
-              dir="ltr"
-              inputMode="tel"
-              autoComplete="off"
-              className="text-end"
-            />
-          )}
+          render={({ field, a11y }) => <PhoneInput {...field} {...a11y} />}
         />
         <FormField
           control={form.control}

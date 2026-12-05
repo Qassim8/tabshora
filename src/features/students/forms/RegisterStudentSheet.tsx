@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router";
@@ -116,6 +116,7 @@ function RegisterFlow({
   const register = useRegisterStudent();
   const schema = useMemo(() => makeRegisterSchema(today), [today]);
   const [step, setStep] = useState(0);
+  const [enrolled, setEnrolled] = useState<Student | null>(null);
 
   const branch = branches.data?.find((b) => b.id === scope.branchId);
   const yearName =
@@ -180,9 +181,20 @@ function RegisterFlow({
     toast.success(`تم تسجيل الطالب ${student.fullName}`, {
       description: `رقم الطالب ${student.studentNumber}`,
     });
-    onOpenChange(false);
-    void navigate(`/students/${student.id}`);
+    // Saved: the form is no longer "unsaved". Leaving happens in the effect
+    // below, once that has been published (navigating here would be blocked
+    // by the unsaved-changes guard).
+    form.reset(form.getValues());
+    setEnrolled(student);
   };
+
+  useEffect(() => {
+    if (!enrolled) return;
+    onOpenChange(false);
+    void navigate(`/students/${enrolled.id}`);
+    // Once per saved student.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enrolled]);
 
   // The footer sits outside the <form>, so the provider wraps the whole panel.
   return (
@@ -245,6 +257,7 @@ function RegisterFlow({
               yearName={yearName}
               sections={sections.data?.items ?? []}
               canSensitive={canSensitive}
+              saved={enrolled !== null}
             />
           )}
           <FormRootError />
