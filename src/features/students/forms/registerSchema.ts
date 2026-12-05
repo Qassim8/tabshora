@@ -57,6 +57,7 @@ export const makeRegisterSchema = (
       pickupRestrictions: z.array(PickupRestriction),
       otherNotes: z.string().trim(),
       /* optional identity data (never blocks registration unless wrong) */
+      photoAttachmentId: z.string().nullable(),
       nationality: z.string(),
       documentType: z.string(),
       documentNumber: z.string(),
@@ -146,7 +147,7 @@ export function toRegisterInput(
       gender: v.gender,
       birthDate: v.birthDate,
       phone: blank(v.phone),
-      photoUrl: null,
+      photoAttachmentId: v.photoAttachmentId,
       notes: blank(v.notes),
     },
     guardians: v.guardians.map(toRegisterGuardian),

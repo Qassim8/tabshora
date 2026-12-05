@@ -36,6 +36,7 @@ export const StudentListItem = z.object({
   id: Id,
   studentNumber: z.string(),
   fullName: z.string(),
+  photoAttachmentId: Id.nullable(),
   gender: Gender,
   birthDate: IsoDate,
   status: Student.shape.status,

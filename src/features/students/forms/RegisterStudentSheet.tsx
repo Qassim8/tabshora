@@ -149,6 +149,7 @@ function RegisterFlow({
       notes: "",
       ...EMPTY_SENSITIVE,
       ...EMPTY_IDENTITY,
+      photoAttachmentId: null,
       guardians: [],
       stageId: "",
       gradeId: "",

@@ -37,10 +37,15 @@ import {
   updateStudent,
   updateStudentSensitive,
 } from "@/mocks/ops/students";
+import { uploadAttachment } from "@/mocks/ops/attachments";
 import { findDocumentDuplicates, updateStudentIdentity } from "@/mocks/ops/identity";
 import { activeEnrollment, latestEnrollment } from "@/mocks/ops/queries";
 import type { MockDb } from "@/mocks/types";
-import type { GuardiansRepository, StudentsRepository } from "../contracts";
+import type {
+  AttachmentsRepository,
+  GuardiansRepository,
+  StudentsRepository,
+} from "../contracts";
 import { byNumber, byText, page, type Kernel } from "./kernel";
 import {
   balancesOfStudents,
@@ -633,6 +638,38 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
         return shapeGuardian(
           updateGuardian(k.opContext(branchId), id, input, branchId),
         );
+      }),
+  };
+}
+
+export function mockAttachments(k: Kernel): AttachmentsRepository {
+  const { visible } = scopeHelpers(k);
+  return {
+    upload: (input) =>
+      k.run(() => {
+        const { grants } = k.actor();
+        const allowed =
+          can(grants, "create", "students") ||
+          can(grants, "update", "students") ||
+          can(grants, "update", "student_identity");
+        if (!allowed) throw forbidden();
+        return { id: uploadAttachment(k.opContext(null), input).id };
+      }),
+
+    get: (id) =>
+      k.run(() => {
+        const db = k.db();
+        const row = db.attachments.find((a) => a.id === id);
+        if (!row) throw notFound("الملف");
+        const owners = db.students.filter((s) => s.photoAttachmentId === id);
+        if (owners.length === 0) {
+          // Not attached yet: only the uploader sees it.
+          if (row.createdBy !== k.actor().user.id) throw forbidden();
+        } else {
+          const f = k.access("view", "students");
+          if (!owners.some((s) => visible(s.id, f))) throw forbidden();
+        }
+        return { id: row.id, mimeType: row.mimeType, url: row.dataUrl };
       }),
   };
 }

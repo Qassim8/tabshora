@@ -6,6 +6,7 @@
  */
 import type {
   AcademicYear,
+  Attachment,
   Branch,
   CashMovement,
   Employee,
@@ -375,6 +376,7 @@ export function buildSeed(): Seed {
     studentSequence: 0,
     studentSensitive: [],
     studentIdentity: [],
+    attachments: [],
   };
 
   const opCtx = (actorId: Id, date: IsoDate, h = 10, m = 0): OpContext => ({
@@ -988,7 +990,7 @@ export function buildSeed(): Seed {
         gender,
         birthDate: `${2023 - g.order}-${pad(rng.int(1, 12))}-${pad(rng.int(1, 28))}`,
         phone: null,
-        photoUrl: null,
+        photoAttachmentId: null,
         status: "active",
         notes: null,
         ...base(created, affairs.id),
@@ -1404,6 +1406,21 @@ export function buildSeed(): Seed {
         : null,
       ...base("2026-08-25", affairs.id),
     });
+    // Complete records also have a photo (a plain placeholder portrait).
+    if (complete) {
+      const hue = (i * 47) % 360;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="300"><rect width="240" height="300" fill="hsl(${hue} 35% 82%)"/><circle cx="120" cy="115" r="45" fill="hsl(${hue} 30% 55%)"/><rect x="50" y="180" width="140" height="120" rx="60" fill="hsl(${hue} 30% 55%)"/></svg>`;
+      const attachment: Attachment = {
+        id: newId(),
+        fileName: `${st.studentNumber}.svg`,
+        mimeType: "image/svg+xml",
+        sizeBytes: svg.length,
+        dataUrl: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
+        ...base("2026-08-25", affairs.id),
+      };
+      db.attachments.push(attachment);
+      st.photoAttachmentId = attachment.id;
+    }
   });
   const alwaysFull = new Set([
     partialPaymentStudent,

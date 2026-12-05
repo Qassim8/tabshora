@@ -49,7 +49,7 @@ export function IdentityTab({
     >
       <QueryState query={identity}>
         {(row) => {
-          const c = identityCompleteness(row, Boolean(student.photoUrl));
+          const c = identityCompleteness(row, student.photoAttachmentId !== null);
           const expiry = expiryState(row?.expiryDate ?? null, today);
           return (
             <div className="grid gap-5">

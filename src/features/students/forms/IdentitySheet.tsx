@@ -23,6 +23,7 @@ import {
   type IdentityValues,
 } from "./identityValues";
 import { NameFields } from "./NameFields";
+import { FormPhotoField } from "./PhotoField";
 import {
   NAME_SHAPE,
   namePartsToValues,
@@ -30,12 +31,14 @@ import {
   type NameValues,
 } from "./nameValues";
 
-type SheetValues = NameValues & IdentityValues;
+type SheetValues = NameValues &
+  IdentityValues & { photoAttachmentId: Id | null };
 
 const makeSchema = (residence: CountryCode) =>
   z
     .object({
       ...NAME_SHAPE,
+      photoAttachmentId: z.string().nullable(),
       nationality: z.string(),
       documentType: z.string(),
       documentNumber: z.string(),
@@ -131,6 +134,7 @@ function IdentityForm({
     defaultValues: {
       ...namePartsToValues(student),
       ...identityToValues(row),
+      photoAttachmentId: student.photoAttachmentId,
     },
   });
 
@@ -152,7 +156,8 @@ function IdentityForm({
           parts.fatherName !== student.fatherName ||
           parts.grandfatherName !== student.grandfatherName ||
           parts.familyName !== student.familyName;
-        if (canEditName && nameChanged) {
+        const photoChanged = v.photoAttachmentId !== student.photoAttachmentId;
+        if (canEditName && (nameChanged || photoChanged)) {
           await updateStudent.mutateAsync({
             id: student.id,
             input: {
@@ -161,6 +166,7 @@ function IdentityForm({
               birthDate: student.birthDate as IsoDate,
               phone: student.phone,
               notes: student.notes,
+              photoAttachmentId: v.photoAttachmentId,
             },
           });
         }
@@ -179,6 +185,10 @@ function IdentityForm({
           الاسم: <span className="text-foreground">{student.fullName}</span>
         </p>
       )}
+      <fieldset className="grid gap-3">
+        <legend className="mb-1 text-small font-medium">الصورة</legend>
+        <FormPhotoField disabled={!canEditName} />
+      </fieldset>
       <fieldset className="grid gap-3">
         <legend className="mb-1 text-small font-medium">الوثيقة</legend>
         <IdentityFields

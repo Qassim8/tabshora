@@ -34,6 +34,8 @@ import type {
   StudentGuardian,
   StudentSensitive,
   StudentIdentity,
+  AttachmentContent,
+  UploadAttachmentInput,
   UpdateStudentIdentityInput,
   CountryCode,
   DocumentType,
@@ -175,6 +177,19 @@ export interface StudentsRepository {
   setPayer(studentId: Id, guardianId: Id): Promise<void>;
 }
 
+export interface AttachmentsRepository {
+  /**
+   * Stores a JPG/PNG (at most ATTACHMENT_MAX_BYTES). Needs permission to
+   * create or edit students or identity data. Returns the new id.
+   */
+  upload(input: UploadAttachmentInput): Promise<{ id: Id }>;
+  /**
+   * A student photo needs the right to see that student; a file not yet
+   * attached to anything is readable only by whoever uploaded it.
+   */
+  get(id: Id): Promise<AttachmentContent>;
+}
+
 export interface GuardiansRepository {
   list(params: GuardianListParams): Promise<Paginated<GuardianListItem>>;
   get(id: Id): Promise<GuardianDetail>;
@@ -273,6 +288,7 @@ export interface Services {
   school: SchoolRepository;
   academic: AcademicRepository;
   students: StudentsRepository;
+  attachments: AttachmentsRepository;
   guardians: GuardiansRepository;
   finance: FinanceRepository;
   cash: CashRepository;

@@ -10,3 +10,4 @@ export * from "./staff";
 export * from "./access";
 export * from "./views";
 export * from "./identity";
+export * from "./attachments";

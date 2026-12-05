@@ -36,6 +36,7 @@ import type {
   StudentCharge,
   StudentGuardian,
   StudentIdentity,
+  Attachment,
   StudentSensitive,
   TeacherAssignment,
   Term,
@@ -93,6 +94,8 @@ export type MockDb = {
   studentSensitive: StudentSensitive[];
   /** Identity data: a separate table behind `student_identity`. */
   studentIdentity: StudentIdentity[];
+  /** Uploaded files (student photos). */
+  attachments: Attachment[];
 };
 
 /** Everything an operation needs besides the data. */

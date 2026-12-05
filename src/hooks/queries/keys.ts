@@ -68,6 +68,11 @@ export const queryKeys = {
     duplicateCheck: (s: QueryScope, name: string, birthDate: string) =>
       ["students", "duplicate-check", s.userId, name, birthDate] as const,
   },
+  attachments: {
+    all: ["attachments"] as const,
+    one: (s: QueryScope, id: Id) =>
+      ["attachments", s.userId, id] as const,
+  },
   guardians: {
     all: ["guardians"] as const,
     list: (s: QueryScope, p: GuardianListParams) =>

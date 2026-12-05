@@ -243,7 +243,7 @@ describe("student identity data", () => {
         gender: "female",
         birthDate: "2020-03-14",
         phone: null,
-        photoUrl: null,
+        photoAttachmentId: null,
         notes: null,
       },
       guardians: [
@@ -336,6 +336,79 @@ describe("guardian identity data", () => {
         documentNumber: "55",
       }),
       "validation",
+    );
+  });
+});
+
+describe("student photo (attachments)", () => {
+  // A 1x1 JPEG-typed data URL: the mock only checks the declared type/size.
+  const dataUrl = `data:image/jpeg;base64,${"QUJD".repeat(20)}`;
+  const upload = (over: Partial<{ mimeType: "image/jpeg" | "image/png" }> = {}) =>
+    svc.attachments.upload({
+      fileName: "p.jpg",
+      mimeType: "image/jpeg",
+      dataUrl,
+      ...over,
+    });
+
+  it("uploads and reads back for the uploader; others cannot read an unattached file", async () => {
+    as("owner");
+    const { id } = await upload();
+    expect((await svc.attachments.get(id)).url).toBe(dataUrl);
+    as("studentAffairs");
+    await expectCode(svc.attachments.get(id), "forbidden");
+  });
+
+  it("rejects other types, mismatched content and oversized files", async () => {
+    as("owner");
+    await expectCode(
+      svc.attachments.upload({
+        fileName: "x.gif",
+        mimeType: "image/gif" as "image/jpeg",
+        dataUrl: "data:image/gif;base64,QUJD",
+      }),
+      "validation",
+    );
+    await expectCode(upload({ mimeType: "image/png" }), "validation");
+    await expectCode(
+      svc.attachments.upload({
+        fileName: "big.jpg",
+        mimeType: "image/jpeg",
+        dataUrl: `data:image/jpeg;base64,${"A".repeat(1_400_000)}`,
+      }),
+      "validation",
+    );
+  });
+
+  it("is refused for users who cannot touch students at all", async () => {
+    as("teacher");
+    await expectCode(upload(), "forbidden");
+  });
+
+  it("is visible to whoever can see the student once attached", async () => {
+    as("owner");
+    const { id } = await upload();
+    const target = db.students[0];
+    if (!target) throw new Error("seed");
+    await svc.students.update(target.id, {
+      photoAttachmentId: id,
+    });
+    as("branchManager");
+    const branch = branchOf(target.id);
+    const manager = db.userRoles.some(
+      (r) => r.userId === seed.users.branchManager && r.scopeId === branch,
+    );
+    if (manager) expect((await svc.attachments.get(id)).id).toBe(id);
+    else await expectCode(svc.attachments.get(id), "forbidden");
+  });
+
+  it("must point at a file that exists", async () => {
+    as("owner");
+    const target = db.students[0];
+    if (!target) throw new Error("seed");
+    await expectCode(
+      svc.students.update(target.id, { photoAttachmentId: crypto.randomUUID() }),
+      "not_found",
     );
   });
 });

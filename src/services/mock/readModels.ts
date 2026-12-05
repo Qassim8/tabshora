@@ -100,6 +100,7 @@ export function studentListItems(
       id: st.id,
       studentNumber: st.studentNumber,
       fullName: st.fullName,
+      photoAttachmentId: st.photoAttachmentId,
       gender: st.gender,
       birthDate: st.birthDate,
       status: st.status,

@@ -39,6 +39,7 @@ import { nameValuesToParts } from "./nameValues";
 import { normalizePhone } from "@/shared/phone";
 import { hasSensitiveContent } from "@/shared/schemas";
 import { IdentityFields } from "./IdentityFields";
+import { FormPhotoField } from "./PhotoField";
 import { SensitiveFields } from "./SensitiveFields";
 import { valuesToSensitive } from "./sensitiveValues";
 import type {
@@ -188,7 +189,10 @@ export function StepStudent({
           title="بيانات الهوية"
           description="اختيارية ولا تمنع التسجيل. تظهر فقط للمخولين، ويمكن إكمالها لاحقاً من ملف الطالب."
         >
-          <IdentityFields residenceCountry={residenceCountry} />
+          <div className="grid gap-5">
+            <FormPhotoField />
+            <IdentityFields residenceCountry={residenceCountry} />
+          </div>
         </CollapsibleSection>
       )}
     </div>

@@ -1,7 +1,7 @@
 import type { Services } from "../contracts";
 import { createKernel, type MockOptions } from "./kernel";
 import { mockAcademic, mockSchool, mockSession } from "./core";
-import { mockGuardians, mockStudents } from "./students";
+import { mockAttachments, mockGuardians, mockStudents } from "./students";
 import { mockCash, mockFinance } from "./finance";
 import {
   mockAttendance,
@@ -20,6 +20,7 @@ export function createMockServices(opts: MockOptions): Services {
     school: mockSchool(k),
     academic: mockAcademic(k),
     students: mockStudents(k),
+    attachments: mockAttachments(k),
     guardians: mockGuardians(k),
     finance: mockFinance(k),
     cash: mockCash(k),

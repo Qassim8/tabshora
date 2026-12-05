@@ -41,7 +41,7 @@ export function StudentHeader({
       <div className="flex min-w-0 items-center gap-4">
         <PersonAvatar
           name={student.fullName}
-          photoUrl={student.photoUrl}
+          photoAttachmentId={student.photoAttachmentId}
           size="lg"
           className="size-16 text-title"
         />

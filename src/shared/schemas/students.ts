@@ -31,7 +31,8 @@ export const Student = z.object({
   gender: Gender,
   birthDate: IsoDate,
   phone: StoredPhone.nullable(),
-  photoUrl: z.string().nullable(),
+  /** An Attachment (JPG/PNG, 4:5). Visible to anyone who can see the student. */
+  photoAttachmentId: Id.nullable(),
   status: StudentStatus,
   notes: z.string().nullable(),
   ...auditFields,

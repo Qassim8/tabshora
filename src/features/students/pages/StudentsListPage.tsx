@@ -86,7 +86,11 @@ export default function StudentsListPage() {
             to={`/students/${row.original.id}`}
             className="flex items-center gap-3 rounded-sm font-medium hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
           >
-            <PersonAvatar name={row.original.fullName} size="sm" />
+            <PersonAvatar
+              name={row.original.fullName}
+              photoAttachmentId={row.original.photoAttachmentId}
+              size="sm"
+            />
             {row.original.fullName}
           </Link>
         ),
@@ -235,7 +239,10 @@ export default function StudentsListPage() {
                       to={`/students/${s.id}`}
                       className="flex min-w-0 items-center gap-3 rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                     >
-                      <PersonAvatar name={s.fullName} />
+                      <PersonAvatar
+                        name={s.fullName}
+                        photoAttachmentId={s.photoAttachmentId}
+                      />
                       <span className="grid min-w-0">
                         <span className="truncate font-medium">
                           {s.fullName}
