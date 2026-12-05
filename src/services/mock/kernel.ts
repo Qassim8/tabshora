@@ -162,6 +162,8 @@ export function createKernel(opts: MockOptions) {
     requireModule,
     transaction,
     today,
+    /** The clock (exports stamp their date and time with it). */
+    now: clock,
     grantsOf,
   };
 }

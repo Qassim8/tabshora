@@ -4,6 +4,8 @@
  * Every method is async and enforces the caller's permissions and scope.
  */
 import type {
+  ExportGroup,
+  StudentExport,
   Enrollment,
   ReenrollStudentInput,
   SettlementPreview,
@@ -132,6 +134,18 @@ export type StudentListParams = ListParams &
     sortBy?: "fullName" | "studentNumber" | "grade" | "attendanceRate";
   };
 
+/** The list's filters and search, without paging (export: all pages). */
+export type StudentFilterParams = Omit<
+  StudentListParams,
+  "page" | "pageSize" | "sortBy" | "sortDir"
+>;
+
+export type StudentExportParams = StudentFilterParams & {
+  /** filtered: the list's filters and search; all: every student in scope. */
+  scope: "filtered" | "all";
+  groups: ExportGroup[];
+};
+
 export type GuardianListParams = ListParams & {
   sortBy?: "fullName" | "childrenCount";
 };
@@ -189,6 +203,13 @@ export interface StudentsRepository {
    * `student_identity:export`; every export is written to the audit log.
    */
   exportIdentity(params: IdentityExportParams): Promise<IdentityExportRow[]>;
+  /**
+   * Everything for the full Excel export in one call. Needs
+   * `students:export`; each group is left out (or emptied per branch) when
+   * the caller lacks its permission or its module is off. Audited (groups,
+   * count, scope; never values).
+   */
+  exportAll(params: StudentExportParams): Promise<StudentExport>;
   /**
    * Student + guardians + links + enrollment in one transaction (all or
    * nothing). Caller needs `students:create` in the section's branch.

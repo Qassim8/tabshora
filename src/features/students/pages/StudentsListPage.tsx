@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
-import { EyeIcon, PencilIcon } from "lucide-react";
+import { DownloadIcon, EyeIcon, PencilIcon, UploadIcon } from "lucide-react";
 import { usePermission } from "@/auth/usePermission";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
@@ -16,6 +16,7 @@ import { toBranchFilter, useAppContext } from "@/stores/appContext";
 import { PersonAvatar } from "../components/PersonAvatar";
 import { StudentFilterBar } from "../components/StudentFilterBar";
 import { EditStudentSheet } from "../forms/EditStudentSheet";
+import { ExportStudentsSheet } from "../export/ExportStudentsSheet";
 import { RegisterStudentSheet } from "../forms/RegisterStudentSheet";
 import {
   useStudentFilters,
@@ -40,6 +41,8 @@ export default function StudentsListPage() {
   const canCreate = usePermission("create", "students");
   const canUpdate = usePermission("update", "students");
   const canFees = usePermission("view", "fees");
+  const canExport = usePermission("export", "students");
+  const [exportOpen, setExportOpen] = useState(false);
   const allBranches = useAppContext((s) => toBranchFilter(s.branch) === null);
   const branches = useBranches();
   const branchName = (id: string | null) =>
@@ -170,6 +173,24 @@ export default function StudentsListPage() {
       <PageHeader
         title="الطلاب"
         description="طلاب الفرع والعام الدراسي المحددين."
+        actions={
+          <>
+            {canCreate && (
+              <Button variant="outline" asChild>
+                <Link to="/students/import">
+                  <UploadIcon />
+                  استيراد
+                </Link>
+              </Button>
+            )}
+            {canExport && (
+              <Button variant="outline" onClick={() => setExportOpen(true)}>
+                <DownloadIcon />
+                تصدير
+              </Button>
+            )}
+          </>
+        }
         createAction={
           canCreate
             ? {
@@ -301,6 +322,12 @@ export default function StudentsListPage() {
           onOpenChange={setRegisterOpen}
         />
       )}
+      <ExportStudentsSheet
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        filters={filters}
+        isFiltered={isFiltered}
+      />
       <EditStudentSheet
         studentId={editingId}
         onOpenChange={(open) => !open && setEditingId(null)}

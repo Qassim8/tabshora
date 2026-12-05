@@ -55,9 +55,11 @@ import type {
   AttachmentsRepository,
   GuardiansRepository,
   IdentityExportParams,
+  StudentFilterParams,
   StudentsRepository,
 } from "../contracts";
 import { byNumber, byText, page, type Kernel } from "./kernel";
+import { buildStudentExport } from "./studentExport";
 import {
   balancesOfStudents,
   chargeStatusesByStudent,
@@ -208,9 +210,73 @@ function passesIdentityFilters(
   if (params.missing && r.fields[params.missing]) return false;
   if (params.alerts === "expired" && r.expiry !== "expired") return false;
   if (params.alerts === "expiring" && r.expiry !== "expiring") return false;
-  if (params.alerts === "any" && r.expiry !== "expired" && r.expiry !== "expiring")
+  if (
+    params.alerts === "any" &&
+    r.expiry !== "expired" &&
+    r.expiry !== "expiring"
+  )
     return false;
   return true;
+}
+
+/**
+ * The students list's rows for its filters and search (all pages): the list
+ * and the full export use the same rules, so "export what I see" is exact.
+ * Standing is omitted (not just hidden) for branches without `fees:view`.
+ */
+export function filterStudentList(
+  k: Kernel,
+  f: AccessFilter,
+  params: StudentFilterParams,
+): StudentListItem[] {
+  const { grants } = k.actor();
+  const db = k.db();
+  // Indexed once: the export runs this over every student of the school.
+  const guardianById = new Map(db.guardians.map((g) => [g.id, g]));
+  const guardiansOf = new Map<Id, Guardian[]>();
+  for (const l of db.studentGuardians) {
+    const g = guardianById.get(l.guardianId);
+    if (g) guardiansOf.set(l.studentId, [...(guardiansOf.get(l.studentId) ?? []), g]);
+  }
+  const sectionById = new Map(db.sections.map((x) => [x.id, x]));
+  const gradeById = new Map(db.grades.map((g) => [g.id, g]));
+  const search = params.search ?? "";
+
+  const items = studentListItems(db, params.academicYearId, (branchId) =>
+    k.today(branchId),
+  );
+  // Standing is financial: omitted (not just hidden) without fees:view.
+  // A caller with no fees access at all: the standing filter is ignored.
+  const anyFees = can(grants, "view", "fees");
+  const canFees = (s: StudentListItem) =>
+    can(grants, "view", "fees", { branchId: s.branchId });
+  return items
+    .filter((s) => {
+      const section = s.sectionId ? sectionById.get(s.sectionId) : undefined;
+      const grade = section ? gradeById.get(section.gradeId) : undefined;
+      const guardians = guardiansOf.get(s.id) ?? [];
+      return (
+        allows(f, { branchId: s.branchId, sectionId: s.sectionId }) &&
+        (params.branchId === null || s.branchId === params.branchId) &&
+        (!params.sectionId || s.sectionId === params.sectionId) &&
+        (!params.gradeId || grade?.id === params.gradeId) &&
+        (!params.stageId || grade?.stageId === params.stageId) &&
+        (!params.gender || s.gender === params.gender) &&
+        (!params.status || s.status === params.status) &&
+        (!params.standing ||
+          !anyFees ||
+          (canFees(s) && s.standing === params.standing)) &&
+        (search.trim() === "" ||
+          textOrPhone(
+            search,
+            guardians.flatMap((g) => [g.phone, g.altPhone]),
+            s.fullName,
+            s.studentNumber,
+            ...guardians.map((g) => g.fullName),
+          ))
+      );
+    })
+    .map((s) => (canFees(s) ? s : { ...s, standing: null }));
 }
 
 export function mockStudents(k: Kernel): StudentsRepository {
@@ -227,55 +293,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
     list: (params) =>
       k.run(() => {
         const f = k.access("view", "students");
-        const { grants } = f.actor;
-        const db = k.db();
-        const phonesOf = (studentId: Id) =>
-          db.studentGuardians
-            .filter((l) => l.studentId === studentId)
-            .flatMap((l) => {
-              const g = db.guardians.find((x) => x.id === l.guardianId);
-              return g ? [g.phone, g.altPhone] : [];
-            });
-        const guardianNamesOf = (studentId: Id) =>
-          db.studentGuardians
-            .filter((l) => l.studentId === studentId)
-            .map(
-              (l) => db.guardians.find((g) => g.id === l.guardianId)?.fullName,
-            );
-
-        const items = studentListItems(db, params.academicYearId, (branchId) =>
-          k.today(branchId),
-        );
-        // Standing is financial: omitted (not just hidden) without fees:view.
-        // A caller with no fees access at all: the standing filter is ignored.
-        const anyFees = can(grants, "view", "fees");
-        const canFees = (s: StudentListItem) =>
-          can(grants, "view", "fees", { branchId: s.branchId });
-        const rows = items
-          .filter((s) => {
-            const section = db.sections.find((x) => x.id === s.sectionId);
-            const grade = db.grades.find((g) => g.id === section?.gradeId);
-            return (
-              allows(f, { branchId: s.branchId, sectionId: s.sectionId }) &&
-              (params.branchId === null || s.branchId === params.branchId) &&
-              (!params.sectionId || s.sectionId === params.sectionId) &&
-              (!params.gradeId || grade?.id === params.gradeId) &&
-              (!params.stageId || grade?.stageId === params.stageId) &&
-              (!params.gender || s.gender === params.gender) &&
-              (!params.status || s.status === params.status) &&
-              (!params.standing ||
-                !anyFees ||
-                (canFees(s) && s.standing === params.standing)) &&
-              textOrPhone(
-                params.search ?? "",
-                phonesOf(s.id),
-                s.fullName,
-                s.studentNumber,
-                ...guardianNamesOf(s.id),
-              )
-            );
-          })
-          .map((s) => (canFees(s) ? s : { ...s, standing: null }));
+        const rows = filterStudentList(k, f, params);
         return page(
           rows,
           { sortBy: "fullName", ...params },
@@ -409,7 +427,8 @@ export function mockStudents(k: Kernel): StudentsRepository {
         const matching = all.filter((r) => passesIdentityFilters(r, params));
         const search = params.search ?? "";
         const rows = matching.filter(
-          (r) => !search || matchesNameSearch(search, r.fullName, r.studentNumber),
+          (r) =>
+            !search || matchesNameSearch(search, r.fullName, r.studentNumber),
         );
         const byGrade = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
           (a.gradeName ?? "").localeCompare(b.gradeName ?? "", "ar") ||
@@ -437,6 +456,8 @@ export function mockStudents(k: Kernel): StudentsRepository {
             .map((r) => r.studentId),
         };
       }),
+
+    exportAll: (params) => k.run(() => buildStudentExport(k, params)),
 
     exportIdentity: (params) =>
       k.run((): IdentityExportRow[] => {
@@ -538,12 +559,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
             "student_sensitive",
             target,
           ),
-          canWriteIdentity: can(
-            a.grants,
-            "update",
-            "student_identity",
-            target,
-          ),
+          canWriteIdentity: can(a.grants, "update", "student_identity", target),
         });
       }),
 
@@ -791,12 +807,7 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
         const branchId = links[0]
           ? placementOf(db, links[0].studentId).branchId
           : null;
-        requireGuardianIdentityWrite(
-          id,
-          input,
-          f.actor.grants,
-          branchId,
-        );
+        requireGuardianIdentityWrite(id, input, f.actor.grants, branchId);
         return shapeGuardian(
           updateGuardian(k.opContext(branchId), id, input, branchId),
         );

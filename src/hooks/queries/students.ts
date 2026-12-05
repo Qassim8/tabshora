@@ -19,6 +19,7 @@ import {
   services,
   type IdentityExportParams,
   type IdentityReportParams,
+  type StudentExportParams,
   type StudentListParams,
 } from "@/services";
 import { queryKeys } from "./keys";
@@ -93,6 +94,22 @@ export function useIdentityReport(
 }
 
 /** Full identity data of the filtered students (audited by the service). */
+/** Full students export: data for the workbook in one call (audited). */
+export function useExportStudents() {
+  const s = useQueryScope();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: Scoped<StudentExportParams>) =>
+      services.students.exportAll({
+        ...params,
+        branchId: s.branchId,
+        academicYearId: yearOf(s),
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.audit.all }),
+  });
+}
+
 export function useExportIdentity() {
   const s = useQueryScope();
   const queryClient = useQueryClient();
