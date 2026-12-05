@@ -2,6 +2,11 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  UnsavedScopeContext,
+  type UnsavedScope,
+} from "@/stores/unsavedChanges";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
@@ -171,26 +176,79 @@ function SheetPanel({
   size = "lg",
   children,
 }: SheetPanelProps) {
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent size={size} className="gap-0">
-        <SheetHeader className="border-b px-6 py-5 pe-12">
-          <SheetTitle className="text-title">{title}</SheetTitle>
-          {description ? (
-            <SheetDescription>{description}</SheetDescription>
-          ) : (
-            <SheetDescription className="sr-only">{title}</SheetDescription>
-          )}
-        </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">{children}</div>
-        {footer && (
-          <SheetFooter className="flex-row justify-end gap-2 border-t bg-muted/40 px-6 py-4">
-            {footer}
-          </SheetFooter>
-        )}
-      </SheetContent>
-    </Sheet>
+  // Which forms inside this panel have unsaved edits (not the whole app).
+  const dirtyIds = React.useRef(new Set<string>());
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const scope = React.useMemo<UnsavedScope>(
+    () => ({
+      setDirty: (id, dirty) => {
+        if (dirty) dirtyIds.current.add(id);
+        else dirtyIds.current.delete(id);
+      },
+    }),
+    [],
   );
+
+  // Esc, outside click, the X button and in-panel cancel buttons all land here.
+  const requestClose = React.useCallback(() => {
+    if (dirtyIds.current.size > 0) setConfirmOpen(true);
+    else onOpenChange(false);
+  }, [onOpenChange]);
+
+  return (
+    <UnsavedScopeContext.Provider value={scope}>
+      <SheetCloseContext.Provider value={requestClose}>
+        <Sheet
+          open={open}
+          onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}
+        >
+          <SheetContent size={size} className="gap-0">
+            <SheetHeader className="border-b px-6 py-5 pe-12">
+              <SheetTitle className="text-title">{title}</SheetTitle>
+              {description ? (
+                <SheetDescription>{description}</SheetDescription>
+              ) : (
+                <SheetDescription className="sr-only">{title}</SheetDescription>
+              )}
+            </SheetHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto p-6">{children}</div>
+            {footer && (
+              <SheetFooter className="flex-row justify-end gap-2 border-t bg-muted/40 px-6 py-4">
+                {footer}
+              </SheetFooter>
+            )}
+          </SheetContent>
+        </Sheet>
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title="تجاهل التعديلات؟"
+          description="لديك تعديلات لم تُحفظ بعد. إن أغلقت اللوحة الآن ستضيع."
+          confirmLabel="تجاهل التعديلات"
+          cancelLabel="متابعة التعديل"
+          tone="destructive"
+          onConfirm={() => {
+            dirtyIds.current.clear();
+            onOpenChange(false);
+          }}
+        />
+      </SheetCloseContext.Provider>
+    </UnsavedScopeContext.Provider>
+  );
+}
+
+const SheetCloseContext = React.createContext<(() => void) | null>(null);
+
+/**
+ * Close the surrounding SheetPanel the same way the X button does: asks
+ * first when a form inside has unsaved edits. For cancel buttons.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useRequestSheetClose(): () => void {
+  const close = React.useContext(SheetCloseContext);
+  if (!close)
+    throw new Error("useRequestSheetClose must be used inside SheetPanel");
+  return close;
 }
 
 export {

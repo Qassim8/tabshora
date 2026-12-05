@@ -3,7 +3,7 @@
  * confirm discarding them (switching branch/year, leaving the page).
  * The confirmation dialog lives in the app shell (UnsavedChangesGuard).
  */
-import { useEffect, useId } from "react";
+import { createContext, useContext, useEffect, useId } from "react";
 import { create } from "zustand";
 
 type UnsavedState = {
@@ -46,12 +46,26 @@ export const hasUnsavedChanges = (): boolean =>
 export const runDiscardingChanges = (action: () => void): void =>
   useUnsavedChanges.getState().request(action);
 
+/**
+ * A container (a Sheet) that wants to know whether the forms inside it are
+ * dirty, apart from the global set. Provided by SheetPanel.
+ */
+export type UnsavedScope = { setDirty: (id: string, dirty: boolean) => void };
+
+// eslint-disable-next-line react-refresh/only-export-components
+export const UnsavedScopeContext = createContext<UnsavedScope | null>(null);
+
 /** Registers a form's dirty state while it is mounted. */
 export function useTrackUnsaved(isDirty: boolean): void {
   const id = useId();
   const setDirty = useUnsavedChanges((s) => s.setDirty);
+  const scope = useContext(UnsavedScopeContext);
   useEffect(() => {
     setDirty(id, isDirty);
-    return () => setDirty(id, false);
-  }, [id, isDirty, setDirty]);
+    scope?.setDirty(id, isDirty);
+    return () => {
+      setDirty(id, false);
+      scope?.setDirty(id, false);
+    };
+  }, [id, isDirty, setDirty, scope]);
 }

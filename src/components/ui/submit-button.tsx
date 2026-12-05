@@ -6,6 +6,8 @@ import { useContextWriteAccess } from "@/hooks/useContextWriteAccess";
 type SubmitButtonProps = Omit<ButtonProps, "type" | "loading" | "asChild"> & {
   /** false for forms that do not write (search, filters). Default true. */
   writes?: boolean;
+  /** The form creates branch-owned data: blocked while on "all branches". */
+  needsBranch?: boolean;
 };
 
 /**
@@ -14,12 +16,13 @@ type SubmitButtonProps = Omit<ButtonProps, "type" | "loading" | "asChild"> & {
  */
 function SubmitButton({
   writes = true,
+  needsBranch,
   disabled,
   children = "حفظ",
   ...props
 }: SubmitButtonProps) {
   const { isSubmitting } = useFormState();
-  const { canWrite, reason } = useContextWriteAccess();
+  const { canWrite, reason } = useContextWriteAccess({ needsBranch });
   const blocked = writes && !canWrite;
 
   return (

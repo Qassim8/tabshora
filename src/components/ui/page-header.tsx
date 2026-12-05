@@ -15,7 +15,13 @@ type PageHeaderProps = {
    * the reason when the year is archived. Omit when the user lacks the
    * permission (the caller checks it).
    */
-  createAction?: { label: string; onClick: () => void; icon?: ReactNode };
+  createAction?: {
+    label: string;
+    onClick: () => void;
+    icon?: ReactNode;
+    /** Creates branch-owned data: disabled while "all branches" is selected. */
+    needsBranch?: boolean;
+  };
   /** Other actions (export, filters…), placed before the create action. */
   actions?: ReactNode;
   className?: string;
@@ -77,7 +83,10 @@ function PageHeader({
         <div className="flex flex-wrap items-center gap-2">
           {actions}
           {createAction && (
-            <WriteButton onClick={createAction.onClick}>
+            <WriteButton
+              onClick={createAction.onClick}
+              needsBranch={createAction.needsBranch}
+            >
               {createAction.icon ?? <PlusIcon />}
               {createAction.label}
             </WriteButton>

@@ -3,12 +3,24 @@ import { useAppContext } from "@/stores/appContext";
 
 export type WriteAccess = { canWrite: boolean; reason: string | null };
 
+export type WriteAccessOptions = {
+  /**
+   * The action creates data that belongs to one branch (a student, a fee):
+   * "all branches" cannot be the target. Edits of an existing record do not
+   * need this, since the record already has its branch.
+   */
+  needsBranch?: boolean;
+};
+
 /**
  * Whether the selected context accepts writes. An archived academic year is
  * read-only (analysis doc §1.4). The UI uses this to disable create/save
  * actions with the reason as a tooltip; services must enforce the same rule.
  */
-export function useContextWriteAccess(): WriteAccess {
+export function useContextWriteAccess(
+  options: WriteAccessOptions = {},
+): WriteAccess {
+  const branch = useAppContext((s) => s.branch);
   const academicYearId = useAppContext((s) => s.academicYearId);
   const years = useAcademicYears();
 
@@ -27,5 +39,7 @@ export function useContextWriteAccess(): WriteAccess {
       canWrite: false,
       reason: `العام ${year.name} مؤرشف: للعرض فقط`,
     };
+  if (options.needsBranch && branch === "all")
+    return { canWrite: false, reason: "اختر فرعاً محدداً لإضافة البيانات" };
   return { canWrite: true, reason: null };
 }
