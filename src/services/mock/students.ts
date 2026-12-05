@@ -42,6 +42,7 @@ import {
   updateStudentSensitive,
 } from "@/mocks/ops/students";
 import { uploadAttachment } from "@/mocks/ops/attachments";
+import { importStudents, previewImport } from "@/mocks/ops/studentImport";
 import {
   findDocumentDuplicates,
   identityReportRows,
@@ -289,6 +290,19 @@ export function mockStudents(k: Kernel): StudentsRepository {
     requireGuardianIdentityWrite,
   } = scopeHelpers(k);
 
+  /**
+   * Import needs to create students and enrollments in the branch; returns
+   * whether identity columns may be written (module on + permission).
+   */
+  const importAccess = (branchId: Id): boolean => {
+    k.require("create", "students", { branchId });
+    k.require("create", "enrollments", { branchId });
+    return (
+      isModuleEnabled(k.db().school.enabledModules, "identity") &&
+      can(k.actor().grants, "update", "student_identity", { branchId })
+    );
+  };
+
   return {
     list: (params) =>
       k.run(() => {
@@ -458,6 +472,23 @@ export function mockStudents(k: Kernel): StudentsRepository {
       }),
 
     exportAll: (params) => k.run(() => buildStudentExport(k, params)),
+
+    importPreview: (input) =>
+      k.run(() =>
+        previewImport(k.db(), input, {
+          identityAllowed: importAccess(input.branchId),
+        }),
+      ),
+
+    importBatch: (input) =>
+      k.run(() => {
+        const identityAllowed = importAccess(input.branchId);
+        return k.transaction(() =>
+          importStudents(k.opContext(input.branchId), input, {
+            identityAllowed,
+          }),
+        );
+      }),
 
     exportIdentity: (params) =>
       k.run((): IdentityExportRow[] => {

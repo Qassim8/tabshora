@@ -340,7 +340,9 @@ export function numberMayBeDamaged(v: CellInput): boolean {
   return typeof v === "string" && /^\s*\d+(\.\d+)?e\+?\d+\s*$/i.test(v);
 }
 
-export type ReadSheet = { name: string; rows: CellInput[][] };
+/** A row with its number in the file (1-based, as Excel shows it). */
+export type ReadRow = { number: number; cells: CellInput[] };
+export type ReadSheet = { name: string; rows: ReadRow[] };
 
 /** Every sheet of an .xlsx as rows of plain values (empty rows dropped). */
 export async function readWorkbook(data: ArrayBuffer): Promise<ReadSheet[]> {
@@ -348,12 +350,12 @@ export async function readWorkbook(data: ArrayBuffer): Promise<ReadSheet[]> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(data);
   return wb.worksheets.map((ws) => {
-    const rows: CellInput[][] = [];
+    const rows: ReadRow[] = [];
     const width = ws.actualColumnCount || ws.columnCount;
-    ws.eachRow({ includeEmpty: false }, (row) => {
+    ws.eachRow({ includeEmpty: false }, (row, number) => {
       const cells: CellInput[] = [];
       for (let c = 1; c <= width; c++) cells.push(unwrapCell(row.getCell(c).value));
-      if (cells.some((v) => v !== null && v !== "")) rows.push(cells);
+      if (cells.some((v) => v !== null && v !== "")) rows.push({ number, cells });
     });
     return { name: ws.name, rows };
   });

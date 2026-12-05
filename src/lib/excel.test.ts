@@ -157,8 +157,9 @@ describe("reading (import normalisation)", () => {
   it("reads back what it wrote", async () => {
     const sheet = buildSheet({ name: "s", columns, rows: [row] });
     const [read] = await readWorkbook(await buildWorkbook([sheet]));
-    expect(read?.rows[0]).toEqual(columns.map((c) => c.header));
-    const values = read?.rows[1] ?? [];
+    expect(read?.rows[0]?.cells).toEqual(columns.map((c) => c.header));
+    expect(read?.rows[1]?.number).toBe(2);
+    const values = read?.rows[1]?.cells ?? [];
     expect(values[1]).toBe("0012345678");
     expect(dateFromCell(values[3] ?? null)).toBe("2015-03-01");
   });

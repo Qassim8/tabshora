@@ -1,4 +1,9 @@
-import { SearchIcon, UserPlusIcon, type LucideIcon } from "lucide-react";
+import {
+  FileUpIcon,
+  SearchIcon,
+  UserPlusIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { isModuleEnabled, type ModuleKey } from "@/shared/modules";
 import { can } from "@/shared/permissions";
 import type { Grant, PermissionAction, Resource } from "@/shared/schemas";
@@ -31,6 +36,16 @@ export const quickActions: readonly QuickAction[] = [
     permission: { resource: "students", action: "create" },
     module: "core",
     priority: 10,
+    built: true,
+  },
+  {
+    key: "import-students",
+    label: "استيراد طلاب",
+    icon: FileUpIcon,
+    target: { route: "/students/import" },
+    permission: { resource: "students", action: "create" },
+    module: "core",
+    priority: 15,
     built: true,
   },
   {

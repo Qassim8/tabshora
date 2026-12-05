@@ -4,6 +4,9 @@
  * Every method is async and enforces the caller's permissions and scope.
  */
 import type {
+  ImportBatchInput,
+  ImportResult,
+  ImportRowResult,
   ExportGroup,
   StudentExport,
   Enrollment,
@@ -210,6 +213,18 @@ export interface StudentsRepository {
    * count, scope; never values).
    */
   exportAll(params: StudentExportParams): Promise<StudentExport>;
+  /**
+   * Data checks of an import (sections, existing students and guardians,
+   * documents), row by row. Needs `students:create` and `enrollments:create`
+   * in the branch. Identity is checked only with the module on and
+   * `student_identity:update`; otherwise it is ignored.
+   */
+  importPreview(input: ImportBatchInput): Promise<ImportRowResult[]>;
+  /**
+   * Imports the rows in one transaction: all or nothing, refused if any row
+   * has an error. No fee plan is applied. One audit entry with the count.
+   */
+  importBatch(input: ImportBatchInput): Promise<ImportResult>;
   /**
    * Student + guardians + links + enrollment in one transaction (all or
    * nothing). Caller needs `students:create` in the section's branch.

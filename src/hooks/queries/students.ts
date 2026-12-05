@@ -14,6 +14,7 @@ import type {
   UpdateStudentIdentityInput,
   CountryCode,
   DocumentType,
+  ImportRowInput,
 } from "@/shared/schemas";
 import {
   services,
@@ -155,7 +156,9 @@ export function useDocumentDuplicateCheck(
   return useQuery({
     queryKey: queryKeys.students.documentCheck(
       s,
-      [doc.nationality, doc.documentType, number, doc.excludeStudentId].join("|"),
+      [doc.nationality, doc.documentType, number, doc.excludeStudentId].join(
+        "|",
+      ),
     ),
     queryFn: () => services.students.checkDocumentDuplicate(doc),
     enabled:
@@ -227,6 +230,33 @@ function useInvalidateStudents() {
       qc.invalidateQueries({ queryKey: queryKeys.audit.all }),
       ...extra.map((queryKey) => qc.invalidateQueries({ queryKey })),
     ]);
+}
+
+/** The rows to import go to the context branch and year (needsBranch). */
+function importScope(s: ReturnType<typeof useQueryScope>) {
+  if (s.branchId === null) throw new Error("اختر فرعاً قبل الاستيراد");
+  return { branchId: s.branchId, academicYearId: yearOf(s) };
+}
+
+/** The data checks of the import (sections, duplicates, guardians, documents). */
+export function useImportPreview() {
+  const s = useQueryScope();
+  return useMutation({
+    mutationFn: (rows: ImportRowInput[]) =>
+      services.students.importPreview({ ...importScope(s), rows }),
+  });
+}
+
+/** Imports the valid rows in one batch (all or nothing). */
+export function useImportStudents() {
+  const s = useQueryScope();
+  const invalidate = useInvalidateStudents();
+  return useMutation({
+    mutationFn: (rows: ImportRowInput[]) =>
+      services.students.importBatch({ ...importScope(s), rows }),
+    onSuccess: () =>
+      invalidate([queryKeys.academic.all, queryKeys.dashboard.all]),
+  });
 }
 
 export function useRegisterStudent() {

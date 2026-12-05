@@ -14,3 +14,4 @@ export * from "./attachments";
 export * from "./platforms";
 export * from "./lifecycle";
 export * from "./studentExport";
+export * from "./studentImport";

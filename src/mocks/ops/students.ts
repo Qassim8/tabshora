@@ -130,6 +130,10 @@ export type RegisterOptions = {
   canWriteSensitive: boolean;
   /** The caller holds `student_identity:update` for this branch. */
   canWriteIdentity: boolean;
+  /** Apply the branch fee plan (the import does not: fees module's job). */
+  applyFees?: boolean;
+  /** One audit entry per student (the import writes one for the batch). */
+  audit?: boolean;
 };
 
 /**
@@ -309,7 +313,8 @@ export function registerStudent(
       createdBy: ctx.actorId,
     });
   }
-  applyFeePlan(ctx, enrollment);
+  if (options.applyFees ?? true) applyFeePlan(ctx, enrollment);
+  if (options.audit === false) return student;
 
   for (const g of newGuardians) {
     writeAudit(ctx, {
