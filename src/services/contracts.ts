@@ -35,6 +35,14 @@ import type {
   StudentSensitive,
   StudentIdentity,
   AttachmentContent,
+  ExternalPlatform,
+  ExternalRegistration,
+  MarkRegistrationInput,
+  PlatformEntry,
+  PlatformQueue,
+  RegistrationStatus,
+  SavePlatformInput,
+  StudentPlatformStatus,
   IdentityExportRow,
   IdentityField,
   IdentityReport,
@@ -218,6 +226,62 @@ export interface AttachmentsRepository {
   get(id: Id): Promise<AttachmentContent>;
 }
 
+export type PlatformQueueParams = BranchFilter &
+  YearFilter & {
+    platformId: Id;
+    stageId?: Id;
+    gradeId?: Id;
+    sectionId?: Id;
+    status?: RegistrationStatus;
+    /** Only sections assigned to the caller. */
+    mine?: boolean;
+  };
+
+export interface PlatformsRepository {
+  /** Needs `external_platform:view`. */
+  list(): Promise<ExternalPlatform[]>;
+  /** Create (id null) or edit; field order = array order. Needs `external_platform:update`. */
+  save(id: Id | null, input: SavePlatformInput): Promise<ExternalPlatform>;
+  /**
+   * Students still to be keyed in (and those done), with progress per section.
+   * Needs `student_identity:view` and `external_platform:view`.
+   */
+  queue(params: PlatformQueueParams): Promise<PlatformQueue>;
+  /** The data of one student for one platform. Needs `student_identity:view`. */
+  getEntry(
+    platformId: Id,
+    studentId: Id,
+    academicYearId: Id,
+  ): Promise<PlatformEntry>;
+  /**
+   * Soft lock while someone keys a student in: refused (conflict) when a
+   * colleague holds it; renew by calling again. Needs `student_identity:update`.
+   */
+  acquire(platformId: Id, studentId: Id, academicYearId: Id): Promise<void>;
+  release(platformId: Id, studentId: Id, academicYearId: Id): Promise<void>;
+  /** Entered / needs a fix (note required) / pending. Audited. */
+  mark(
+    platformId: Id,
+    studentId: Id,
+    academicYearId: Id,
+    input: MarkRegistrationInput,
+  ): Promise<ExternalRegistration>;
+  /** Needs `external_platform:update`. userId null removes the assignment. */
+  assign(
+    platformId: Id,
+    academicYearId: Id,
+    sectionId: Id,
+    userId: Id | null,
+  ): Promise<void>;
+  /** Employees who can key in (hold `student_identity:update`). */
+  assignees(): Promise<{ id: Id; name: string }[]>;
+  /** Status per platform for the student profile. Needs `student_identity:view`. */
+  forStudent(
+    studentId: Id,
+    academicYearId: Id,
+  ): Promise<StudentPlatformStatus[]>;
+}
+
 export interface GuardiansRepository {
   list(params: GuardianListParams): Promise<Paginated<GuardianListItem>>;
   get(id: Id): Promise<GuardianDetail>;
@@ -316,6 +380,7 @@ export interface Services {
   school: SchoolRepository;
   academic: AcademicRepository;
   students: StudentsRepository;
+  platforms: PlatformsRepository;
   attachments: AttachmentsRepository;
   guardians: GuardiansRepository;
   finance: FinanceRepository;

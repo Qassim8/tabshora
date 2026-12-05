@@ -20,6 +20,7 @@ import type {
   ScopeType,
   StudentStatus,
   SubscriptionStatus,
+  RegistrationStatus,
 } from "./schemas";
 
 export const genderLabels: Record<Gender, string> = {
@@ -147,6 +148,12 @@ export const employeeStatusLabels: Record<EmployeeStatus, string> = {
   terminated: "منتهية خدمته",
 };
 
+export const registrationStatusLabels: Record<RegistrationStatus, string> = {
+  pending: "لم يُدخل",
+  entered: "تم إدخاله",
+  needs_fix: "يحتاج تصحيح",
+};
+
 export const subscriptionStatusLabels: Record<SubscriptionStatus, string> = {
   active: "نشط",
   suspended: "موقوف",
@@ -202,6 +209,13 @@ export const auditActionLabels: Record<string, string> = {
   "student.register": "سجّل طالباً جديداً",
   "student.update": "عدّل بيانات طالب",
   "student.identity.update": "عدّل بيانات هوية طالب",
+  "student.identity.export": "صدّر بيانات الهوية إلى Excel",
+  "platform.create": "أنشأ منصة خارجية",
+  "platform.update": "عدّل منصة خارجية",
+  "platform.assign": "وزّع شعبة على موظف لإدخالها",
+  "platform.registration.entered": "سجّل إدخال طالب في منصة خارجية",
+  "platform.registration.needs_fix": "علّم طالباً بأنه يحتاج تصحيحاً في منصة خارجية",
+  "platform.registration.pending": "أعاد طالباً إلى «لم يُدخل» في منصة خارجية",
   "enrollment.transfer": "نقل طالباً إلى فرع آخر",
   "enrollment.withdraw": "سجّل انسحاب طالب",
   "charge.adjust": "أضاف خصماً أو غرامة على قسط",

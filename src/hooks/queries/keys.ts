@@ -11,6 +11,7 @@ import type {
   ExpenseListParams,
   GuardianListParams,
   IdentityReportParams,
+  PlatformQueueParams,
   MovementListParams,
   PaymentListParams,
   SectionListParams,
@@ -70,6 +71,17 @@ export const queryKeys = {
       ["students", "phone-check", s, phone] as const,
     duplicateCheck: (s: QueryScope, name: string, birthDate: string) =>
       ["students", "duplicate-check", s.userId, name, birthDate] as const,
+  },
+  platforms: {
+    all: ["platforms"] as const,
+    list: (s: QueryScope) => ["platforms", "list", s.userId] as const,
+    queue: (s: QueryScope, p: Omit2<PlatformQueueParams, "branchId" | "academicYearId">) =>
+      ["platforms", "queue", s, p] as const,
+    entry: (s: QueryScope, platformId: Id, studentId: Id) =>
+      ["platforms", "entry", s, platformId, studentId] as const,
+    assignees: (s: QueryScope) => ["platforms", "assignees", s.userId] as const,
+    forStudent: (s: QueryScope, studentId: Id) =>
+      ["platforms", "for-student", s, studentId] as const,
   },
   attachments: {
     all: ["attachments"] as const,

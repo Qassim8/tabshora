@@ -123,7 +123,22 @@ export function createKernel(opts: MockOptions) {
     };
   }
 
-  return { db: opts.getDb, run, actor, require, access, opContext, today };
+  /** Grants of any user (to list who may do something). */
+  function grantsOf(userId: Id) {
+    const db = opts.getDb();
+    return grantsFor(userId, db.userRoles, db.roles, db.permissions);
+  }
+
+  return {
+    db: opts.getDb,
+    run,
+    actor,
+    require,
+    access,
+    opContext,
+    today,
+    grantsOf,
+  };
 }
 
 export type Kernel = ReturnType<typeof createKernel>;

@@ -7,6 +7,9 @@
 import type {
   AcademicYear,
   Attachment,
+  ExternalPlatform,
+  PlatformField,
+  PlatformSource,
   Branch,
   CashMovement,
   Employee,
@@ -377,6 +380,9 @@ export function buildSeed(): Seed {
     studentSensitive: [],
     studentIdentity: [],
     attachments: [],
+    externalPlatforms: [],
+    externalRegistrations: [],
+    platformAssignments: [],
   };
 
   const opCtx = (actorId: Id, date: IsoDate, h = 10, m = 0): OpContext => ({
@@ -1421,6 +1427,63 @@ export function buildSeed(): Seed {
       db.attachments.push(attachment);
       st.photoAttachmentId = attachment.id;
     }
+  });
+  /* Two EXAMPLE platforms. The real field order of the government platforms
+     is an open question (§20): the school will provide it. */
+  const platformField = (
+    source: PlatformSource,
+    label: string,
+    format: PlatformField["format"],
+  ): PlatformField => ({ id: newId(), source, label, format });
+  const examplePlatform = (name: string, fields: PlatformField[]) => {
+    const row: ExternalPlatform = {
+      id: newId(),
+      name,
+      fields,
+      archivedAt: null,
+      ...base("2026-08-25", owner.id),
+    };
+    db.externalPlatforms.push(row);
+    return row;
+  };
+  const platformA = examplePlatform("منصة تسجيل الطلاب (مثال)", [
+    platformField("documentNumber", "رقم الهوية / الإقامة", "text"),
+    platformField("firstName", "الاسم الأول", "text"),
+    platformField("fatherName", "اسم الأب", "text"),
+    platformField("grandfatherName", "اسم الجد", "text"),
+    platformField("familyName", "اسم العائلة", "text"),
+    platformField("birthDate", "تاريخ الميلاد", "date_dmy"),
+    platformField("gender", "الجنس", "text"),
+    platformField("nationality", "الجنسية", "text"),
+    platformField("guardianPhone", "جوال ولي الأمر", "phone_local"),
+  ]);
+  examplePlatform("منصة الاختبارات (مثال)", [
+    platformField("studentNumber", "رقم الطالب", "text"),
+    platformField("fullName", "اسم الطالب", "text"),
+    platformField("birthDate", "تاريخ الميلاد", "date_iso"),
+    platformField("motherFullName", "اسم الأم", "text"),
+    platformField("placeOfBirth", "مكان الميلاد", "text"),
+  ]);
+  // A few already keyed in, so progress is not empty on first load.
+  db.students.slice(0, 6).forEach((st, i) => {
+    const enr = db.enrollments.find(
+      (e) => e.studentId === st.id && e.status === "active",
+    );
+    if (!enr || i % 3 === 2) return;
+    db.externalRegistrations.push({
+      id: newId(),
+      studentId: st.id,
+      academicYearId: enr.academicYearId,
+      platformId: platformA.id,
+      status: i % 3 === 0 ? "entered" : "needs_fix",
+      externalReference: i % 3 === 0 ? `NR-${200000 + i}` : null,
+      note: i % 3 === 0 ? null : "رقم الهوية لا يطابق الوثيقة",
+      enteredBy: i % 3 === 0 ? affairs.id : null,
+      enteredAt: i % 3 === 0 ? at("2026-09-02", 11) : null,
+      lockedBy: null,
+      lockedAt: null,
+      ...base("2026-09-02", affairs.id),
+    });
   });
   const alwaysFull = new Set([
     partialPaymentStudent,

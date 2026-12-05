@@ -7,6 +7,7 @@ import {
   enrollmentStatusLabels,
   expenseStatusLabels,
   paymentStatusLabels,
+  registrationStatusLabels,
   studentStatusLabels,
   subscriptionStatusLabels,
 } from "@/shared/labels";
@@ -18,6 +19,7 @@ import type {
   EnrollmentStatus,
   ExpenseStatus,
   PaymentStatus,
+  RegistrationStatus,
   StudentStatus,
   SubscriptionStatus,
 } from "@/shared/schemas";
@@ -36,6 +38,7 @@ type StatusKinds = {
   attendance: AttendanceStatus;
   employee: EmployeeStatus;
   subscription: SubscriptionStatus;
+  registration: RegistrationStatus;
 };
 type StatusKind = keyof StatusKinds;
 
@@ -86,6 +89,7 @@ const statusTones: { [K in StatusKind]: Record<StatusKinds[K], StatusTone> } = {
   },
   employee: { active: "success", on_leave: "warning", terminated: "neutral" },
   subscription: { active: "success", suspended: "warning", ended: "neutral" },
+  registration: { pending: "neutral", entered: "success", needs_fix: "warning" },
 };
 
 const statusLabels: { [K in StatusKind]: Record<StatusKinds[K], string> } = {
@@ -98,6 +102,7 @@ const statusLabels: { [K in StatusKind]: Record<StatusKinds[K], string> } = {
   attendance: attendanceStatusLabels,
   employee: employeeStatusLabels,
   subscription: subscriptionStatusLabels,
+  registration: registrationStatusLabels,
 };
 
 const dotTone: Record<StatusTone, string> = {

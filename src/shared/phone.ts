@@ -122,3 +122,12 @@ export function formatPhoneDisplay(e164: string): string {
       : (rest.match(/.{1,3}/g) ?? []).join(" ");
   return `+${code} ${grouped}`;
 }
+
+/** `+966501234567` → `0501234567` (the way it is typed on local forms). */
+export function toLocalPhone(e164: string): string {
+  if (!isE164(e164)) return e164;
+  const digits = e164.slice(1);
+  const code =
+    KNOWN_COUNTRY_CODES.find((c) => digits.startsWith(c)) ?? digits.slice(0, 3);
+  return `0${digits.slice(code.length)}`;
+}

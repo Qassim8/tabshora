@@ -37,6 +37,9 @@ import type {
   StudentGuardian,
   StudentIdentity,
   Attachment,
+  ExternalPlatform,
+  ExternalRegistration,
+  PlatformAssignment,
   StudentSensitive,
   TeacherAssignment,
   Term,
@@ -96,6 +99,10 @@ export type MockDb = {
   studentIdentity: StudentIdentity[];
   /** Uploaded files (student photos). */
   attachments: Attachment[];
+  /** Government / exam platforms keyed in by hand, and the progress on them. */
+  externalPlatforms: ExternalPlatform[];
+  externalRegistrations: ExternalRegistration[];
+  platformAssignments: PlatformAssignment[];
 };
 
 /** Everything an operation needs besides the data. */

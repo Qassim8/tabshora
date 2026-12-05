@@ -56,6 +56,7 @@ const kindTitles: Record<StatusKind, string> = {
   attendance: "الحضور",
   employee: "الموظف",
   subscription: "اشتراك الترحيل",
+  registration: "إدخال المنصات الخارجية",
 };
 
 function AllStatuses<K extends StatusKind>({ kind }: { kind: K }) {
