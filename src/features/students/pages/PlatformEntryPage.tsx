@@ -188,15 +188,15 @@ export default function PlatformEntryPage() {
         {() => (
           <>
             <Toolbar className="w-full">
-              <div className="grid gap-1">
-                <Label className="text-caption text-muted-foreground">
-                  المنصة
-                </Label>
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
                 <Select
                   value={platformId ?? undefined}
                   onValueChange={(v) => update({ platformId: v })}
                 >
-                  <SelectTrigger aria-label="المنصة" className="w-52">
+                  <SelectTrigger
+                    aria-label="المنصة"
+                    className="col-span-2 w-full sm:w-56"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -207,8 +207,6 @@ export default function PlatformEntryPage() {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-end">
                 <FilterSelect
                   label="المرحلة"
                   allLabel="كل المراحل"
