@@ -6,6 +6,7 @@ import type {
   RegisterStudentInput,
   Section,
 } from "@/shared/schemas";
+import { splitFullName } from "@/shared/names";
 import { AppError } from "@/shared/errors";
 import { resetDb } from "@/mocks/db";
 import { SEED_NOW, SEED_TODAY, type Seed } from "@/mocks/seed";
@@ -98,7 +99,7 @@ const registration = (
   over: Partial<RegisterStudentInput> = {},
 ): RegisterStudentInput => ({
   student: {
-    fullName: "ليان محمد الحربي",
+    ...splitFullName("ليان محمد الحربي"),
     gender: "female",
     birthDate: "2020-03-14",
     phone: null,
@@ -150,7 +151,7 @@ describe("register a student", () => {
     const b = await svc.students.register(
       registration(section.id, [newGuardian("0500000002")], {
         student: {
-          fullName: "نورة محمد الحربي",
+          ...splitFullName("نورة محمد الحربي"),
           gender: "female",
           birthDate: "2019-01-05",
           phone: null,
@@ -322,7 +323,7 @@ describe("register a student", () => {
       [existingGuardian(db.guardians[0]?.id ?? "")],
       {
         student: {
-          fullName: first.fullName,
+          ...splitFullName(first.fullName),
           gender: first.gender,
           birthDate: first.birthDate,
           phone: null,
@@ -669,13 +670,58 @@ describe("editing guardians", () => {
     expect(updated.phone).toBe("+966509876543");
   });
 
+  it("derives fullName from the parts on register and on edit", async () => {
+    as("studentAffairs");
+    const section = sectionIn(jeddah(), (s) => s.gender !== "boys");
+    const st = await svc.students.register(
+      registration(section.id, [newGuardian("0501234567")], {
+        student: {
+          firstName: "ليان",
+          fatherName: "محمد",
+          grandfatherName: "سعد",
+          familyName: "الحربي",
+          gender: "female",
+          birthDate: "2020-03-14",
+          phone: null,
+          photoUrl: null,
+          notes: null,
+        },
+      }),
+    );
+    expect(st.fullName).toBe("ليان محمد سعد الحربي");
+    const edited = await svc.students.update(st.id, { grandfatherName: null });
+    expect(edited.fullName).toBe("ليان محمد الحربي");
+    const renamed = await svc.students.update(st.id, { firstName: "لين" });
+    expect(renamed.fullName).toBe("لين محمد الحربي");
+  });
+
+  it("finds a student by words from different name parts", async () => {
+    as("owner");
+    const target = db.students.find(
+      (s) =>
+        s.grandfatherName !== null &&
+        db.enrollments.some(
+          (e) => e.studentId === s.id && e.academicYearId === year(),
+        ),
+    );
+    if (!target) throw new Error("no student with a grandfather");
+    const query = `${target.firstName} ${target.familyName}`;
+    const result = await svc.students.list({
+      branchId: null,
+      academicYearId: year(),
+      search: query,
+      pageSize: 200,
+    });
+    expect(result.items.map((i) => i.id)).toContain(target.id);
+  });
+
   it("stores the student's own phone in E.164, on register and on edit", async () => {
     as("studentAffairs");
     const section = sectionIn(jeddah(), (s) => s.gender !== "boys");
     const st = await svc.students.register(
       registration(section.id, [newGuardian("0501234567")], {
         student: {
-          fullName: "ليان محمد الحربي",
+          ...splitFullName("ليان محمد الحربي"),
           gender: "female",
           birthDate: "2020-03-14",
           phone: "٠٥٥ ٥٥٥ ٥٥٥٥",

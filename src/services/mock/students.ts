@@ -20,7 +20,7 @@ import {
   normalizePhone,
   phoneMatchesQuery,
 } from "@/shared/phone";
-import { matchesSearch } from "@/shared/text";
+import { matchesNameSearch } from "@/shared/text";
 import {
   countryCodeFor,
   findDuplicateStudents,
@@ -50,7 +50,7 @@ const textOrPhone = (
   phones: readonly (string | null)[],
   ...fields: (string | null | undefined)[]
 ) =>
-  matchesSearch(query, ...fields) ||
+  matchesNameSearch(query, ...fields) ||
   (looksLikePhone(query) &&
     phones.some((p) => p && phoneMatchesQuery(p, query)));
 

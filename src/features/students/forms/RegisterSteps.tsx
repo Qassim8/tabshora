@@ -9,7 +9,6 @@ import { Link } from "react-router";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DateInput } from "@/components/ui/date-input";
 import { FormField } from "@/components/ui/form-field";
-import { Input } from "@/components/ui/input";
 import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { KeyValueList } from "@/components/ui/key-value-list";
@@ -34,6 +33,9 @@ import {
 import { formatDateAr } from "@/shared/dates";
 import { genderLabels, guardianRelationLabels } from "@/shared/labels";
 import { capacityState, genderPlacementProblem } from "@/shared/placement";
+import { deriveFullName } from "@/shared/names";
+import { NameFields } from "./NameFields";
+import { nameValuesToParts } from "./nameValues";
 import { normalizePhone } from "@/shared/phone";
 import { hasSensitiveContent } from "@/shared/schemas";
 import { SensitiveFields } from "./SensitiveFields";
@@ -53,10 +55,20 @@ import type { RegisterFormInput } from "./registerSchema";
 
 export function StepStudent({ canSensitive }: { canSensitive: boolean }) {
   const { control } = useFormContext<RegisterFormInput>();
-  const [fullName, birthDate] = useWatch({
-    control,
-    name: ["fullName", "birthDate"],
-  });
+  const [firstName, fatherName, grandfatherName, familyName, birthDate] =
+    useWatch({
+      control,
+      name: [
+        "firstName",
+        "fatherName",
+        "grandfatherName",
+        "familyName",
+        "birthDate",
+      ],
+    });
+  const fullName = deriveFullName(
+    nameValuesToParts({ firstName, fatherName, grandfatherName, familyName }),
+  );
   const dup = useDuplicateStudentCheck({
     fullName,
     birthDate: birthDate ?? "",
@@ -64,15 +76,7 @@ export function StepStudent({ canSensitive }: { canSensitive: boolean }) {
 
   return (
     <div className="grid gap-5">
-      <FormField
-        control={control}
-        name="fullName"
-        label="اسم الطالب الكامل"
-        required
-        render={({ field, a11y }) => (
-          <Input {...field} {...a11y} autoComplete="off" autoFocus />
-        )}
-      />
+      <NameFields autoFocus />
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField
           control={control}
@@ -484,8 +488,16 @@ export function StepReview({
 }: ReviewProps) {
   const { control } = useFormContext<RegisterFormInput>();
   const v = useWatch({ control });
+  const studentFullName = deriveFullName(
+    nameValuesToParts({
+      firstName: v.firstName ?? "",
+      fatherName: v.fatherName ?? "",
+      grandfatherName: v.grandfatherName ?? "",
+      familyName: v.familyName ?? "",
+    }),
+  );
   const dup = useDuplicateStudentCheck({
-    fullName: v.fullName ?? "",
+    fullName: studentFullName,
     birthDate: (v.birthDate ?? "") as IsoDate | "",
   });
   const section = sections.find((s) => s.id === v.sectionId);
@@ -512,7 +524,7 @@ export function StepReview({
         <h3 className="text-body font-semibold">بيانات الطالب</h3>
         <KeyValueList
           items={[
-            { label: "الاسم", value: v.fullName },
+            { label: "الاسم", value: studentFullName },
             { label: "الجنس", value: v.gender ? genderLabels[v.gender] : null },
             {
               label: "تاريخ الميلاد",

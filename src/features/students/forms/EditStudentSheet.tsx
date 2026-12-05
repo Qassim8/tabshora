@@ -7,6 +7,8 @@ import { DateInput } from "@/components/ui/date-input";
 import { FormField } from "@/components/ui/form-field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { Input } from "@/components/ui/input";
+import { NameFields } from "./NameFields";
+import { NAME_SHAPE, namePartsToValues, nameValuesToParts } from "./nameValues";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SheetPanel } from "@/components/ui/sheet";
 import {
@@ -31,7 +33,7 @@ const present =
 const makeSchema = (today: IsoDate) =>
   z
     .object({
-      fullName: z.string().trim().min(2, "اكتب اسم الطالب الكامل"),
+      ...NAME_SHAPE,
       gender: Gender,
       birthDate: IsoDate.nullable().refine(
         present<IsoDate>(),
@@ -99,7 +101,7 @@ function EditStudentForm({
   const form = useForm<Input, unknown, Values>({
     resolver: zodResolver(schema),
     defaultValues: {
-      fullName: student.fullName,
+      ...namePartsToValues(student),
       gender: student.gender,
       birthDate: student.birthDate,
       phone: student.phone ?? "",
@@ -119,7 +121,7 @@ function EditStudentForm({
         await update.mutateAsync({
           id: student.id,
           input: {
-            fullName: v.fullName,
+            ...nameValuesToParts(v),
             gender: v.gender,
             birthDate: v.birthDate,
             phone: blank(v.phone),
@@ -130,15 +132,7 @@ function EditStudentForm({
         onOpenChange(false);
       }}
     >
-      <FormField
-        control={form.control}
-        name="fullName"
-        label="اسم الطالب الكامل"
-        required
-        render={({ field, a11y }) => (
-          <Input {...field} {...a11y} autoComplete="off" />
-        )}
-      />
+      <NameFields />
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField
           control={form.control}

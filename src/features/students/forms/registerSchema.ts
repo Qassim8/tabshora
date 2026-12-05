@@ -8,6 +8,7 @@ import {
   type RegisterStudentInput,
 } from "@/shared/schemas";
 import { toRegisterGuardian } from "./guardianEntry";
+import { NAME_FIELDS, NAME_SHAPE, nameValuesToParts } from "./nameValues";
 import { valuesToSensitive } from "./sensitiveValues";
 
 const present =
@@ -20,7 +21,7 @@ export const makeRegisterSchema = (today: IsoDate) =>
   z
     .object({
       /* step 1: the student */
-      fullName: z.string().trim().min(2, "اكتب اسم الطالب الكامل"),
+      ...NAME_SHAPE,
       gender: Gender.nullable().refine(present<Gender>(), "اختر الجنس"),
       birthDate: IsoDate.nullable().refine(
         present<IsoDate>(),
@@ -73,7 +74,14 @@ export type RegisterFormValues = z.output<
 
 /** Fields validated when leaving each step. */
 export const STEP_FIELDS: readonly (readonly (keyof RegisterFormInput)[])[] = [
-  ["fullName", "gender", "birthDate", "phone", "notes", "pickupRestrictions"],
+  [
+    ...NAME_FIELDS,
+    "gender",
+    "birthDate",
+    "phone",
+    "notes",
+    "pickupRestrictions",
+  ],
   ["guardians"],
   ["sectionId", "startDate"],
   [],
@@ -89,7 +97,7 @@ export function toRegisterInput(
   const hasSensitive = hasSensitiveContent(sensitive);
   return {
     student: {
-      fullName: v.fullName,
+      ...nameValuesToParts(v),
       gender: v.gender,
       birthDate: v.birthDate,
       phone: blank(v.phone),

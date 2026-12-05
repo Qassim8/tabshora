@@ -17,6 +17,7 @@ import {
   type StudentSensitive,
 } from "@/shared/schemas";
 import { conflict, forbidden, notFound, validation } from "@/shared/errors";
+import { deriveFullName } from "@/shared/names";
 import { normalizePhone } from "@/shared/phone";
 import { genderPlacementProblem } from "@/shared/placement";
 import { normalizeArabic } from "@/shared/text";
@@ -153,7 +154,10 @@ export function registerStudent(
   if (genderProblem) throw validation(genderProblem);
 
   if (!input.confirmDuplicateStudent) {
-    const dup = findDuplicateStudents(db, input.student)[0];
+    const dup = findDuplicateStudents(db, {
+      fullName: deriveFullName(input.student),
+      birthDate: input.student.birthDate,
+    })[0];
     if (dup) {
       throw conflict("يوجد طالب بالاسم وتاريخ الميلاد نفسيهما", {
         studentId: dup.id,
@@ -208,6 +212,7 @@ export function registerStudent(
   const studentNumber = formatStudentNumber(db.studentSequence + 1);
   const student: Student = {
     ...input.student,
+    fullName: deriveFullName(input.student),
     phone:
       input.student.phone === null
         ? null
@@ -305,7 +310,8 @@ export function updateStudent(
     throw validation("بيانات الطالب غير صالحة", parsed.error.issues);
   const student = ctx.db.students.find((s) => s.id === id);
   if (!student) throw notFound("الطالب");
-  const next = { ...student, ...parsed.data };
+  const nextParts = { ...student, ...parsed.data };
+  const next = { ...nextParts, fullName: deriveFullName(nextParts) };
   if (
     ctx.db.students.some((s) => s.id !== id && sameStudent(s, next)) &&
     (next.fullName !== student.fullName || next.birthDate !== student.birthDate)
@@ -326,7 +332,10 @@ export function updateStudent(
             "هاتف الطالب",
           );
   }
-  Object.assign(student, patch, { updatedAt: ctx.now });
+  Object.assign(student, patch, {
+    fullName: next.fullName,
+    updatedAt: ctx.now,
+  });
   writeAudit(ctx, {
     action: "student.update",
     entityType: "student",

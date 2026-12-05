@@ -85,7 +85,10 @@ async function pick(user: User, label: RegExp, option: string | RegExp) {
 }
 
 async function fillStudent(user: User, name: string) {
-  await user.type(await screen.findByLabelText(/اسم الطالب الكامل/), name);
+  const [first = "", father = "", family = ""] = name.split(" ");
+  await user.type(await screen.findByLabelText(/الاسم الأول/), first);
+  await user.type(screen.getByLabelText(/اسم الأب/), father);
+  await user.type(screen.getByLabelText(/اسم العائلة/), family);
   await pick(user, /الجنس/, "أنثى");
   await user.type(screen.getByLabelText(/تاريخ الميلاد/), "2020-03-14");
   await user.click(screen.getByRole("button", { name: "التالي" }));
@@ -145,7 +148,7 @@ describe("<RegisterStudentSheet>", () => {
 
   it("asks before closing with unsaved edits", async () => {
     const { user } = renderSheet();
-    await user.type(await screen.findByLabelText(/اسم الطالب الكامل/), "ل");
+    await user.type(await screen.findByLabelText(/الاسم الأول/), "ل");
     await user.click(screen.getByRole("button", { name: "إلغاء" }));
     expect(await screen.findByText("تجاهل التعديلات؟")).toBeInTheDocument();
   });

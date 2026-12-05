@@ -30,6 +30,7 @@ import type {
 } from "@/shared/schemas";
 import { openChargesOf } from "@/shared/finance";
 import { createRng } from "./rng";
+import { deriveFullName } from "@/shared/names";
 import { familyNames, femaleNames, maleNames, specialties } from "./names";
 import type { MockDb, OpContext } from "./types";
 import { cancelPayment, createPayment } from "./ops/payments";
@@ -895,6 +896,18 @@ export function buildSeed(): Seed {
     db.guardians.push(g);
     return g;
   };
+  /** Name parts + derived full name; every third student has a grandfather. */
+  const studentName = (
+    firstName: string,
+    fatherName: string,
+    familyName: string,
+    seq: number,
+  ) => {
+    const grandfatherName =
+      seq % 3 === 0 ? (maleNames[(seq * 7) % maleNames.length] ?? null) : null;
+    const parts = { firstName, fatherName, grandfatherName, familyName };
+    return { ...parts, fullName: deriveFullName(parts) };
+  };
   const mkFamily = (branch: Branch): Family => {
     const fatherFirst = rng.pick(maleNames);
     const familyName = rng.pick(familyNames);
@@ -954,7 +967,12 @@ export function buildSeed(): Seed {
       const st: Student = {
         id: newId(),
         studentNumber: formatStudentNumber(db.studentSequence),
-        fullName: `${rng.pick(gender === "male" ? maleNames : femaleNames)} ${fam.fatherFirst} ${fam.familyName}`,
+        ...studentName(
+          rng.pick(gender === "male" ? maleNames : femaleNames),
+          fam.fatherFirst,
+          fam.familyName,
+          db.studentSequence,
+        ),
         gender,
         birthDate: `${2023 - g.order}-${pad(rng.int(1, 12))}-${pad(rng.int(1, 28))}`,
         phone: null,

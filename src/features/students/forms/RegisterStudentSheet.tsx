@@ -129,7 +129,10 @@ function RegisterFlow({
   const form = useForm<RegisterFormInput, unknown, RegisterFormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      fullName: "",
+      firstName: "",
+      fatherName: "",
+      grandfatherName: "",
+      familyName: "",
       gender: null,
       birthDate: null,
       phone: "",

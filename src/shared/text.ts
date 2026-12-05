@@ -21,3 +21,20 @@ export const matchesSearch = (
   if (!q) return true;
   return fields.some((f) => f != null && normalizeArabic(f).includes(q));
 };
+
+/**
+ * Name search: every word of the query must appear in some field, in any
+ * order, so "محمد الحربي" finds "محمد عبدالله سعد الحربي".
+ */
+export const matchesNameSearch = (
+  query: string,
+  ...fields: (string | null | undefined)[]
+) => {
+  const words = normalizeArabic(query).split(" ").filter(Boolean);
+  if (words.length === 0) return true;
+  const haystack = fields
+    .filter((f): f is string => f != null)
+    .map(normalizeArabic)
+    .join(" ");
+  return words.every((w) => haystack.includes(w));
+};

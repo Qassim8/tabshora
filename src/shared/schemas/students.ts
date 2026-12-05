@@ -17,6 +17,15 @@ export const Student = z.object({
   id: Id,
   /** Unique within the school. */
   studentNumber: z.string().min(1),
+  firstName: z.string().trim().min(1, "اكتب الاسم الأول"),
+  fatherName: z.string().trim().min(1, "اكتب اسم الأب"),
+  /** Optional: not every school or platform asks for it. */
+  grandfatherName: z.string().trim().min(1).nullable(),
+  familyName: z.string().trim().min(1, "اكتب اسم العائلة"),
+  /**
+   * Derived from the four parts, never typed (shared/names). In PostgreSQL a
+   * generated column (`GENERATED ALWAYS AS (...) STORED`), see DEC-016.
+   */
   fullName: z.string().min(2),
   gender: Gender,
   birthDate: IsoDate,
@@ -32,6 +41,7 @@ export const CreateStudentInput = Student.omit({
   ...systemKeys,
   studentNumber: true,
   status: true,
+  fullName: true,
 }).extend({
   /** As typed; the service normalises it (shared/phone) before storing. */
   phone: z.string().nullable(),
