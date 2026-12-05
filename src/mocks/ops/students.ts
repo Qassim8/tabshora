@@ -17,12 +17,18 @@ import {
   type StudentSensitive,
 } from "@/shared/schemas";
 import { conflict, forbidden, notFound, validation } from "@/shared/errors";
+import {
+  GUARDIAN_IDENTITY_KEYS,
+  hasGuardianIdentityInput,
+  withoutGuardianIdentity,
+} from "@/shared/identity";
 import { deriveFullName } from "@/shared/names";
 import { normalizePhone } from "@/shared/phone";
 import { genderPlacementProblem } from "@/shared/placement";
 import { normalizeArabic } from "@/shared/text";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
+import { cleanGuardianIdentity, cleanIdentityInput } from "./identity";
 import { activeEnrollment, isEnrolledOn } from "./queries";
 
 export const formatStudentNumber = (n: number) =>
@@ -33,6 +39,11 @@ export const countryCodeFor = (db: MockDb, branchId: Id | null): string =>
   (branchId
     ? db.branches.find((b) => b.id === branchId)?.defaultCountryCode
     : null) ?? db.school.defaultCountryCode;
+
+/** ISO country whose rules apply to residence permits issued for this branch. */
+export const countryFor = (db: MockDb, branchId: Id | null): string =>
+  (branchId ? db.branches.find((b) => b.id === branchId)?.country : null) ??
+  db.school.country;
 
 /** Typed number to E.164, or a validation error naming the field. */
 export function storedPhone(
@@ -116,6 +127,8 @@ export function applyFeePlan(
 export type RegisterOptions = {
   /** The caller holds `student_sensitive:update` for this branch. */
   canWriteSensitive: boolean;
+  /** The caller holds `student_identity:update` for this branch. */
+  canWriteIdentity: boolean;
 };
 
 /**
@@ -168,6 +181,15 @@ export function registerStudent(
   if (hasSensitiveContent(input.sensitive) && !options.canWriteSensitive)
     throw forbidden("ليست لديك صلاحية تسجيل البيانات الحساسة");
 
+  const identityInput = input.identity
+    ? cleanIdentityInput(db, branch.id, input.identity)
+    : null;
+  const hasIdentity =
+    identityInput !== null &&
+    Object.values(identityInput).some((v) => v !== null);
+  if (hasIdentity && !options.canWriteIdentity)
+    throw forbidden("ليست لديك صلاحية تسجيل بيانات الهوية");
+
   /* guardians: resolve existing ones, build new ones (not stored yet) */
   const newGuardians: Guardian[] = [];
   const resolved: { guardian: Guardian; link: RegisterGuardianInput }[] = [];
@@ -194,7 +216,7 @@ export function registerStudent(
       });
     }
     const guardian: Guardian = {
-      ...data,
+      ...cleanGuardianIdentity(db, branch.id, data),
       phone,
       altPhone,
       id: ctx.newId(),
@@ -274,6 +296,16 @@ export function registerStudent(
       createdBy: ctx.actorId,
     });
   }
+  if (hasIdentity && identityInput) {
+    db.studentIdentity.push({
+      ...identityInput,
+      id: ctx.newId(),
+      studentId: student.id,
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+      createdBy: ctx.actorId,
+    });
+  }
   applyFeePlan(ctx, enrollment);
 
   for (const g of newGuardians) {
@@ -282,7 +314,7 @@ export function registerStudent(
       entityType: "guardian",
       entityId: g.id,
       branchId: section.branchId,
-      after: g,
+      after: withoutGuardianIdentity(g),
     });
   }
   writeAudit(ctx, {
@@ -424,7 +456,9 @@ export function updateGuardian(
   const guardian = ctx.db.guardians.find((g) => g.id === id);
   if (!guardian) throw notFound("ولي الأمر");
   const { phone: rawPhone, altPhone: rawAlt, ...rest } = parsed.data;
-  const patch: Partial<Guardian> = { ...rest };
+  const patch: Partial<Guardian> = hasGuardianIdentityInput(rest)
+    ? cleanGuardianIdentity(ctx.db, branchId, rest, guardian)
+    : { ...rest };
   if (rawPhone !== undefined) {
     const phone = storedPhone(ctx.db, branchId, rawPhone, "رقم هاتف ولي الأمر");
     const dup = guardiansWithPhone(ctx.db, phone).find((g) => g.id !== id);
@@ -441,14 +475,27 @@ export function updateGuardian(
   }
   const before = { ...guardian };
   Object.assign(guardian, patch, { updatedAt: ctx.now });
+  // Identity values never enter the audit log (DEC-012): field names only.
   writeAudit(ctx, {
     action: "guardian.update",
     entityType: "guardian",
     entityId: id,
     branchId,
-    before,
-    after: guardian,
+    before: withoutGuardianIdentity(before),
+    after: withoutGuardianIdentity(guardian),
   });
+  const identityChanged = GUARDIAN_IDENTITY_KEYS.filter(
+    (k) => k in patch && before[k] !== guardian[k],
+  );
+  if (identityChanged.length > 0) {
+    writeAudit(ctx, {
+      action: "guardian.identity.update",
+      entityType: "guardian",
+      entityId: id,
+      branchId,
+      after: { changedFields: identityChanged },
+    });
+  }
   return guardian;
 }
 
@@ -487,7 +534,7 @@ export function linkGuardian(
       });
     }
     guardian = {
-      ...data,
+      ...cleanGuardianIdentity(db, branchId, data),
       phone,
       altPhone:
         data.altPhone === null || data.altPhone.trim() === ""
@@ -504,7 +551,7 @@ export function linkGuardian(
       entityType: "guardian",
       entityId: guardian.id,
       branchId,
-      after: guardian,
+      after: withoutGuardianIdentity(guardian),
     });
   }
   if (existing.some((l) => l.guardianId === guardian.id))

@@ -8,8 +8,10 @@ import type {
   EnrollmentStatus,
   ExpenseStatus,
   FeeItemKind,
+  DocumentType,
   Gender,
   GuardianRelation,
+  IdentityField,
   PaymentMethod,
   PaymentStatus,
   PermissionAction,
@@ -23,6 +25,25 @@ import type {
 export const genderLabels: Record<Gender, string> = {
   male: "ذكر",
   female: "أنثى",
+};
+
+export const documentTypeLabels: Record<DocumentType, string> = {
+  national_id: "هوية وطنية",
+  residence_permit: "إقامة",
+  passport: "جواز سفر",
+  birth_certificate: "شهادة ميلاد",
+  other: "وثيقة أخرى",
+};
+
+export const identityFieldLabels: Record<IdentityField, string> = {
+  nationality: "الجنسية",
+  documentType: "نوع الوثيقة",
+  documentNumber: "رقم الوثيقة",
+  issueDate: "تاريخ الإصدار",
+  issuePlace: "مكان الإصدار",
+  placeOfBirth: "مكان الميلاد",
+  motherFullName: "اسم الأم",
+  photo: "الصورة",
 };
 
 export const studentStatusLabels: Record<StudentStatus, string> = {
@@ -159,6 +180,8 @@ export const resourceLabels: Record<Resource, string> = {
   academic: "الشؤون الأكاديمية",
   students: "الطلاب",
   student_sensitive: "بيانات الطالب الحساسة",
+  student_identity: "بيانات هوية الطالب",
+  external_platform: "المنصات الخارجية",
   guardians: "أولياء الأمور",
   enrollments: "التسجيلات",
   fees: "الرسوم",
@@ -178,6 +201,7 @@ export const resourceLabels: Record<Resource, string> = {
 export const auditActionLabels: Record<string, string> = {
   "student.register": "سجّل طالباً جديداً",
   "student.update": "عدّل بيانات طالب",
+  "student.identity.update": "عدّل بيانات هوية طالب",
   "enrollment.transfer": "نقل طالباً إلى فرع آخر",
   "enrollment.withdraw": "سجّل انسحاب طالب",
   "charge.adjust": "أضاف خصماً أو غرامة على قسط",

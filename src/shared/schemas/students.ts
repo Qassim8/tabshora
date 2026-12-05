@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { auditFields, Gender, Id, IsoDate, systemKeys } from "./common";
 import { isE164 } from "../phone";
+import { guardianIdentityFields, UpdateStudentIdentityInput } from "./identity";
 
 export const StudentStatus = z.enum([
   "active",
@@ -61,6 +62,11 @@ export const Guardian = z.object({
   email: z.email().nullable(),
   address: z.string().nullable(),
   preferredContact: PreferredContact,
+  /**
+   * Identity fields: the services send them only to users with
+   * `student_identity:view`; for everyone else the keys are absent.
+   */
+  ...guardianIdentityFields,
   ...auditFields,
 });
 export type Guardian = z.infer<typeof Guardian>;
@@ -219,6 +225,8 @@ export const RegisterStudentInput = z
     placement: CreateEnrollmentInput.omit({ studentId: true }),
     /** Needs `student_sensitive:update`; ignored fields are rejected, not dropped. */
     sensitive: UpdateStudentSensitiveInput.nullable().default(null),
+    /** Needs `student_identity:update`; same rule as `sensitive`. */
+    identity: UpdateStudentIdentityInput.nullable().default(null),
     /** The user saw a student with the same name and birth date and went on. */
     confirmDuplicateStudent: z.boolean().default(false),
   })

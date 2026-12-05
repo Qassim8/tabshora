@@ -20,6 +20,10 @@ import {
   normalizePhone,
   phoneMatchesQuery,
 } from "@/shared/phone";
+import {
+  hasGuardianIdentityInput,
+  withoutGuardianIdentity,
+} from "@/shared/identity";
 import { matchesNameSearch } from "@/shared/text";
 import {
   countryCodeFor,
@@ -33,6 +37,7 @@ import {
   updateStudent,
   updateStudentSensitive,
 } from "@/mocks/ops/students";
+import { findDocumentDuplicates, updateStudentIdentity } from "@/mocks/ops/identity";
 import { activeEnrollment, latestEnrollment } from "@/mocks/ops/queries";
 import type { MockDb } from "@/mocks/types";
 import type { GuardiansRepository, StudentsRepository } from "../contracts";
@@ -108,12 +113,60 @@ function scopeHelpers(k: Kernel) {
       });
   };
 
-  return { placementOf, visible, guardianReachable, childrenOf };
+  /**
+   * Guardian identity fields (nationality, document) go only to callers with
+   * `student_identity:view` in the branch of the guardian's children. For
+   * everyone else the keys are removed, not nulled.
+   */
+  const guardianIdentityAllowed = (
+    guardianId: Id,
+    action: "view" | "update",
+    grants: Parameters<typeof can>[0],
+  ) => {
+    const db = k.db();
+    const link = db.studentGuardians.find((l) => l.guardianId === guardianId);
+    const branchId = link ? placementOf(db, link.studentId).branchId : null;
+    return can(grants, action, "student_identity", { branchId });
+  };
+  const shapeGuardian = <G extends Guardian>(g: G): G => {
+    const { grants } = k.actor();
+    return guardianIdentityAllowed(g.id, "view", grants)
+      ? g
+      : withoutGuardianIdentity(g);
+  };
+  /** New or edited guardian identity needs `student_identity:update`. */
+  const requireGuardianIdentityWrite = (
+    guardianId: Id | null,
+    input: Parameters<typeof hasGuardianIdentityInput>[0],
+    grants: Parameters<typeof can>[0],
+    branchId: Id | null,
+  ) => {
+    if (!hasGuardianIdentityInput(input)) return;
+    const ok = guardianId
+      ? guardianIdentityAllowed(guardianId, "update", grants)
+      : can(grants, "update", "student_identity", { branchId });
+    if (!ok) throw forbidden("ليست لديك صلاحية تعديل بيانات الهوية");
+  };
+
+  return {
+    placementOf,
+    visible,
+    guardianReachable,
+    childrenOf,
+    shapeGuardian,
+    requireGuardianIdentityWrite,
+  };
 }
 
 export function mockStudents(k: Kernel): StudentsRepository {
-  const { placementOf, visible, guardianReachable, childrenOf } =
-    scopeHelpers(k);
+  const {
+    placementOf,
+    visible,
+    guardianReachable,
+    childrenOf,
+    shapeGuardian,
+    requireGuardianIdentityWrite,
+  } = scopeHelpers(k);
 
   return {
     list: (params) =>
@@ -212,7 +265,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
               ? [
                   {
                     link,
-                    guardian,
+                    guardian: shapeGuardian(guardian),
                     otherChildren: childrenOf(guardian.id, f).filter(
                       (c) => c.id !== id,
                     ),
@@ -240,6 +293,52 @@ export function mockStudents(k: Kernel): StudentsRepository {
         return updateStudentSensitive(k.opContext(target.branchId), id, input);
       }),
 
+    getIdentity: (id) =>
+      k.run(() => {
+        const db = k.db();
+        if (!db.students.some((s) => s.id === id)) throw notFound("الطالب");
+        k.require("view", "student_identity", placementOf(db, id));
+        return db.studentIdentity.find((r) => r.studentId === id) ?? null;
+      }),
+
+    updateIdentity: (id, input) =>
+      k.run(() => {
+        const db = k.db();
+        if (!db.students.some((s) => s.id === id)) throw notFound("الطالب");
+        const target = placementOf(db, id);
+        k.require("update", "student_identity", target);
+        return updateStudentIdentity(k.opContext(target.branchId), id, input);
+      }),
+
+    checkDocumentDuplicate: ({ excludeStudentId, ...doc }) =>
+      k.run(() => {
+        // Only people who may edit identity data are told about other holders.
+        const f = k.access("update", "student_identity");
+        const sf = accessFilter(f.actor.grants, "view", "students");
+        const db = k.db();
+        const all = findDocumentDuplicates(db, doc, excludeStudentId);
+        const shown = all.filter((r) => visible(r.studentId, sf));
+        return {
+          matches: shown.flatMap((r) => {
+            const s = db.students.find((x) => x.id === r.studentId);
+            if (!s) return [];
+            const { branchId } = placementOf(db, s.id);
+            return [
+              {
+                id: s.id,
+                studentNumber: s.studentNumber,
+                fullName: s.fullName,
+                status: s.status,
+                birthDate: s.birthDate,
+                branchName:
+                  db.branches.find((b) => b.id === branchId)?.name ?? null,
+              },
+            ];
+          }),
+          hiddenCount: all.length - shown.length,
+        };
+      }),
+
     register: (input) =>
       k.run(() => {
         const db = k.db();
@@ -256,11 +355,26 @@ export function mockStudents(k: Kernel): StudentsRepository {
           !can(a.grants, "create", "guardians", target)
         )
           throw forbidden("ليست لديك صلاحية إضافة أولياء أمور");
+        for (const g of input.guardians) {
+          if (g.guardian.mode === "new")
+            requireGuardianIdentityWrite(
+              null,
+              g.guardian.data,
+              a.grants,
+              section.branchId,
+            );
+        }
         return registerStudent(k.opContext(section.branchId), input, {
           canWriteSensitive: can(
             a.grants,
             "update",
             "student_sensitive",
+            target,
+          ),
+          canWriteIdentity: can(
+            a.grants,
+            "update",
+            "student_identity",
             target,
           ),
         });
@@ -284,7 +398,8 @@ export function mockStudents(k: Kernel): StudentsRepository {
               guardianReachable(g.id, f) &&
               textOrPhone(query, [g.phone, g.altPhone], g.fullName),
           )
-          .slice(0, 20);
+          .slice(0, 20)
+          .map(shapeGuardian);
       }),
 
     checkGuardianPhone: (phone, branchId) =>
@@ -303,7 +418,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
         return {
           phone: e164,
           exists: true,
-          guardian: found,
+          guardian: shapeGuardian(found),
           children: childrenOf(
             found.id,
             accessFilter(f.actor.grants, "view", "students"),
@@ -349,6 +464,13 @@ export function mockStudents(k: Kernel): StudentsRepository {
           !can(a.grants, "create", "guardians", target)
         )
           throw forbidden("ليست لديك صلاحية إضافة أولياء أمور");
+        if (input.guardian.mode === "new")
+          requireGuardianIdentityWrite(
+            null,
+            input.guardian.data,
+            a.grants,
+            target.branchId,
+          );
         return linkGuardian(
           k.opContext(target.branchId),
           studentId,
@@ -388,7 +510,13 @@ export function mockStudents(k: Kernel): StudentsRepository {
 }
 
 export function mockGuardians(k: Kernel): GuardiansRepository {
-  const { placementOf, guardianReachable, childrenOf } = scopeHelpers(k);
+  const {
+    placementOf,
+    guardianReachable,
+    childrenOf,
+    shapeGuardian,
+    requireGuardianIdentityWrite,
+  } = scopeHelpers(k);
 
   return {
     list: (params) =>
@@ -412,7 +540,7 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
               kids.map((c) => placementOf(db, c.id).branchId),
             );
             return {
-              ...g,
+              ...shapeGuardian(g),
               childrenCount: kids.length,
               branchNames: db.branches
                 .filter((b) => branchIds.has(b.id))
@@ -477,7 +605,7 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
             .map((c) => c.id),
         );
         return {
-          guardian,
+          guardian: shapeGuardian(guardian),
           children,
           balances:
             feeKids.size === 0 && kids.length > 0
@@ -496,7 +624,15 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
         const branchId = links[0]
           ? placementOf(db, links[0].studentId).branchId
           : null;
-        return updateGuardian(k.opContext(branchId), id, input, branchId);
+        requireGuardianIdentityWrite(
+          id,
+          input,
+          f.actor.grants,
+          branchId,
+        );
+        return shapeGuardian(
+          updateGuardian(k.opContext(branchId), id, input, branchId),
+        );
       }),
   };
 }

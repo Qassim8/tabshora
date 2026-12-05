@@ -13,7 +13,9 @@ import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WriteButton } from "@/components/ui/write-button";
 import { useGuardian } from "@/hooks/queries";
+import { countryName } from "@/shared/countries";
 import {
+  documentTypeLabels,
   guardianRelationLabels,
   preferredContactLabels,
 } from "@/shared/labels";
@@ -25,6 +27,7 @@ export default function GuardianProfilePage() {
   const { guardianId = null } = useParams();
   const guardian = useGuardian(guardianId);
   const canUpdate = usePermission("update", "guardians");
+  const canIdentity = usePermission("view", "student_identity");
   const [editing, setEditing] = useState(false);
 
   return (
@@ -88,6 +91,33 @@ export default function GuardianProfilePage() {
                   ]}
                 />
               </PageSection>
+
+              {canIdentity && (
+                <PageSection title="بيانات الهوية">
+                  <KeyValueList
+                    items={[
+                      {
+                        label: "الجنسية",
+                        value: g.nationality ? countryName(g.nationality) : null,
+                      },
+                      {
+                        label: "نوع الوثيقة",
+                        value: g.documentType
+                          ? documentTypeLabels[g.documentType]
+                          : null,
+                      },
+                      {
+                        label: "رقم الوثيقة",
+                        value: g.documentNumber && (
+                          <span dir="ltr" className="tabular">
+                            {g.documentNumber}
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                </PageSection>
+              )}
 
               {balances !== null && (
                 <PageSection

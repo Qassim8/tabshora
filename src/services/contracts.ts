@@ -33,6 +33,10 @@ import type {
   DuplicateStudentCheck,
   StudentGuardian,
   StudentSensitive,
+  StudentIdentity,
+  UpdateStudentIdentityInput,
+  CountryCode,
+  DocumentType,
   UpdateGuardianInput,
   UpdateStudentSensitiveInput,
   AddGuardianLinkInput,
@@ -125,6 +129,23 @@ export interface StudentsRepository {
     id: Id,
     input: UpdateStudentSensitiveInput,
   ): Promise<StudentSensitive>;
+  /** Needs `student_identity:view`; forbidden otherwise. null = nothing recorded. */
+  getIdentity(id: Id): Promise<StudentIdentity | null>;
+  /** Needs `student_identity:update`. Wrong formats are rejected (DEC-015). */
+  updateIdentity(
+    id: Id,
+    input: UpdateStudentIdentityInput,
+  ): Promise<StudentIdentity>;
+  /**
+   * Same document (type + number + nationality) already held by another
+   * student? Matches outside the caller's scope are only counted.
+   */
+  checkDocumentDuplicate(input: {
+    nationality: CountryCode | null;
+    documentType: DocumentType | null;
+    documentNumber: string | null;
+    excludeStudentId?: Id;
+  }): Promise<DuplicateStudentCheck>;
   /**
    * Student + guardians + links + enrollment in one transaction (all or
    * nothing). Caller needs `students:create` in the section's branch.

@@ -35,6 +35,7 @@ import type {
   Student,
   StudentCharge,
   StudentGuardian,
+  StudentIdentity,
   StudentSensitive,
   TeacherAssignment,
   Term,
@@ -90,6 +91,8 @@ export type MockDb = {
   studentSequence: number;
   /** Health/private notes: a separate table behind `student_sensitive`. */
   studentSensitive: StudentSensitive[];
+  /** Identity data: a separate table behind `student_identity`. */
+  studentIdentity: StudentIdentity[];
 };
 
 /** Everything an operation needs besides the data. */

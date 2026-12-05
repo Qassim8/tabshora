@@ -27,6 +27,7 @@ const tables: { [K in keyof MockDb]?: z.ZodType } = {
   guardians: S.Guardian,
   studentGuardians: S.StudentGuardian,
   studentSensitive: S.StudentSensitive,
+  studentIdentity: S.StudentIdentity,
   enrollments: S.Enrollment,
   feeItems: S.FeeItem,
   feePlans: S.FeePlan,

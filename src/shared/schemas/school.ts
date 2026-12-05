@@ -12,6 +12,7 @@ import {
   systemKeys,
   Timezone,
 } from "./common";
+import { CountryCode } from "./identity";
 
 export const Currency = z.object({
   code: CurrencyCode,
@@ -38,6 +39,8 @@ export const SchoolSettings = z.object({
     .string()
     .regex(COUNTRY_CODE_PATTERN)
     .default(DEFAULT_COUNTRY_CODE),
+  /** ISO country of the school: residence permits follow its rules (shared/identity). */
+  country: CountryCode.default("SA"),
   ...auditFields,
 });
 export type SchoolSettings = z.infer<typeof SchoolSettings>;
@@ -65,6 +68,8 @@ export const Branch = z.object({
     .regex(COUNTRY_CODE_PATTERN)
     .nullable()
     .default(null),
+  /** null = inherit the school's country. */
+  country: CountryCode.nullable().default(null),
   ...auditFields,
   ...archiveFields,
 });

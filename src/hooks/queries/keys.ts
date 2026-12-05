@@ -57,6 +57,10 @@ export const queryKeys = {
       ["students", "detail", s.userId, id] as const,
     sensitive: (s: QueryScope, id: Id) =>
       ["students", "sensitive", s.userId, id] as const,
+    identity: (s: QueryScope, id: Id) =>
+      ["students", "identity", s.userId, id] as const,
+    documentCheck: (s: QueryScope, key: string) =>
+      ["students", "document-check", s.userId, key] as const,
     guardianSearch: (s: QueryScope, q: string) =>
       ["students", "guardian-search", s.userId, q] as const,
     phoneCheck: (s: QueryScope, phone: string) =>

@@ -11,6 +11,9 @@ import type {
   RegisterStudentInput,
   UpdateStudentInput,
   UpdateStudentSensitiveInput,
+  UpdateStudentIdentityInput,
+  CountryCode,
+  DocumentType,
 } from "@/shared/schemas";
 import { services, type StudentListParams } from "@/services";
 import { queryKeys } from "./keys";
@@ -52,6 +55,57 @@ export function useStudentSensitive(id: Id | null, enabled: boolean) {
     queryKey: queryKeys.students.sensitive(s, id ?? ""),
     queryFn: () => services.students.getSensitive(id ?? ""),
     enabled: s.userId !== null && id !== null && enabled,
+  });
+}
+
+/** Identity data. Only enable for users who hold `student_identity:view`. */
+export function useStudentIdentity(id: Id | null, enabled: boolean) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.students.identity(s, id ?? ""),
+    queryFn: () => services.students.getIdentity(id ?? ""),
+    enabled: s.userId !== null && id !== null && enabled,
+  });
+}
+
+export function useUpdateStudentIdentity() {
+  const invalidate = useInvalidateStudents();
+  return useMutation({
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: Id;
+      input: UpdateStudentIdentityInput;
+    }) => services.students.updateIdentity(id, input),
+    onSuccess: () => invalidate(),
+  });
+}
+
+/** Another student already holds this document? (needs `student_identity:update`) */
+export function useDocumentDuplicateCheck(
+  doc: {
+    nationality: CountryCode | null;
+    documentType: DocumentType | null;
+    documentNumber: string | null;
+    excludeStudentId?: Id;
+  },
+  enabled = true,
+) {
+  const s = useQueryScope();
+  const number = doc.documentNumber?.trim() ?? "";
+  return useQuery({
+    queryKey: queryKeys.students.documentCheck(
+      s,
+      [doc.nationality, doc.documentType, number, doc.excludeStudentId].join("|"),
+    ),
+    queryFn: () => services.students.checkDocumentDuplicate(doc),
+    enabled:
+      enabled &&
+      s.userId !== null &&
+      number.length >= 4 &&
+      doc.documentType !== null,
+    staleTime: 30_000,
   });
 }
 

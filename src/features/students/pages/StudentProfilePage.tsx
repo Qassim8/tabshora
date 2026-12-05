@@ -8,6 +8,7 @@ import { useStudent } from "@/hooks/queries";
 import { useAppContext } from "@/stores/appContext";
 import { EnrollmentHistoryTab } from "../components/EnrollmentHistoryTab";
 import { FinanceTab } from "../components/FinanceTab";
+import { IdentityTab } from "../components/IdentityTab";
 import { GuardiansTab } from "../components/GuardiansTab";
 import { NotesTab } from "../components/NotesTab";
 import { OverviewTab } from "../components/OverviewTab";
@@ -19,6 +20,7 @@ const TABS = [
   "guardians",
   "enrollments",
   "finance",
+  "identity",
   "notes",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -29,14 +31,19 @@ export default function StudentProfilePage() {
   const academicYearId = useAppContext((s) => s.academicYearId);
   const canUpdate = usePermission("update", "students");
   const canFees = usePermission("view", "fees");
+  const canIdentity = usePermission("view", "student_identity");
   const [editing, setEditing] = useState(false);
 
   // The open tab is in the URL, so a link can point at the guardians tab.
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
   const tab: Tab =
-    TABS.find((t) => t === requested && (t !== "finance" || canFees)) ??
-    "overview";
+    TABS.find(
+      (t) =>
+        t === requested &&
+        (t !== "finance" || canFees) &&
+        (t !== "identity" || canIdentity),
+    ) ?? "overview";
 
   return (
     <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
@@ -86,6 +93,9 @@ export default function StudentProfilePage() {
                     {canFees && (
                       <TabsTrigger value="finance">الملخص المالي</TabsTrigger>
                     )}
+                    {canIdentity && (
+                      <TabsTrigger value="identity">الهوية</TabsTrigger>
+                    )}
                     <TabsTrigger value="notes">
                       الملاحظات والمستندات
                     </TabsTrigger>
@@ -103,6 +113,14 @@ export default function StudentProfilePage() {
                 {canFees && (
                   <TabsContent value="finance">
                     <FinanceTab studentId={detail.student.id} />
+                  </TabsContent>
+                )}
+                {canIdentity && (
+                  <TabsContent value="identity">
+                    <IdentityTab
+                      detail={detail}
+                      branchId={placement?.branchId ?? null}
+                    />
                   </TabsContent>
                 )}
                 <TabsContent value="notes">

@@ -15,10 +15,12 @@ import {
   useRegisterStudent,
   useSections,
 } from "@/hooks/queries";
+import { useResidenceCountry } from "@/hooks/useResidenceCountry";
 import { useToday } from "@/hooks/useToday";
 import { genderPlacementProblem } from "@/shared/placement";
 import type { Student } from "@/shared/schemas";
 import { EMPTY_SENSITIVE } from "./sensitiveValues";
+import { EMPTY_IDENTITY } from "./identityValues";
 import {
   makeRegisterSchema,
   STEP_FIELDS,
@@ -115,7 +117,11 @@ function RegisterFlow({
   const years = useAcademicYears();
   const sections = useSections({ pageSize: 200 });
   const register = useRegisterStudent();
-  const schema = useMemo(() => makeRegisterSchema(today), [today]);
+  const residence = useResidenceCountry();
+  const schema = useMemo(
+    () => makeRegisterSchema(today, residence),
+    [today, residence],
+  );
   const [step, setStep] = useState(0);
   const [enrolled, setEnrolled] = useState<Student | null>(null);
 
@@ -123,6 +129,10 @@ function RegisterFlow({
   const yearName =
     years.data?.find((y) => y.id === scope.academicYearId)?.name ?? "";
   const canSensitive = usePermission("update", "student_sensitive", {
+    branchId: scope.branchId,
+  });
+
+  const canIdentity = usePermission("update", "student_identity", {
     branchId: scope.branchId,
   });
 
@@ -138,6 +148,7 @@ function RegisterFlow({
       phone: "",
       notes: "",
       ...EMPTY_SENSITIVE,
+      ...EMPTY_IDENTITY,
       guardians: [],
       stageId: "",
       gradeId: "",
@@ -177,6 +188,7 @@ function RegisterFlow({
     const student = await register.mutateAsync(
       toRegisterInput(values, scope.academicYearId, {
         includeSensitive: canSensitive,
+        includeIdentity: canIdentity,
       }),
     );
     await onEnrolled?.(student);
@@ -250,7 +262,13 @@ function RegisterFlow({
           className="gap-6"
         >
           <StepIndicator step={step} />
-          {step === 0 && <StepStudent canSensitive={canSensitive} />}
+          {step === 0 && (
+            <StepStudent
+              canSensitive={canSensitive}
+              canIdentity={canIdentity}
+              residenceCountry={residence}
+            />
+          )}
           {step === 1 && <StepGuardians />}
           {step === 2 && <StepPlacement branch={branch} yearName={yearName} />}
           {step === LAST && (

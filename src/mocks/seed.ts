@@ -59,6 +59,8 @@ export type SeedScenarios = {
   guardianWithThreeChildren: Id;
   /** Has a StudentSensitive row (allergy, chronic condition, pickup restriction…). */
   sensitiveStudent: Id;
+  /** Identity: all counted fields filled / an expired document / one expiring in 30 days / none. */
+  identity: { complete: Id; expired: Id; expiring: Id; empty: Id };
   withdrawnStudent: Id;
   transferredStudent: Id;
   overdueStudent: Id;
@@ -101,6 +103,8 @@ const ALL_RESOURCES: Resource[] = [
   "academic",
   "students",
   "student_sensitive",
+  "student_identity",
+  "external_platform",
   "guardians",
   "enrollments",
   "fees",
@@ -144,6 +148,8 @@ const ROLE_DEFS: RoleDef[] = [
       ["academic", ["view", "create", "update"]],
       ["students", ["view", "create", "update", "export"]],
       ["student_sensitive", ["view"]],
+      ["student_identity", ["view", "update", "export"]],
+      ["external_platform", ["view", "update"]],
       ["guardians", ["view", "create", "update"]],
       ["enrollments", ["view", "create", "update", "approve"]],
       ["fees", ["view", "approve"]],
@@ -164,6 +170,7 @@ const ROLE_DEFS: RoleDef[] = [
       ["academic", ["view"]],
       ["students", ["view", "create", "update", "export"]],
       ["student_sensitive", ["view"]],
+      ["student_identity", ["view"]],
       ["guardians", ["view", "create", "update"]],
       ["enrollments", ["view", "create", "update"]],
       ["fees", ["view"]],
@@ -200,6 +207,8 @@ const ROLE_DEFS: RoleDef[] = [
       ["academic", ["view"]],
       ["students", ["view", "create", "update", "export"]],
       ["student_sensitive", ["view", "update"]],
+      ["student_identity", ["view", "update", "export"]],
+      ["external_platform", ["view"]],
       ["guardians", ["view", "create", "update"]],
       ["enrollments", ["view", "create", "update"]],
       ["attendance", ["view", "create", "update"]],
@@ -299,6 +308,7 @@ export function buildSeed(): Seed {
       referenceCurrency: "SAR",
       timezone: "Asia/Riyadh",
       defaultCountryCode: "966",
+      country: "SA",
       ...base("2025-06-01"),
     },
     currencies: [
@@ -364,6 +374,7 @@ export function buildSeed(): Seed {
     paymentSequences: {},
     studentSequence: 0,
     studentSensitive: [],
+    studentIdentity: [],
   };
 
   const opCtx = (actorId: Id, date: IsoDate, h = 10, m = 0): OpContext => ({
@@ -395,6 +406,7 @@ export function buildSeed(): Seed {
       operatingCurrency,
       timezone: null,
       defaultCountryCode: null,
+      country: null,
       ...base("2025-06-01"),
       archivedAt: null,
     };
@@ -1343,6 +1355,56 @@ export function buildSeed(): Seed {
       ...base("2026-08-20", affairs.id),
     });
   }
+  /* identity data: a third complete, a third partial, a third missing */
+  const saudiId = (prefix: "1" | "2", n: number) => {
+    const body = `${prefix}${String(n).padStart(8, "0")}`;
+    let sum = 0;
+    for (let i = 0; i < 9; i++) {
+      const d = Number(body[i]);
+      sum += i % 2 === 0 ? (d * 2 > 9 ? d * 2 - 9 : d * 2) : d;
+    }
+    return `${body}${(10 - (sum % 10)) % 10}`;
+  };
+  const placesOfBirth = ["الرياض", "جدة", "الدمام", "المدينة المنورة"];
+  const identityEmpty = db.students[5]?.id ?? "";
+  const identityScenario = {
+    complete: "",
+    expired: "",
+    expiring: "",
+    empty: identityEmpty,
+  };
+  db.students.forEach((st, i) => {
+    if (i % 3 === 2 || st.id === identityEmpty) return;
+    const complete = i % 3 === 0;
+    const foreign = i % 11 === 0;
+    const issue = `${2019 + (i % 6)}-0${1 + (i % 8)}-1${i % 9}` as IsoDate;
+    let expiry: IsoDate | null =
+      `${2031 + (i % 4)}-0${1 + (i % 8)}-1${i % 9}` as IsoDate;
+    if (i === 9) expiry = addDays(SEED_TODAY, -20); // expired
+    if (i === 12) expiry = addDays(SEED_TODAY, 30); // expiring soon
+    if (i === 9) identityScenario.expired = st.id;
+    if (i === 12) identityScenario.expiring = st.id;
+    if (complete && !identityScenario.complete)
+      identityScenario.complete = st.id;
+    db.studentIdentity.push({
+      id: newId(),
+      studentId: st.id,
+      nationality: foreign ? "SD" : "SA",
+      documentType: foreign ? "passport" : "national_id",
+      documentNumber: foreign
+        ? `P${100000 + i}`
+        : saudiId("1", 10_000_000 + i * 37),
+      issueDate: complete || i % 2 === 0 ? issue : null,
+      expiryDate: expiry,
+      issuePlace: complete ? "الرياض" : null,
+      placeOfBirth:
+        complete || i % 4 === 1 ? (placesOfBirth[i % 4] ?? null) : null,
+      motherFullName: complete
+        ? `${rng.pick(femaleNames)} ${rng.pick(maleNames)} ${rng.pick(familyNames)}`
+        : null,
+      ...base("2026-08-25", affairs.id),
+    });
+  });
   const alwaysFull = new Set([
     partialPaymentStudent,
     fullyPaidStudent,
@@ -1710,6 +1772,7 @@ export function buildSeed(): Seed {
       currentYear: curYear.id,
       guardianWithThreeChildren: threeKids.guardian.id,
       sensitiveStudent,
+      identity: identityScenario,
       withdrawnStudent,
       transferredStudent,
       overdueStudent,

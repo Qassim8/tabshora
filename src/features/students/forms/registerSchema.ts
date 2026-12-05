@@ -5,11 +5,29 @@ import {
   IsoDate,
   PickupRestriction,
   hasSensitiveContent,
+  type CountryCode,
   type RegisterStudentInput,
 } from "@/shared/schemas";
 import { toRegisterGuardian } from "./guardianEntry";
 import { NAME_FIELDS, NAME_SHAPE, nameValuesToParts } from "./nameValues";
 import { valuesToSensitive } from "./sensitiveValues";
+import {
+  hasIdentityContent,
+  identityIssues,
+  valuesToIdentity,
+  type IdentityValues,
+} from "./identityValues";
+
+const IDENTITY_NAMES = [
+  "nationality",
+  "documentType",
+  "documentNumber",
+  "issueDate",
+  "expiryDate",
+  "issuePlace",
+  "placeOfBirth",
+  "motherFullName",
+] as const;
 
 const present =
   <T>() =>
@@ -17,7 +35,10 @@ const present =
     v !== null;
 
 /** The registration form's values, step by step (analysis doc §5.3). */
-export const makeRegisterSchema = (today: IsoDate) =>
+export const makeRegisterSchema = (
+  today: IsoDate,
+  residenceCountry: CountryCode = "SA",
+) =>
   z
     .object({
       /* step 1: the student */
@@ -35,6 +56,15 @@ export const makeRegisterSchema = (today: IsoDate) =>
       medications: z.string().trim(),
       pickupRestrictions: z.array(PickupRestriction),
       otherNotes: z.string().trim(),
+      /* optional identity data (never blocks registration unless wrong) */
+      nationality: z.string(),
+      documentType: z.string(),
+      documentNumber: z.string(),
+      issueDate: IsoDate.nullable(),
+      expiryDate: IsoDate.nullable(),
+      issuePlace: z.string(),
+      placeOfBirth: z.string(),
+      motherFullName: z.string(),
       /* step 2: guardians */
       guardians: z
         .array(GuardianEntry)
@@ -52,6 +82,15 @@ export const makeRegisterSchema = (today: IsoDate) =>
       confirmDuplicateStudent: z.boolean(),
     })
     .superRefine((v, ctx) => {
+      for (const issue of identityIssues(
+        v as unknown as IdentityValues,
+        residenceCountry,
+      ))
+        ctx.addIssue({
+          code: "custom",
+          path: [issue.path],
+          message: issue.message,
+        });
       if (v.birthDate && v.birthDate > today)
         ctx.addIssue({
           code: "custom",
@@ -81,6 +120,7 @@ export const STEP_FIELDS: readonly (readonly (keyof RegisterFormInput)[])[] = [
     "phone",
     "notes",
     "pickupRestrictions",
+    ...IDENTITY_NAMES,
   ],
   ["guardians"],
   ["sectionId", "startDate"],
@@ -90,11 +130,16 @@ export const STEP_FIELDS: readonly (readonly (keyof RegisterFormInput)[])[] = [
 export function toRegisterInput(
   v: RegisterFormValues,
   academicYearId: string,
-  options: { includeSensitive: boolean },
+  options: { includeSensitive: boolean; includeIdentity: boolean },
 ): RegisterStudentInput {
   const blank = (s: string) => (s === "" ? null : s);
   const sensitive = options.includeSensitive ? valuesToSensitive(v) : null;
   const hasSensitive = hasSensitiveContent(sensitive);
+  const identityValues = v as unknown as IdentityValues;
+  const identity =
+    options.includeIdentity && hasIdentityContent(identityValues)
+      ? valuesToIdentity(identityValues)
+      : null;
   return {
     student: {
       ...nameValuesToParts(v),
@@ -111,6 +156,7 @@ export function toRegisterInput(
       startDate: v.startDate,
     },
     sensitive: hasSensitive ? sensitive : null,
+    identity,
     confirmDuplicateStudent: v.confirmDuplicateStudent,
   };
 }

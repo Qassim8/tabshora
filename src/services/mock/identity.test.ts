@@ -1,0 +1,341 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Id, UpdateStudentIdentityInput } from "@/shared/schemas";
+import { AppError } from "@/shared/errors";
+import { resetDb } from "@/mocks/db";
+import { SEED_NOW, type Seed } from "@/mocks/seed";
+import type { MockDb } from "@/mocks/types";
+import { createMockServices } from ".";
+
+let seed: Seed;
+let db: MockDb;
+let actor: Id | null;
+let svc: ReturnType<typeof createMockServices>;
+
+const as = (who: keyof Seed["users"]) => {
+  actor = seed.users[who];
+};
+const year = () => seed.scenarios.currentYear;
+const expectCode = async (p: Promise<unknown>, code: AppError["code"]) => {
+  const err = await p.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(AppError);
+  expect((err as AppError).code).toBe(code);
+};
+
+beforeEach(() => {
+  seed = resetDb();
+  db = seed.db;
+  svc = createMockServices({
+    getDb: () => db,
+    getActorId: () => actor,
+    minDelay: 0,
+    maxDelay: 0,
+    now: () => new Date(SEED_NOW),
+  });
+  as("owner");
+});
+
+const rowOf = (studentId: Id) => {
+  const row = db.studentIdentity.find((r) => r.studentId === studentId);
+  if (!row) throw new Error("seed: no identity row");
+  return row;
+};
+const branchOf = (studentId: Id) =>
+  db.enrollments.find((e) => e.studentId === studentId && e.status === "active")
+    ?.branchId ?? null;
+
+const input = (
+  over: Partial<UpdateStudentIdentityInput> = {},
+): UpdateStudentIdentityInput => ({
+  nationality: "SA",
+  documentType: "national_id",
+  documentNumber: "1000000009",
+  issueDate: "2022-01-10",
+  expiryDate: null,
+  issuePlace: "الرياض",
+  placeOfBirth: "الرياض",
+  motherFullName: "سارة أحمد الحربي",
+  ...over,
+});
+
+describe("student identity data", () => {
+  const sid = () => seed.scenarios.identity.complete;
+
+  it("is returned only by getIdentity, to those holding student_identity", async () => {
+    as("owner");
+    expect((await svc.students.getIdentity(sid()))?.documentNumber).toBe(
+      rowOf(sid()).documentNumber,
+    );
+    for (const who of ["teacher", "accountant"] as const) {
+      as(who);
+      await expectCode(svc.students.getIdentity(sid()), "forbidden");
+    }
+  });
+
+  it("never travels in student or guardian reads for users without the permission", async () => {
+    const row = rowOf(sid());
+    const secrets = [row.documentNumber ?? "", row.motherFullName ?? ""];
+    expect(secrets.every((s) => s.length > 3)).toBe(true);
+    for (const who of ["teacher", "accountant"] as const) {
+      as(who);
+      const json: string[] = [];
+      const grab = async (p: Promise<unknown>) => {
+        try {
+          json.push(JSON.stringify(await p));
+        } catch {
+          // not visible at all: also fine
+        }
+      };
+      await grab(svc.students.get(sid()));
+      await grab(
+        svc.students.list({
+          branchId: null,
+          academicYearId: year(),
+          pageSize: 200,
+        }),
+      );
+      for (const text of json) {
+        for (const secret of secrets) expect(text).not.toContain(secret);
+        expect(text).not.toContain("documentNumber");
+      }
+    }
+  });
+
+  it("branch manager can view but not update; other branches are out of reach", async () => {
+    const branch = branchOf(sid());
+    const manager = db.userRoles.filter(
+      (r) => r.userId === seed.users.branchManager,
+    );
+    as("branchManager");
+    const inScope = manager.some((r) => r.scopeId === branch);
+    if (inScope) {
+      expect(await svc.students.getIdentity(sid())).not.toBeNull();
+      await expectCode(
+        svc.students.updateIdentity(sid(), input()),
+        "forbidden",
+      );
+    } else {
+      await expectCode(svc.students.getIdentity(sid()), "forbidden");
+    }
+    as("studentAffairs"); // Jeddah only
+    const elsewhere = db.students.find(
+      (s) => branchOf(s.id) !== seed.scenarios.branches.jeddah,
+    );
+    if (!elsewhere) throw new Error("seed");
+    await expectCode(svc.students.getIdentity(elsewhere.id), "forbidden");
+  });
+
+  it("rejects a wrong Saudi number and stores the normalised one", async () => {
+    as("owner");
+    await expectCode(
+      svc.students.updateIdentity(
+        sid(),
+        input({ documentNumber: "3000000009" }),
+      ),
+      "validation",
+    );
+    await expectCode(
+      svc.students.updateIdentity(sid(), input({ documentNumber: "123" })),
+      "validation",
+    );
+    const saved = await svc.students.updateIdentity(
+      sid(),
+      input({ documentNumber: "١٠٠٠ ٠٠٠٠ ٠٩" }),
+    );
+    expect(saved.documentNumber).toBe("1000000009");
+  });
+
+  it("applies the holder's country rules to other nationalities", async () => {
+    as("owner");
+    // A Sudanese passport follows the generic rule, not the Saudi one.
+    const saved = await svc.students.updateIdentity(
+      sid(),
+      input({
+        nationality: "SD",
+        documentType: "passport",
+        documentNumber: "p123456",
+      }),
+    );
+    expect(saved.documentNumber).toBe("P123456");
+  });
+
+  it("audits that identity changed without storing the values", async () => {
+    as("owner");
+    const before = db.auditLogs.length;
+    await svc.students.updateIdentity(
+      sid(),
+      input({ documentNumber: "1000000009", motherFullName: "اسم جديد للأم" }),
+    );
+    const added = db.auditLogs.slice(before);
+    expect(added.map((l) => l.action)).toEqual(["student.identity.update"]);
+    const text = JSON.stringify(added);
+    expect(text).not.toContain("1000000009");
+    expect(text).not.toContain("اسم جديد للأم");
+    expect(text).toContain("motherFullName");
+  });
+
+  it("warns about a document held by another student, within the caller's scope", async () => {
+    as("owner");
+    const a = rowOf(sid());
+    const other = db.students.find(
+      (s) => s.id !== sid() && !db.studentIdentity.some((r) => r.studentId === s.id),
+    );
+    if (!other || !a.documentNumber || !a.documentType)
+      throw new Error("seed");
+    const doc = {
+      nationality: a.nationality,
+      documentType: a.documentType,
+      documentNumber: a.documentNumber,
+    };
+    const found = await svc.students.checkDocumentDuplicate({
+      ...doc,
+      excludeStudentId: other.id,
+    });
+    expect(found.matches.map((m) => m.id)).toEqual([sid()]);
+    // The same student does not match themselves.
+    const self = await svc.students.checkDocumentDuplicate({
+      ...doc,
+      excludeStudentId: sid(),
+    });
+    expect(self.matches).toEqual([]);
+    // Spacing and Arabic digits do not hide a duplicate.
+    const loose = await svc.students.checkDocumentDuplicate({
+      ...doc,
+      documentNumber: ` ${a.documentNumber.toLowerCase()} `,
+    });
+    expect(loose.matches).toHaveLength(1);
+  });
+
+  it("only counts duplicates held outside the caller's branch", async () => {
+    const a = db.studentIdentity.find(
+      (r) =>
+        r.documentNumber !== null &&
+        branchOf(r.studentId) === seed.scenarios.branches.riyadh,
+    );
+    if (!a) throw new Error("seed: no Riyadh identity row");
+    as("studentAffairs"); // Jeddah only
+    const res = await svc.students.checkDocumentDuplicate({
+      nationality: a.nationality,
+      documentType: a.documentType,
+      documentNumber: a.documentNumber,
+    });
+    expect(res.matches).toEqual([]);
+    expect(res.hiddenCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it("registers a student with identity only for those who may update it", async () => {
+    as("owner");
+    const section = db.sections.find(
+      (s) =>
+        s.academicYearId === year() &&
+        s.archivedAt === null &&
+        s.gender !== "boys",
+    );
+    if (!section) throw new Error("seed");
+    const st = await svc.students.register({
+      student: {
+        firstName: "ليان",
+        fatherName: "محمد",
+        grandfatherName: null,
+        familyName: "الحربي",
+        gender: "female",
+        birthDate: "2020-03-14",
+        phone: null,
+        photoUrl: null,
+        notes: null,
+      },
+      guardians: [
+        {
+          guardian: {
+            mode: "new",
+            confirmDuplicatePhone: false,
+            data: {
+              fullName: "محمد سعد الحربي",
+              phone: "0509990001",
+              altPhone: null,
+              email: null,
+              address: null,
+              preferredContact: "whatsapp",
+            },
+          },
+          relation: "father",
+          isPayer: true,
+          isPrimaryContact: false,
+        },
+      ],
+      placement: {
+        academicYearId: year(),
+        sectionId: section.id,
+        startDate: "2026-09-01",
+      },
+      identity: input(),
+    });
+    expect(rowOf(st.id).documentNumber).toBe("1000000009");
+  });
+});
+
+describe("guardian identity data", () => {
+  const gid = () => seed.scenarios.guardianWithThreeChildren;
+
+  it("is saved by those who may update identity and hidden from everyone else", async () => {
+    as("owner");
+    await svc.guardians.update(gid(), {
+      nationality: "SA",
+      documentType: "national_id",
+      documentNumber: "1000000009",
+    });
+    const owner = await svc.guardians.get(gid());
+    expect(owner.guardian.documentNumber).toBe("1000000009");
+
+    as("accountant");
+    const json: string[] = [];
+    for (const p of [svc.guardians.get(gid()), svc.guardians.list({})]) {
+      try {
+        json.push(JSON.stringify(await p));
+      } catch {
+        // no access at all: fine
+      }
+    }
+    for (const text of json) {
+      expect(text).not.toContain("1000000009");
+      expect(text).not.toContain("documentNumber");
+    }
+  });
+
+  it("cannot be written without student_identity:update", async () => {
+    as("accountant");
+    await expect(
+      svc.guardians.update(gid(), { documentNumber: "1000000009" }),
+    ).rejects.toBeInstanceOf(AppError);
+    expect(
+      db.guardians.find((g) => g.id === gid())?.documentNumber,
+    ).toBeUndefined();
+  });
+
+  it("keeps the number out of the audit log", async () => {
+    as("owner");
+    const before = db.auditLogs.length;
+    await svc.guardians.update(gid(), {
+      nationality: "SA",
+      documentType: "national_id",
+      documentNumber: "1000000009",
+    });
+    const text = JSON.stringify(db.auditLogs.slice(before));
+    expect(text).not.toContain("1000000009");
+    expect(text).toContain("guardian.identity.update");
+  });
+
+  it("rejects a malformed guardian ID", async () => {
+    as("owner");
+    await expectCode(
+      svc.guardians.update(gid(), {
+        nationality: "SA",
+        documentType: "national_id",
+        documentNumber: "55",
+      }),
+      "validation",
+    );
+  });
+});

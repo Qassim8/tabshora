@@ -1,7 +1,10 @@
+import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
+import { usePermission } from "@/auth/usePermission";
+import { Combobox } from "@/components/ui/combobox";
 import { FormField } from "@/components/ui/form-field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { Input } from "@/components/ui/input";
@@ -15,9 +18,21 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useUpdateGuardian } from "@/hooks/queries";
-import { preferredContactLabels } from "@/shared/labels";
-import { formatPhoneDisplay, normalizePhone } from "@/shared/phone";
-import { PreferredContact, type Guardian } from "@/shared/schemas";
+import { useResidenceCountry } from "@/hooks/useResidenceCountry";
+import { COUNTRY_OPTIONS } from "@/shared/countries";
+import { checkDocument } from "@/shared/identity";
+import { documentTypeLabels, preferredContactLabels } from "@/shared/labels";
+import {
+  formatPhoneDisplay,
+  normalizePhone,
+  toWesternDigits,
+} from "@/shared/phone";
+import {
+  DocumentType,
+  PreferredContact,
+  type CountryCode,
+  type Guardian,
+} from "@/shared/schemas";
 
 const Schema = z.object({
   fullName: z.string().trim().min(2, "اكتب اسم ولي الأمر"),
@@ -41,6 +56,9 @@ const Schema = z.object({
     ),
   address: z.string().trim(),
   preferredContact: PreferredContact,
+  nationality: z.string(),
+  documentType: z.string(),
+  documentNumber: z.string().trim(),
 });
 type Values = z.infer<typeof Schema>;
 
@@ -57,8 +75,33 @@ export function EditGuardianSheet({
   onOpenChange,
 }: EditGuardianSheetProps) {
   const update = useUpdateGuardian();
+  const canIdentity = usePermission("update", "student_identity");
+  const residence = useResidenceCountry();
+  const schema = useMemo(
+    () =>
+      Schema.superRefine((v, ctx) => {
+        if (!canIdentity || !v.documentNumber) return;
+        if (!v.documentType) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["documentType"],
+            message: "اختر نوع الوثيقة",
+          });
+          return;
+        }
+        const { errors } = checkDocument({
+          documentType: v.documentType as DocumentType,
+          documentNumber: v.documentNumber,
+          nationality: (v.nationality || null) as CountryCode | null,
+          residenceCountry: residence,
+        });
+        for (const message of errors)
+          ctx.addIssue({ code: "custom", path: ["documentNumber"], message });
+      }),
+    [canIdentity, residence],
+  );
   const form = useForm<Values>({
-    resolver: zodResolver(Schema),
+    resolver: zodResolver(schema),
     defaultValues: {
       fullName: guardian.fullName,
       phone: formatPhoneDisplay(guardian.phone),
@@ -66,6 +109,9 @@ export function EditGuardianSheet({
       email: guardian.email ?? "",
       address: guardian.address ?? "",
       preferredContact: guardian.preferredContact,
+      nationality: guardian.nationality ?? "",
+      documentType: guardian.documentType ?? "",
+      documentNumber: guardian.documentNumber ?? "",
     },
   });
   const blank = (s: string) => (s === "" ? null : s);
@@ -86,6 +132,14 @@ export function EditGuardianSheet({
             email: blank(v.email),
             address: blank(v.address),
             preferredContact: v.preferredContact,
+            // Sent only by those allowed to; the service refuses it otherwise.
+            ...(canIdentity
+              ? {
+                  nationality: (v.nationality || null) as CountryCode | null,
+                  documentType: (v.documentType || null) as DocumentType | null,
+                  documentNumber: blank(v.documentNumber),
+                }
+              : {}),
           },
         });
         toast.success("تم حفظ بيانات ولي الأمر");
@@ -153,6 +207,70 @@ export function EditGuardianSheet({
         label="العنوان"
         render={({ field, a11y }) => <Textarea {...field} {...a11y} rows={2} />}
       />
+      {canIdentity && (
+        <fieldset className="grid gap-4">
+          <legend className="mb-1 text-small font-medium">بيانات الهوية</legend>
+          <div className="grid gap-5 sm:grid-cols-3">
+            <FormField
+              control={form.control}
+              name="nationality"
+              label="الجنسية"
+              render={({ field, a11y }) => (
+                <Combobox
+                  {...a11y}
+                  value={field.value || null}
+                  onChange={(code) => field.onChange(code ?? "")}
+                  options={COUNTRY_OPTIONS}
+                  clearable
+                  placeholder="اختر الجنسية"
+                  searchPlaceholder="ابحث عن دولة"
+                  emptyText="لا توجد دولة بهذا الاسم"
+                />
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="documentType"
+              label="نوع الوثيقة"
+              render={({ field, a11y }) => (
+                <Select
+                  value={field.value || undefined}
+                  onValueChange={field.onChange}
+                >
+                  <SelectTrigger {...a11y} className="w-full">
+                    <SelectValue placeholder="اختر" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DocumentType.options.map((o) => (
+                      <SelectItem key={o} value={o}>
+                        {documentTypeLabels[o]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="documentNumber"
+              label="رقم الوثيقة"
+              render={({ field, a11y }) => (
+                <Input
+                  {...field}
+                  {...a11y}
+                  dir="ltr"
+                  className="text-end"
+                  autoComplete="off"
+                  onChange={(e) => {
+                    e.target.value = toWesternDigits(e.target.value);
+                    field.onChange(e);
+                  }}
+                />
+              )}
+            />
+          </div>
+        </fieldset>
+      )}
     </FormSheet>
   );
 }

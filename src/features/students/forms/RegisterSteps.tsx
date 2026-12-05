@@ -38,10 +38,12 @@ import { NameFields } from "./NameFields";
 import { nameValuesToParts } from "./nameValues";
 import { normalizePhone } from "@/shared/phone";
 import { hasSensitiveContent } from "@/shared/schemas";
+import { IdentityFields } from "./IdentityFields";
 import { SensitiveFields } from "./SensitiveFields";
 import { valuesToSensitive } from "./sensitiveValues";
 import type {
   Branch,
+  CountryCode,
   GenderPolicy,
   IsoDate,
   SectionListItem,
@@ -53,7 +55,15 @@ import type { RegisterFormInput } from "./registerSchema";
 
 /* ---------- step 1: the student ---------- */
 
-export function StepStudent({ canSensitive }: { canSensitive: boolean }) {
+export function StepStudent({
+  canSensitive,
+  canIdentity,
+  residenceCountry,
+}: {
+  canSensitive: boolean;
+  canIdentity: boolean;
+  residenceCountry: CountryCode;
+}) {
   const { control } = useFormContext<RegisterFormInput>();
   const [firstName, fatherName, grandfatherName, familyName, birthDate] =
     useWatch({
@@ -171,6 +181,14 @@ export function StepStudent({ canSensitive }: { canSensitive: boolean }) {
           description="اختيارية. تظهر فقط للمخولين. مثل: حساسية، مرض مزمن، أدوية، قيود استلام الطالب."
         >
           <SensitiveFields />
+        </CollapsibleSection>
+      )}
+      {canIdentity && (
+        <CollapsibleSection
+          title="بيانات الهوية"
+          description="اختيارية ولا تمنع التسجيل. تظهر فقط للمخولين، ويمكن إكمالها لاحقاً من ملف الطالب."
+        >
+          <IdentityFields residenceCountry={residenceCountry} />
         </CollapsibleSection>
       )}
     </div>
