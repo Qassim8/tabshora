@@ -4,6 +4,11 @@
  * Every method is async and enforces the caller's permissions and scope.
  */
 import type {
+  Enrollment,
+  ReenrollStudentInput,
+  SettlementPreview,
+  TransferStudentInput,
+  WithdrawStudentInput,
   AccountStanding,
   AcademicYear,
   AttendanceSheet,
@@ -213,6 +218,52 @@ export interface StudentsRepository {
   setPayer(studentId: Id, guardianId: Id): Promise<void>;
 }
 
+/* ---------- enrollments: transfer, withdrawal, re-enrollment ---------- */
+
+export type SettlementParams = {
+  studentId: Id;
+  academicYearId: Id;
+  kind: "transfer" | "withdraw";
+  /** Transfer: first day in the new section. Withdrawal: last day enrolled. */
+  date: IsoDate;
+  /** Transfer only: the destination branch (currency warning). */
+  targetBranchId: Id | null;
+};
+
+export interface EnrollmentsRepository {
+  /**
+   * What happens to the charges of the open enrollment. Needs the fees
+   * module and `fees:view` in its branch. Read only.
+   */
+  previewSettlement(params: SettlementParams): Promise<SettlementPreview>;
+  /**
+   * Closes the open enrollment and opens one in the target section, in one
+   * transaction, cancelling the chosen future charges. Needs
+   * `enrollments:update` in both branches (and `fees:cancel` to cancel).
+   * Returns the new enrollment.
+   */
+  transfer(
+    studentId: Id,
+    academicYearId: Id,
+    input: TransferStudentInput,
+  ): Promise<Enrollment>;
+  /**
+   * Closes the enrollment as withdrawn and marks the student, in one
+   * transaction. Needs `enrollments:update` and `students:update`.
+   * Returns the closed enrollment.
+   */
+  withdraw(
+    studentId: Id,
+    academicYearId: Id,
+    input: WithdrawStudentInput,
+  ): Promise<Enrollment>;
+  /**
+   * New enrollment for a withdrawn student (the old one is not revived).
+   * Needs `enrollments:create` and `students:update` in the section's branch.
+   */
+  reenroll(studentId: Id, input: ReenrollStudentInput): Promise<Enrollment>;
+}
+
 export interface AttachmentsRepository {
   /**
    * Stores a JPG/PNG (at most ATTACHMENT_MAX_BYTES). Needs permission to
@@ -380,6 +431,7 @@ export interface Services {
   school: SchoolRepository;
   academic: AcademicRepository;
   students: StudentsRepository;
+  enrollments: EnrollmentsRepository;
   platforms: PlatformsRepository;
   attachments: AttachmentsRepository;
   guardians: GuardiansRepository;

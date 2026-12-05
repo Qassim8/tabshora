@@ -12,3 +12,4 @@ export * from "./views";
 export * from "./identity";
 export * from "./attachments";
 export * from "./platforms";
+export * from "./lifecycle";

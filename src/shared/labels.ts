@@ -1,5 +1,7 @@
 import type {
   AccountStanding,
+  SettlementKind,
+  WithdrawalReason,
   AdjustmentKind,
   AttendanceStatus,
   ChargeStatus,
@@ -60,6 +62,22 @@ export const enrollmentStatusLabels: Record<EnrollmentStatus, string> = {
   withdrawn: "منسحب",
   promoted: "مُرفّع",
   graduated: "متخرج",
+};
+
+export const withdrawalReasonLabels: Record<WithdrawalReason, string> = {
+  relocation: "انتقال الأسرة إلى مدينة أخرى",
+  other_school: "الانتقال إلى مدرسة أخرى",
+  financial: "أسباب مالية",
+  academic: "أسباب دراسية",
+  health: "أسباب صحية",
+  other: "سبب آخر",
+};
+
+export const settlementKindLabels: Record<SettlementKind, string> = {
+  settled: "مسدَّد",
+  debt: "يبقى ديناً",
+  future: "قسط مستقبلي",
+  prepaid: "مدفوع مقدماً عن فترة بعد الانسحاب",
 };
 
 export const guardianRelationLabels: Record<GuardianRelation, string> = {
@@ -216,7 +234,10 @@ export const auditActionLabels: Record<string, string> = {
   "platform.registration.entered": "سجّل إدخال طالب في منصة خارجية",
   "platform.registration.needs_fix": "علّم طالباً بأنه يحتاج تصحيحاً في منصة خارجية",
   "platform.registration.pending": "أعاد طالباً إلى «لم يُدخل» في منصة خارجية",
-  "enrollment.transfer": "نقل طالباً إلى فرع آخر",
+  "enrollment.transfer": "نقل طالباً إلى شعبة أو فرع آخر",
+  "enrollment.reenroll": "أعاد قيد طالب منسحب",
+  "student.export": "صدّر سجل الطلاب إلى Excel",
+  "student.import": "استورد طلاباً من ملف Excel",
   "enrollment.withdraw": "سجّل انسحاب طالب",
   "charge.adjust": "أضاف خصماً أو غرامة على قسط",
   "charge.cancel": "ألغى قسطاً",

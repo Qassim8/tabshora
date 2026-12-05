@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AlertTriangleIcon, PencilIcon } from "lucide-react";
 import { usePermission } from "@/auth/usePermission";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,8 @@ type StudentHeaderProps = {
   academicYearId: string | null;
   canEdit: boolean;
   onEdit: () => void;
+  /** Lifecycle buttons (transfer, withdrawal, re-enrollment). */
+  actions?: ReactNode;
 };
 
 /** Name, number, status and where the student is placed in the selected year. */
@@ -20,6 +23,7 @@ export function StudentHeader({
   academicYearId,
   canEdit,
   onEdit,
+  actions,
 }: StudentHeaderProps) {
   const { student, enrollments } = detail;
   const branchId =
@@ -33,8 +37,10 @@ export function StudentHeader({
   const hasPickupRestrictions =
     (sensitive.data?.pickupRestrictions.length ?? 0) > 0;
   const hasAllergies = Boolean(sensitive.data?.allergies);
+  // After a transfer the year has two enrollments: the open one first.
+  const inYear = enrollments.filter((e) => e.academicYearId === academicYearId);
   const current =
-    enrollments.find((e) => e.academicYearId === academicYearId) ?? null;
+    inYear.find((e) => e.status === "active") ?? inYear[0] ?? null;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
@@ -83,12 +89,15 @@ export function StudentHeader({
           </p>
         </div>
       </div>
-      {canEdit && (
-        <WriteButton variant="outline" onClick={onEdit}>
-          <PencilIcon />
-          تعديل البيانات
-        </WriteButton>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {canEdit && (
+          <WriteButton variant="outline" onClick={onEdit}>
+            <PencilIcon />
+            تعديل البيانات
+          </WriteButton>
+        )}
+        {actions}
+      </div>
     </div>
   );
 }

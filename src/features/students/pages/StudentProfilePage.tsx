@@ -14,6 +14,10 @@ import { GuardiansTab } from "../components/GuardiansTab";
 import { NotesTab } from "../components/NotesTab";
 import { OverviewTab } from "../components/OverviewTab";
 import { StudentHeader } from "../components/StudentHeader";
+import {
+  StudentLifecycleActions,
+  WithdrawnNotice,
+} from "../components/StudentLifecycleActions";
 import { EditStudentSheet } from "../forms/EditStudentSheet";
 
 const TABS = [
@@ -31,7 +35,8 @@ export default function StudentProfilePage() {
   const student = useStudent(studentId);
   const academicYearId = useAppContext((s) => s.academicYearId);
   const canUpdate = usePermission("update", "students");
-  const canFees = usePermission("view", "fees");
+  const feesOn = useModule("fees");
+  const canFees = usePermission("view", "fees") && feesOn;
   const identityOn = useModule("identity");
   const canIdentity = usePermission("view", "student_identity") && identityOn;
   const [editing, setEditing] = useState(false);
@@ -61,10 +66,13 @@ export default function StudentProfilePage() {
         notFound={{ title: "الطالب غير موجود", backTo: "/students" }}
       >
         {(detail) => {
+          const inYear = detail.enrollments.filter(
+            (e) => e.academicYearId === academicYearId,
+          );
           const placement =
-            detail.enrollments.find(
-              (e) => e.academicYearId === academicYearId,
-            ) ?? detail.enrollments[0];
+            inYear.find((e) => e.status === "active") ??
+            inYear[0] ??
+            detail.enrollments[0];
           return (
             <>
               <StudentHeader
@@ -72,7 +80,14 @@ export default function StudentProfilePage() {
                 academicYearId={academicYearId}
                 canEdit={canUpdate}
                 onEdit={() => setEditing(true)}
+                actions={
+                  <StudentLifecycleActions
+                    detail={detail}
+                    academicYearId={academicYearId}
+                  />
+                }
               />
+              <WithdrawnNotice detail={detail} />
               <Tabs
                 value={tab}
                 onValueChange={(t) =>

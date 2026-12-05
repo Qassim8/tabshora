@@ -130,6 +130,22 @@ export function createKernel(opts: MockOptions) {
       throw moduleDisabled(moduleLabel(key));
   }
 
+  /**
+   * All or nothing, like a PostgreSQL transaction: the tables are copied
+   * first and put back if `fn` throws anywhere, so a failure half way (or a
+   * rejection after some rows were written) leaves no partial data.
+   */
+  function transaction<T>(fn: () => T): T {
+    const db = opts.getDb();
+    const snapshot = structuredClone(db);
+    try {
+      return fn();
+    } catch (e) {
+      Object.assign(db, snapshot);
+      throw e;
+    }
+  }
+
   /** Grants of any user (to list who may do something). */
   function grantsOf(userId: Id) {
     const db = opts.getDb();
@@ -144,6 +160,7 @@ export function createKernel(opts: MockOptions) {
     access,
     opContext,
     requireModule,
+    transaction,
     today,
     grantsOf,
   };

@@ -15,6 +15,7 @@ import type {
   MovementListParams,
   PaymentListParams,
   SectionListParams,
+  SettlementParams,
   StudentListParams,
 } from "@/services";
 
@@ -49,6 +50,9 @@ export const queryKeys = {
     grades: (s: QueryScope) => ["academic", "grades", s.userId] as const,
     sections: (s: QueryScope, p: Scoped<SectionListParams>) =>
       ["academic", "sections", s, p] as const,
+    /** Sections of a branch other than the selected one (transfer target). */
+    sectionsIn: (s: QueryScope, branchId: Id, academicYearId: Id) =>
+      ["academic", "sections-in", s.userId, branchId, academicYearId] as const,
   },
   students: {
     all: ["students"] as const,
@@ -71,6 +75,11 @@ export const queryKeys = {
       ["students", "phone-check", s, phone] as const,
     duplicateCheck: (s: QueryScope, name: string, birthDate: string) =>
       ["students", "duplicate-check", s.userId, name, birthDate] as const,
+  },
+  enrollments: {
+    all: ["enrollments"] as const,
+    settlement: (s: QueryScope, p: SettlementParams) =>
+      ["enrollments", "settlement", s.userId, p] as const,
   },
   platforms: {
     all: ["platforms"] as const,
