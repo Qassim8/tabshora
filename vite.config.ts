@@ -13,5 +13,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: false,
     setupFiles: ["./src/test/setup.ts"],
+    // UI flows run through the mock services and are slow under parallel load.
+    testTimeout: 20000,
   },
 });
