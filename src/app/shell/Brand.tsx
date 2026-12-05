@@ -6,7 +6,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <Link
       to="/"
-      aria-label="تبشورة: الصفحة الرئيسية"
+      aria-label="طبشورة: الصفحة الرئيسية"
       className="flex items-center rounded-md focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
     >
       {/* The emblem sits at the image's left edge; crop to it when compact. */}

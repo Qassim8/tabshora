@@ -283,7 +283,7 @@ export function buildSeed(): Seed {
   const db: MockDb = {
     school: {
       id: newId(),
-      name: "مدارس تبشورة الأهلية",
+      name: "مدارس طبشورة الأهلية",
       logoUrl: null,
       phone: "0112345678",
       email: "info@tabshora.example",
