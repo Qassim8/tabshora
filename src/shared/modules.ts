@@ -68,3 +68,10 @@ export const isModuleEnabled = (
 export const offersCurrencyChoice = (
   enabled: readonly ModuleKey[] | ReadonlySet<ModuleKey>,
 ): boolean => isModuleEnabled(enabled, "multi_currency");
+
+/** Is this currency shown? Everything with multi-currency; else only `only`. */
+export const visibleCurrency = (
+  multi: boolean,
+  only: string | null,
+  currency: string,
+): boolean => multi || only === null || currency === only;

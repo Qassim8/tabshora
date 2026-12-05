@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from "react-router";
 import { AppContextGate } from "@/auth/AppContextGate";
 import { activeRoutes } from "./navigation";
+import { RequireModule } from "./guards/RequireModule";
 import { RequirePermission } from "./guards/RequirePermission";
 import { AppShell, type RouteHandle } from "./shell/AppShell";
 import RouteError from "./pages/RouteError";
@@ -22,9 +23,11 @@ function toRouteObject(route: AppRoute): RouteObject {
         const { default: Planned } = await import("./pages/Planned");
         return {
           Component: () => (
-            <RequirePermission route={route}>
-              <Planned route={route} />
-            </RequirePermission>
+            <RequireModule route={route}>
+              <RequirePermission route={route}>
+                <Planned route={route} />
+              </RequirePermission>
+            </RequireModule>
           ),
         };
       },
@@ -38,9 +41,11 @@ function toRouteObject(route: AppRoute): RouteObject {
       const { default: Page } = await page();
       return {
         Component: () => (
-          <RequirePermission route={route}>
-            <Page />
-          </RequirePermission>
+          <RequireModule route={route}>
+            <RequirePermission route={route}>
+              <Page />
+            </RequirePermission>
+          </RequireModule>
         ),
       };
     },

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Outlet, useMatches } from "react-router";
 import { UnsavedChangesGuard } from "../guards/UnsavedChangesGuard";
+import { useCommandPalette } from "@/stores/commandPalette";
 import { CommandPalette } from "./CommandPalette";
 import { ContextBar } from "./ContextBar";
 import { Sidebar } from "./Sidebar";
@@ -24,7 +25,8 @@ function useDocumentTitle() {
 
 /** Sidebar + context bar + page. */
 export function AppShell() {
-  const [searchOpen, setSearchOpen] = useState(false);
+  const searchOpen = useCommandPalette((s) => s.open);
+  const setSearchOpen = useCommandPalette((s) => s.setOpen);
   useDocumentTitle();
 
   return (

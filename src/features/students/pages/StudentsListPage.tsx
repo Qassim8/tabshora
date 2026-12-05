@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import { EyeIcon, PencilIcon } from "lucide-react";
 import { usePermission } from "@/auth/usePermission";
@@ -45,7 +45,21 @@ export default function StudentsListPage() {
   const branchName = (id: string | null) =>
     branches.data?.find((b) => b.id === id)?.name ?? "—";
 
-  const [registerOpen, setRegisterOpen] = useState(false);
+  // The dashboard's "تسجيل طالب" arrives here with ?register=1.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wantsRegister = searchParams.get("register") === "1";
+  const [registerOpen, setRegisterOpen] = useState(wantsRegister && canCreate);
+  useEffect(() => {
+    if (!wantsRegister) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("register");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [wantsRegister, canCreate, setSearchParams]);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const students = useStudents({

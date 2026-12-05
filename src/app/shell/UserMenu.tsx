@@ -1,6 +1,15 @@
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { FlaskConicalIcon, LogOutIcon, UserRoundIcon } from "lucide-react";
+import {
+  BlocksIcon,
+  FlaskConicalIcon,
+  LogOutIcon,
+  UserRoundIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+import { setDevModule } from "@/mocks/db";
+import { useEnabledModules } from "@/hooks/useModule";
+import { moduleRegistry } from "@/shared/modules";
 import { dataSource } from "@/services";
 import { useDemoUsers, useMe } from "@/hooks/queries";
 import { useAppContext } from "@/stores/appContext";
@@ -8,6 +17,7 @@ import { runDiscardingChanges } from "@/stores/unsavedChanges";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -74,6 +84,7 @@ export function UserMenu() {
             الملف الشخصي والإعدادات
           </DropdownMenuItem>
           {demoMode && <DevUserSwitch />}
+          {demoMode && <DevModulesSwitch />}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -121,6 +132,38 @@ function DevUserSwitch() {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+/** Development + mock data only: switch product modules on and off (DEC-019). */
+function DevModulesSwitch() {
+  const { enabled } = useEnabledModules();
+  const qc = useQueryClient();
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <BlocksIcon />
+        تفعيل الوحدات (تجريبي)
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-72">
+        {moduleRegistry.map((m) => (
+          <DropdownMenuCheckboxItem
+            key={m.key}
+            checked={enabled.includes(m.key)}
+            disabled={m.key === "core"}
+            // Keep the menu open to flip several at once.
+            onSelect={(e) => e.preventDefault()}
+            onCheckedChange={(on) => {
+              const problem = setDevModule(m.key, on);
+              if (problem) toast.error(problem);
+              else void qc.invalidateQueries();
+            }}
+          >
+            {m.label}
+          </DropdownMenuCheckboxItem>
+        ))}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { usePermission } from "@/auth/usePermission";
+import { useModule } from "@/hooks/useModule";
 import { PageHeader } from "@/components/ui/page-header";
 import { QueryState } from "@/components/ui/query-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -31,7 +32,8 @@ export default function StudentProfilePage() {
   const academicYearId = useAppContext((s) => s.academicYearId);
   const canUpdate = usePermission("update", "students");
   const canFees = usePermission("view", "fees");
-  const canIdentity = usePermission("view", "student_identity");
+  const identityOn = useModule("identity");
+  const canIdentity = usePermission("view", "student_identity") && identityOn;
   const [editing, setEditing] = useState(false);
 
   // The open tab is in the URL, so a link can point at the guardians tab.

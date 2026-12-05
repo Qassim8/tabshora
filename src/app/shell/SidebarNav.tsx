@@ -6,6 +6,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useEnabledModules } from "@/hooks/useModule";
 import { navSections } from "../navigation";
 
 type SidebarNavProps = {
@@ -17,7 +18,8 @@ type SidebarNavProps = {
 
 /** Grouped links the current user may open (§15). */
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
-  const sections = navSections(useGrants());
+  const { enabled } = useEnabledModules();
+  const sections = navSections(useGrants(), { modules: enabled });
 
   return (
     <nav aria-label="القائمة الرئيسية" className="grid gap-5 py-4">

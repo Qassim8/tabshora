@@ -12,6 +12,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useEnabledModules } from "@/hooks/useModule";
 import { navSections } from "../navigation";
 
 const MIN_QUERY = 2;
@@ -28,10 +29,11 @@ type CommandPaletteProps = {
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const navigate = useNavigate();
   const grants = useGrants();
+  const { enabled } = useEnabledModules();
   const [query, setQuery] = useState("");
   const search = useDebouncedValue(query.trim(), 250);
   const searching = search.length >= MIN_QUERY;
-  const canSeeStudents = navSections(grants).some((s) =>
+  const canSeeStudents = navSections(grants, { modules: enabled }).some((s) =>
     s.items.some((i) => i.id === "students"),
   );
 
@@ -57,7 +59,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     navigate(to);
   };
 
-  const pages = navSections(grants).flatMap((s) =>
+  const pages = navSections(grants, { modules: enabled }).flatMap((s) =>
     s.items
       .filter((i) => i.status === "ready")
       .map((i) => ({ ...i, groupLabel: s.label })),

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { PencilIcon } from "lucide-react";
 import { usePermission } from "@/auth/usePermission";
+import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
+import { useModule } from "@/hooks/useModule";
 import { Badge } from "@/components/ui/badge";
 import { KeyValueList } from "@/components/ui/key-value-list";
 import { MoneyText } from "@/components/ui/money-text";
@@ -27,7 +29,9 @@ export default function GuardianProfilePage() {
   const { guardianId = null } = useParams();
   const guardian = useGuardian(guardianId);
   const canUpdate = usePermission("update", "guardians");
-  const canIdentity = usePermission("view", "student_identity");
+  const identityOn = useModule("identity");
+  const { multi, isVisible } = useCurrencyVisibility();
+  const canIdentity = usePermission("view", "student_identity") && identityOn;
   const [editing, setEditing] = useState(false);
 
   return (
@@ -98,7 +102,9 @@ export default function GuardianProfilePage() {
                     items={[
                       {
                         label: "الجنسية",
-                        value: g.nationality ? countryName(g.nationality) : null,
+                        value: g.nationality
+                          ? countryName(g.nationality)
+                          : null,
                       },
                       {
                         label: "نوع الوثيقة",
@@ -122,36 +128,43 @@ export default function GuardianProfilePage() {
               {balances !== null && (
                 <PageSection
                   title="الوضع المالي"
-                  description="المتبقي على أبنائه الظاهرين لك، لكل عملة على حدة."
+                  description={
+                    multi
+                      ? "المتبقي على أبنائه الظاهرين لك، لكل عملة على حدة."
+                      : "المتبقي على أبنائه الظاهرين لك."
+                  }
                 >
-                  {balances.length === 0 ? (
+                  {balances.filter((b) => isVisible(b.currency)).length ===
+                  0 ? (
                     <p className="text-muted-foreground">
                       لا توجد أقساط مفتوحة.
                     </p>
                   ) : (
                     <ul className="grid gap-3">
-                      {balances.map((b) => (
-                        <li
-                          key={b.currency}
-                          className="flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <span>
-                            المتبقي{" "}
-                            <MoneyText
-                              value={money(b.remainingMinor, b.currency)}
-                              className="font-semibold"
-                            />
-                          </span>
-                          {b.overdueMinor > 0 && (
-                            <span className="text-destructive">
-                              منها متأخر{" "}
+                      {balances
+                        .filter((b) => isVisible(b.currency))
+                        .map((b) => (
+                          <li
+                            key={b.currency}
+                            className="flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <span>
+                              المتبقي{" "}
                               <MoneyText
-                                value={money(b.overdueMinor, b.currency)}
+                                value={money(b.remainingMinor, b.currency)}
+                                className="font-semibold"
                               />
                             </span>
-                          )}
-                        </li>
-                      ))}
+                            {b.overdueMinor > 0 && (
+                              <span className="text-destructive">
+                                منها متأخر{" "}
+                                <MoneyText
+                                  value={money(b.overdueMinor, b.currency)}
+                                />
+                              </span>
+                            )}
+                          </li>
+                        ))}
                     </ul>
                   )}
                 </PageSection>

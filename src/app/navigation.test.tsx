@@ -67,7 +67,7 @@ describe("<SidebarNav> per user", () => {
   let seed: Seed;
 
   beforeEach(() => {
-    seed = resetDb();
+    seed = resetDb("all");
     setActorProvider(() => useAppContext.getState().currentUserId);
   });
 

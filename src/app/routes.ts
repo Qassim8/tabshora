@@ -31,6 +31,7 @@ import {
   WalletIcon,
   type LucideIcon,
 } from "lucide-react";
+import type { ModuleKey } from "@/shared/modules";
 import type { PermissionAction, Resource } from "@/shared/schemas";
 
 export type NavGroupId =
@@ -78,6 +79,8 @@ export type AppRoute = {
   status: "ready" | "planned";
   /** false for detail pages reached from a list (/students/:id). */
   inNav?: boolean;
+  /** The product module this page belongs to (default: core). Off = hidden everywhere. */
+  module?: ModuleKey;
   /** Ready pages only. */
   page?: LazyPage;
 };
@@ -124,6 +127,7 @@ export const appRoutes: readonly AppRoute[] = [
   },
   {
     id: "identity-completeness",
+    module: "identity",
     path: "/students/identity-completeness",
     title: "اكتمال بيانات الهوية",
     icon: BadgeCheckIcon,
@@ -134,6 +138,7 @@ export const appRoutes: readonly AppRoute[] = [
   },
   {
     id: "platform-entry",
+    module: "platforms",
     path: "/students/platform-entry",
     title: "مساعد الإدخال في المنصات",
     icon: ClipboardPasteIcon,
@@ -204,6 +209,7 @@ export const appRoutes: readonly AppRoute[] = [
   },
   {
     id: "timetables",
+    module: "staff",
     path: "/academic/timetables",
     title: "الجداول",
     icon: TableIcon,
@@ -215,6 +221,7 @@ export const appRoutes: readonly AppRoute[] = [
   // الرسوم والتحصيل
   {
     id: "fees",
+    module: "fees",
     path: "/fees",
     title: "الرسوم",
     icon: WalletIcon,
@@ -225,6 +232,7 @@ export const appRoutes: readonly AppRoute[] = [
   },
   {
     id: "payments",
+    module: "fees",
     path: "/payments",
     title: "سندات القبض",
     icon: ReceiptIcon,
@@ -234,6 +242,7 @@ export const appRoutes: readonly AppRoute[] = [
   },
   {
     id: "arrears",
+    module: "fees",
     path: "/fees/arrears",
     title: "المتأخرات",
     icon: FileClockIcon,
@@ -245,6 +254,7 @@ export const appRoutes: readonly AppRoute[] = [
   // الصندوق والمصروفات
   {
     id: "cashboxes",
+    module: "cash",
     path: "/cashboxes",
     title: "الصناديق",
     icon: LandmarkIcon,
@@ -254,6 +264,7 @@ export const appRoutes: readonly AppRoute[] = [
   },
   {
     id: "expenses",
+    module: "cash",
     path: "/expenses",
     title: "المصروفات",
     icon: HandCoinsIcon,
@@ -265,6 +276,7 @@ export const appRoutes: readonly AppRoute[] = [
   // الحضور
   {
     id: "attendance",
+    module: "attendance",
     path: "/attendance",
     title: "الحضور",
     icon: CalendarCheckIcon,
@@ -277,6 +289,7 @@ export const appRoutes: readonly AppRoute[] = [
   // الترحيل
   {
     id: "transport-routes",
+    module: "transport",
     path: "/transport/routes",
     title: "المسارات والمشتركون",
     icon: BusIcon,
@@ -286,6 +299,7 @@ export const appRoutes: readonly AppRoute[] = [
   },
   {
     id: "transport-manifests",
+    module: "transport",
     path: "/transport/manifests",
     title: "كشوف الركاب",
     icon: MapIcon,
@@ -297,6 +311,7 @@ export const appRoutes: readonly AppRoute[] = [
   // الموظفون
   {
     id: "teachers",
+    module: "staff",
     path: "/teachers",
     title: "المعلمون",
     icon: UsersIcon,
@@ -307,6 +322,7 @@ export const appRoutes: readonly AppRoute[] = [
   },
   {
     id: "employees",
+    module: "staff",
     path: "/employees",
     title: "كل الموظفين",
     icon: UserCogIcon,
@@ -318,6 +334,7 @@ export const appRoutes: readonly AppRoute[] = [
   // الرواتب
   {
     id: "payroll",
+    module: "staff",
     path: "/payroll",
     title: "مسيرات الرواتب",
     icon: BadgeDollarSignIcon,
@@ -329,6 +346,7 @@ export const appRoutes: readonly AppRoute[] = [
   // التقارير
   {
     id: "reports",
+    module: "fees",
     path: "/reports",
     title: "التقارير",
     icon: ChartColumnIcon,
@@ -350,6 +368,7 @@ export const appRoutes: readonly AppRoute[] = [
   },
   {
     id: "external-platforms",
+    module: "platforms",
     path: "/settings/platforms",
     title: "المنصات الخارجية",
     icon: ClipboardPasteIcon,

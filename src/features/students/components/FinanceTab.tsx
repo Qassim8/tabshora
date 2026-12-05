@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useStudentAccount } from "@/hooks/queries";
+import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
 import { formatDateAr } from "@/shared/dates";
 import { money } from "@/shared/money";
 import type { Id } from "@/shared/schemas";
@@ -19,6 +20,7 @@ import type { Id } from "@/shared/schemas";
 /** Read-only summary of the student's fees. Payments are recorded elsewhere. */
 export function FinanceTab({ studentId }: { studentId: Id }) {
   const account = useStudentAccount(studentId);
+  const { isVisible } = useCurrencyVisibility();
   return (
     <QueryState
       query={account}
@@ -27,43 +29,47 @@ export function FinanceTab({ studentId }: { studentId: Id }) {
     >
       {(a) => (
         <div className="grid gap-6">
-          {a.summaries.map((s) => (
-            <section
-              key={s.currency}
-              aria-label={`ملخص ${s.currency}`}
-              className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-            >
-              <StatCard
-                label="الصافي المستحق"
-                value={<MoneyText value={money(s.netMinor, s.currency)} />}
-                hint={
-                  s.discountMinor > 0 ? (
-                    <>
-                      بعد خصم{" "}
-                      <MoneyText value={money(s.discountMinor, s.currency)} />
-                    </>
-                  ) : undefined
-                }
-              />
-              <StatCard
-                label="المدفوع"
-                value={<MoneyText value={money(s.paidMinor, s.currency)} />}
-              />
-              <StatCard
-                label="المتبقي"
-                value={
-                  <MoneyText value={money(s.remainingMinor, s.currency)} />
-                }
-              />
-              <StatCard
-                label="المتأخر"
-                value={<MoneyText value={money(s.overdueMinor, s.currency)} />}
-                className={
-                  s.overdueMinor > 0 ? "border-destructive/40" : undefined
-                }
-              />
-            </section>
-          ))}
+          {a.summaries
+            .filter((s) => isVisible(s.currency))
+            .map((s) => (
+              <section
+                key={s.currency}
+                aria-label={`ملخص ${s.currency}`}
+                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              >
+                <StatCard
+                  label="الصافي المستحق"
+                  value={<MoneyText value={money(s.netMinor, s.currency)} />}
+                  hint={
+                    s.discountMinor > 0 ? (
+                      <>
+                        بعد خصم{" "}
+                        <MoneyText value={money(s.discountMinor, s.currency)} />
+                      </>
+                    ) : undefined
+                  }
+                />
+                <StatCard
+                  label="المدفوع"
+                  value={<MoneyText value={money(s.paidMinor, s.currency)} />}
+                />
+                <StatCard
+                  label="المتبقي"
+                  value={
+                    <MoneyText value={money(s.remainingMinor, s.currency)} />
+                  }
+                />
+                <StatCard
+                  label="المتأخر"
+                  value={
+                    <MoneyText value={money(s.overdueMinor, s.currency)} />
+                  }
+                  className={
+                    s.overdueMinor > 0 ? "border-destructive/40" : undefined
+                  }
+                />
+              </section>
+            ))}
 
           <PageSection title="الأقساط" bare>
             {a.charges.length === 0 ? (

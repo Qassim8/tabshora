@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { usePermission } from "@/auth/usePermission";
+import { useModule } from "@/hooks/useModule";
 import { Combobox } from "@/components/ui/combobox";
 import { FormField } from "@/components/ui/form-field";
 import { FormSheet } from "@/components/ui/form-sheet";
@@ -75,7 +76,8 @@ export function EditGuardianSheet({
   onOpenChange,
 }: EditGuardianSheetProps) {
   const update = useUpdateGuardian();
-  const canIdentity = usePermission("update", "student_identity");
+  const identityOn = useModule("identity");
+  const canIdentity = usePermission("update", "student_identity") && identityOn;
   const residence = useResidenceCountry();
   const schema = useMemo(
     () =>

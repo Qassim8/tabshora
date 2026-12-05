@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { usePermission } from "@/auth/usePermission";
+import { useModule } from "@/hooks/useModule";
 import { PageSection } from "@/components/ui/page-section";
 import { QueryState } from "@/components/ui/query-state";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -18,7 +19,8 @@ export function PlatformStatusSection({
   studentId: Id;
   branchId: Id | null;
 }) {
-  const canView = usePermission("view", "external_platform");
+  const platformsOn = useModule("platforms");
+  const canView = usePermission("view", "external_platform") && platformsOn;
   const canEnter = usePermission("update", "student_identity", { branchId });
   const platforms = useStudentPlatforms(studentId, canView);
   if (!canView) return null;

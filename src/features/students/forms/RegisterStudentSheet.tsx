@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { usePermission } from "@/auth/usePermission";
+import { useModule } from "@/hooks/useModule";
 import { Button } from "@/components/ui/button";
 import { Form, FormRootError } from "@/components/ui/form";
 import { SheetPanel, useRequestSheetClose } from "@/components/ui/sheet";
@@ -132,9 +133,11 @@ function RegisterFlow({
     branchId: scope.branchId,
   });
 
-  const canIdentity = usePermission("update", "student_identity", {
-    branchId: scope.branchId,
-  });
+  const identityOn = useModule("identity");
+  const canIdentity =
+    usePermission("update", "student_identity", {
+      branchId: scope.branchId,
+    }) && identityOn;
 
   const form = useForm<RegisterFormInput, unknown, RegisterFormValues>({
     resolver: zodResolver(schema),
