@@ -27,11 +27,14 @@
 - `Money = { amountMinor, currency }`؛ `amountMinor` عدد صحيح (bigint في القاعدة، يُحوَّل من نص في طبقة http).
 - التواريخ بلا وقت `YYYY-MM-DD` (`IsoDate`)؛ الطوابع الزمنية فقط datetime مع offset.
 - كل جدول: `createdAt/updatedAt/createdBy`؛ ما يُؤرشف له `archivedAt` بدل الحذف.
-- الخصومات والغرامات في `ChargeAdjustment` (سالب = خصم)، والصافي محسوب. لا حقول خصم داخل `StudentCharge`.
+- الخصومات والغرامات في `ChargeAdjustment` (سالب = خصم؛ مبلغ أو نسبة `inputMode/percent/presetId`، والسبب إلزامي)، والصافي محسوب. لا حقول خصم داخل `Charge`.
 - سعر التحويل `1 base = rate quote` كنص عشري، ونسخة منه تُحفظ داخل الحركة. التقريب half-up مؤقتاً (قرار مفتوح §20).
 - السند: المسودة بلا رقم؛ الرقم تسلسل لكل فرع يُمنح عند الاعتماد ولا يُعاد استخدامه. الإلغاء = حركة صندوق وتوزيعات عكسية، لا حذف. `idempotencyKey` يولّده العميل.
 - كل تعديل يكتب `AuditLog`. الحسابات المالية في `src/shared/money.ts` و`finance.ts` فقط.
-- **لا رصيد دائن (DEC-010)**: يُرفض الدفع الزائد، والخصم الذي يجعل الصافي أقل من المدفوع، وإلغاء قسط عليه توزيعات فعالة. `balanceOfCharge` يرمي `FinanceInvariantError` بدل القص عند الصفر.
+- **لا رصيد دائن افتراضياً (DEC-010 معدَّل بـDEC-027)**: مع `refundPolicy = none` يُرفض الدفع الزائد والخصم أو الإلغاء الذي يجعل صافي الأسرة أقل من مدفوعها؛ `manual` و`family_credit` يسمحان بالزائد. `balanceOfCharge` يرمي `FinanceInvariantError` بدل القص عند الصفر.
+- **حساب الأسرة (DEC-024)**: `Charge` لكل طالب، والرصيد والجدول والدفعات على `FamilyAccount` لولي الأمر الدافع. التوزيع آلي حتمي (`allocatePayment`/`planRebalance` في `finance.ts`: الافتتاحي ← الأقدم ← `FEE_KIND_ORDER`) ولا يُعرض للمحصل؛ إعادة التوزيع صفوف عكسية + جديدة بسجل تدقيق واحد عبر `settleFamily` (`mocks/ops/family.ts`). «حصته من المدفوع» للعلم فقط. لا زر «تسجيل دفعة» في صفحة الأسرة.
+- **الرسوم المرنة والجدول (DEC-025/026)**: قائمة الأسعار اختيارية تملأ خطوة «الرسوم» (`StudentFeesStep` بعد التسجيل وإعادة القيد والنقل، و`StudentFeesSheet` من ملف الطالب) والمبالغ قابلة للتعديل؛ خصم الإخوة اقتراح لا يُطبَّق إلا باختيار. الجدول التراكمي اختياري لكل أسرة/عام: المتأخر = max(0, المتوقع حتى اليوم − المدفوع حتى اليوم)، وبلا جدول لا متأخرات، والفرق «غير مجدول».
+- **سياسات المالية (DEC-027)** في `school.financePolicy` (الانسحاب، الاسترداد، `discountGrantRoles`، الرصيد الافتتاحي، الجدول الافتراضي)، تُعدَّل من `/settings/finance` (`features/finance-settings`، المورد `finance_settings` للمالك) مع البنود وشبكة الأسعار والخصومات الجاهزة. لا تكتب سياسة في الكود: اقرأها من الإعداد.
 - **الهاتف (DEC-013)**: يُخزَّن E.164 عبر `normalizePhone` في `src/shared/phone.ts` (رمز الدولة من إعدادات المدرسة/الفرع)، ويُعرض بـ`formatPhoneDisplay` داخل `dir="ltr"`. لا تقارن أرقاماً مكتوبة يدوياً. حقول الإدخال تستخدم `PhoneInput` (يحوّل الأرقام العربية إلى غربية أثناء الكتابة).
 - **البيانات الحساسة (DEC-012)**: الصحة والملاحظات الخاصة في `StudentSensitive` خلف المورد `student_sensitive`؛ لا تدخل في `Student`/`StudentDetail` ولا في سجل التدقيق.
 - **اسم الطالب (DEC-016)**: أجزاء `firstName/fatherName/grandfatherName?/familyName`؛ `fullName` مشتق (في PostgreSQL عمود `GENERATED ALWAYS AS ... STORED`) فلا يُكتب مباشرة. استخدم `NameFields` في النماذج.
@@ -99,7 +102,6 @@ npm run test       # Vitest (jsdom + Testing Library)
 ## ديون تقنية معروفة
 
 - اختبار «Enter لا ينتقل أثناء الكتابة» في مساعد المنصات متقلب تحت الضغط — يُعالج في برومبت الاختبارات.
-- applyFeePlan يعمل داخل registerStudent في الـmock؛ يُنقل إلى onEnrolled مع معاينة الأقساط في برومبت الرسوم.
 - تحذير الكونسول "outdated JSX transform" مصدره `uncontrollable@7` عبر react-big-calendar؛ في التطوير فقط، ويُزال باستبدال التقويم في برومبت الحضور.
 - استبدال react-big-calendar بشبكة شهر من مكوناتنا عند بناء وحدة الحضور، وحذف react-big-calendar و @types/react-big-calendar وقواعد .rbc-* من index.css.
 - لا دالة لتمييز العدد بالعربية؛ العبارات الجديدة تُكتب «العنوان: N». بقيت عبارات قديمة غير متطابقة («N طالباً» في اكتمال الهوية، «(6 سنة)» في العمر، «N طالب» في اختيار الشعبة).
