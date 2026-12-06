@@ -2,12 +2,13 @@ import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   BlocksIcon,
+  DatabaseIcon,
   FlaskConicalIcon,
   LogOutIcon,
   UserRoundIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { setDevModule } from "@/mocks/db";
+import { setDevModule, storedDataset, switchDataset } from "@/mocks/db";
 import { useEnabledModules } from "@/hooks/useModule";
 import { moduleRegistry } from "@/shared/modules";
 import { dataSource } from "@/services";
@@ -85,6 +86,7 @@ export function UserMenu() {
           </DropdownMenuItem>
           {demoMode && <DevUserSwitch />}
           {demoMode && <DevModulesSwitch />}
+          {demoMode && <DevDatasetSwitch />}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -164,6 +166,40 @@ function DevModulesSwitch() {
             {m.label}
           </DropdownMenuCheckboxItem>
         ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+/**
+ * Development + mock data only: the full demo data or a brand-new empty
+ * school (to try the setup from scratch). Reloads, since the mock database is
+ * built once per page load.
+ */
+function DevDatasetSwitch() {
+  const current = storedDataset();
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <DatabaseIcon />
+        مجموعة البيانات (تجريبي)
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-72">
+        <DropdownMenuRadioGroup
+          value={current}
+          onValueChange={(v) =>
+            runDiscardingChanges(() => {
+              if (v === "demo" || v === "empty") switchDataset(v);
+            })
+          }
+        >
+          <DropdownMenuRadioItem value="demo">
+            بيانات تجريبية كاملة
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="empty">
+            مدرسة جديدة فارغة
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );

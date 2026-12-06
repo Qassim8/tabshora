@@ -8,6 +8,8 @@ import DashboardStatsCard, {
 import StudentStats from "../components/StudentStats";
 import RecentActivity from "../components/RecentActivity";
 import { QuickActionsBar } from "@/app/QuickActionsBar";
+import { SetupChecklistCard } from "@/features/setup/components/SetupChecklistCard";
+import { useAppContext } from "@/stores/appContext";
 import { usePermission } from "@/auth/usePermission";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
 import { useModule } from "@/hooks/useModule";
@@ -54,6 +56,7 @@ type StatDef = StatInfo & { show: boolean };
 const Dashboard = () => {
   const me = useMe();
   const dashboard = useDashboard();
+  const hasYear = useAppContext((s) => s.academicYearId !== null);
   const name = me.data?.user.fullName;
   const canSections = usePermission("view", "academic");
   const canFees = usePermission("view", "fees");
@@ -98,38 +101,41 @@ const Dashboard = () => {
         title={`مرحباً بك من جديد${name ? `، ${name}` : ""}`}
         description="آخر المستجدات في مدرستك للفرع والعام المحددين."
       />
+      <SetupChecklistCard />
       <QuickActionsBar />
-      <QueryState query={dashboard}>
-        {(d) => {
-          const stats = statsOf(d).filter((s) => s.show);
-          return (
-            <>
-              <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 md:grid-cols-4">
-                {stats.map((s) => (
-                  <DashboardStatsCard key={s.title} {...s} />
-                ))}
-              </div>
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
-                <StudentStats
-                  data={d.enrollmentByMonth.map((m) => ({
-                    month: m.month,
-                    students: m.count,
-                  }))}
-                />
-                {d.recentActivity.length > 0 && (
-                  <RecentActivity
-                    items={d.recentActivity.map((a) => ({
-                      id: a.id,
-                      name: `${a.actorName} ${auditActionLabels[a.action] ?? a.action}`,
-                      time: relativeTimeAr(a.at),
+      {hasYear && (
+        <QueryState query={dashboard}>
+          {(d) => {
+            const stats = statsOf(d).filter((s) => s.show);
+            return (
+              <>
+                <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 md:grid-cols-4">
+                  {stats.map((s) => (
+                    <DashboardStatsCard key={s.title} {...s} />
+                  ))}
+                </div>
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
+                  <StudentStats
+                    data={d.enrollmentByMonth.map((m) => ({
+                      month: m.month,
+                      students: m.count,
                     }))}
                   />
-                )}
-              </div>
-            </>
-          );
-        }}
-      </QueryState>
+                  {d.recentActivity.length > 0 && (
+                    <RecentActivity
+                      items={d.recentActivity.map((a) => ({
+                        id: a.id,
+                        name: `${a.actorName} ${auditActionLabels[a.action] ?? a.action}`,
+                        time: relativeTimeAr(a.at),
+                      }))}
+                    />
+                  )}
+                </div>
+              </>
+            );
+          }}
+        </QueryState>
+      )}
     </PageContainer>
   );
 };

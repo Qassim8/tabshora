@@ -78,7 +78,7 @@ describe("navigation and modules", () => {
       includePlanned: true,
       modules: DEFAULT,
     });
-    expect(sections.map((s) => s.id)).toEqual(["home", "settings"]);
+    expect(sections.map((s) => s.id)).toEqual(["home"]);
   });
 
   it("every non-core route belongs to a known module", () => {

@@ -27,7 +27,6 @@ describe("navSections", () => {
   it("shows only pages without a permission to a user with no grants", () => {
     expect(ids(navSections([], { includePlanned: false }))).toEqual([
       "dashboard",
-      "settings",
     ]);
   });
 
@@ -39,11 +38,27 @@ describe("navSections", () => {
       "home",
       "students",
       "finance",
-      "settings",
     ]);
     expect(ids(sections)).toContain("students");
     expect(ids(sections)).toContain("fees");
     expect(ids(sections)).not.toContain("teachers");
+  });
+
+  it("lists the setup pages for those who may view them, not the settings index", () => {
+    const list = ids(
+      navSections([grant("academic"), grant("school_settings")], {
+        includePlanned: false,
+      }),
+    );
+    expect(list).toEqual(
+      expect.arrayContaining([
+        "academic-years",
+        "academic-structure",
+        "academic-sections",
+        "school-settings",
+      ]),
+    );
+    expect(list).not.toContain("settings");
   });
 
   it("never lists planned pages outside development", () => {
