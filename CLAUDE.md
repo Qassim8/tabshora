@@ -38,6 +38,8 @@
 - **بيانات الهوية (DEC-015)**: `StudentIdentity` خلف المورد `student_identity` (عرض/تعديل/تصدير)، لا تدخل في `Student` ولا يسجّل التدقيق قيمها (أسماء الحقول فقط). هوية ولي الأمر الاختيارية على `Guardian` خلف الصلاحية نفسها (`withoutGuardianIdentity`). الصورة `Student.photoAttachmentId` (مرفق 4:5، ≤300KB، `shared/photo.ts` و`lib/image.ts`) يراها كل من يرى الطالب. قواعد رقم الوثيقة بحسب الدولة تحذيرية.
 - **المنصات الخارجية (DEC-017)**: `ExternalPlatform` (حقول مرتبة: مصدر، اسم كما في المنصة، صيغة نسخ) و`ExternalRegistration` و`PlatformAssignment` خلف المورد `external_platform`. القيم والصيغ والاختصارات والقفل الناعم في `shared/platformEntry.ts` (نقية ومختبرة)، والصفحة `/students/platform-entry` وإدارة المنصات `/settings/platforms`. كل تغيير حالة يكتب `AuditLog`. الأرقام المنسوخة لاتينية دائماً. ترتيب حقول المنصات الحكومية الفعلية سؤال مفتوح (§20)، والمنصتان في الـmock أمثلة.
 - **Excel (DEC-021)**: عبر `lib/excel.ts` فقط، مكتبة `exceljs` تُحمَّل كسولاً. الكتابة: `exportToExcel`/`exportWorkbook` مع `ExcelColumn` مُنمّط (`text|phone|date|number|money`)؛ `guardText` يحمي من حقن الصيغ. القراءة: `readWorkbook` ثم `cellText`/`dateFromCell`/`numberMayBeDamaged` قبل Zod. كل تصدير لبيانات حساسة يُسجَّل في التدقيق بالعدد والمرشحات دون القيم. الاستيراد في `features/students/import` (منطق نقي مختبر) و`mocks/ops/studentImport.ts`.
+- **إعداد المدرسة (DEC-022)**: صفحات `features/setup` (المدرسة، الفروع، الأعوام، المراحل والصفوف، الشعب) صلاحياتها على نطاق المدرسة، فتستخدم `schoolWide` في `SubmitButton`/`WriteButton`/`FormSheet`/`createAction` لتعمل بلا عام أو في عام مؤرشف؛ الشعب وحدها تستخدم `needsBranch`. المسارات التي تعمل بلا عام دراسي تُعلَّم `contextFree` في `routes.ts` وغيرها يمر عبر `RequireYear`. الحذف مسموح لما لم يُستخدم قط وإلا أرشفة. **قائمة التجهيز الأول**: خطوات `app/setupSteps.ts` (سجل واحد؛ كل وحدة تضيف خطوتها بـ`module` و`permission` و`isDone` على `SetupFacts`) وبطاقتها `SetupChecklistCard` أول ما في الرئيسية؛ إخفاؤها في `ui` store لكل مستخدم. شعار المدرسة عبر `cropToLogo` و`LogoField`، ومعاينة الرأس `ReceiptHeaderPreview` (A4 و80 مم).
+- **بيانات التطوير**: مبدّل قائمة المستخدم «بيانات تجريبية كاملة / مدرسة جديدة فارغة» (`switchDataset` في `mocks/db.ts`، مفتاح `tabshora.dataset`) والمدرسة الفارغة من `buildEmptySeed`. في الاختبارات `resetEmptyDb()`.
 - **العمليات الذرية في الـmock**: `k.transaction(fn)` (نسخة من الجداول تُعاد عند أي فشل)، ونقاط `faultPoint` في `mocks/faults.ts` لاختبار الذرية بـ`armFault`.
 - **"اليوم" (DEC-011)** = `today(timezone)` من `src/shared/dates.ts` بمنطقة الفرع (أو المدرسة)، لا تاريخ المتصفح/الخادم. في الواجهة `useToday()`.
 
@@ -45,6 +47,7 @@
 
 - عربية RTL (`<html lang="ar" dir="rtl">`)، كل النصوص عربية.
 - استخدم logical properties فقط: `ms-* me-* ps-* pe-* start-* end-* text-start border-s-*` — **لا** `left/right/ml/mr/pl/pr`.
+- **كل صفحة تلتف بـ`<PageContainer>`** (`components/ui/page-container.tsx`: `grid min-w-0 grid-cols-1 …`) والغلاف `AppShell` بعمود `minmax(0,1fr)`؛ لا تكتب غلاف `grid gap-6 p-4` يدوياً، وإلا اتسعت الصفحة على 375 بعنصر عريض. الجداول وأشرطة التبويب تتمرر داخل صندوقها.
 - كل صفحة بيانات لها حالات: loading / error / empty / forbidden.
 - كل نموذج: تحقق، رسائل خطأ، حالة حفظ، **ومنع الإرسال المكرر**.
 
@@ -99,7 +102,6 @@ npm run test       # Vitest (jsdom + Testing Library)
 - applyFeePlan يعمل داخل registerStudent في الـmock؛ يُنقل إلى onEnrolled مع معاينة الأقساط في برومبت الرسوم.
 - تحذير الكونسول "outdated JSX transform" مصدره `uncontrollable@7` عبر react-big-calendar؛ في التطوير فقط، ويُزال باستبدال التقويم في برومبت الحضور.
 - استبدال react-big-calendar بشبكة شهر من مكوناتنا عند بناء وحدة الحضور، وحذف react-big-calendar و @types/react-big-calendar وقواعد .rbc-* من index.css.
-- غلاف الصفحات `grid gap-6 p-4 …` بلا `grid-cols-1` يسمح لعنصر عريض (شريط تبويبات، جدول) بتوسيع الصفحة على 375؛ أُصلح في ملف الطالب وصفحة الاستيراد فقط، والباقي يحتاج `grid-cols-1` أو مكون `PageLayout` موحد.
 - لا دالة لتمييز العدد بالعربية؛ العبارات الجديدة تُكتب «العنوان: N». بقيت عبارات قديمة غير متطابقة («N طالباً» في اكتمال الهوية، «(6 سنة)» في العمر، «N طالب» في اختيار الشعبة).
 - اختبار «disables 'تسجيل طالب' in an archived year» فشل مرة تحت الضغط ونجح منفرداً وفي التشغيل التالي.
 - بعد إزالة حزمة قد يبقى مخزن Vite المؤقت قديماً فيفشل الاستيراد الكسول في التطوير (504)؛ الحل حذف `node_modules/.vite` وإعادة تشغيل خادم التطوير.
