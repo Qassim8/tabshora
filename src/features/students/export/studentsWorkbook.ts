@@ -154,7 +154,7 @@ function financeColumns(currencies: StudentExport["currencies"]): Col[] {
       amount(code, decimals, "الخصومات", "discountMinor"),
       amount(code, decimals, "المدفوع", "paidMinor"),
       amount(code, decimals, "المتبقي", "remainingMinor"),
-      amount(code, decimals, "المتأخر", "overdueMinor"),
+      amount(code, decimals, "متأخر الأسرة", "overdueMinor"),
     ]),
     {
       header: "حالة السداد",

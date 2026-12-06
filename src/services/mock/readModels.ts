@@ -1,20 +1,16 @@
 /** Joins the mock "server" performs to build read models. */
 import type {
   AccountStanding,
-  ChargeStatus,
   EmployeeListItem,
   Id,
   IsoDate,
   SectionListItem,
   StudentListItem,
 } from "@/shared/schemas";
-import {
-  accountStanding,
-  deriveChargeStatus,
-  studentAccountSummary,
-} from "@/shared/finance";
+import { familyStanding } from "@/shared/finance";
 import type { MockDb } from "@/mocks/types";
-import { effectiveAllocations, latestEnrollment } from "@/mocks/ops/queries";
+import { latestEnrollment } from "@/mocks/ops/queries";
+import { familySummaries } from "@/mocks/ops/family";
 
 export function sectionLabel(
   db: MockDb,
@@ -26,25 +22,38 @@ export function sectionLabel(
   return g ? `${g.name} - ${s.name}` : s.name;
 }
 
-/** Charge statuses per student, computed once per request. */
-/** `asOf` per branch: "today" depends on the charge's branch zone (DEC-011). */
-export function chargeStatusesByStudent(
+/**
+ * Payment status per family for a year (DEC-024), computed once per request.
+ * Every child shows its payer's family status.
+ */
+export function familyStandings(
   db: MockDb,
-  asOf: (branchId: Id) => IsoDate,
-): Map<Id, ChargeStatus[]> {
-  const adjByCharge = groupBy(db.chargeAdjustments, (a) => a.chargeId);
-  const allocByCharge = groupBy(effectiveAllocations(db), (a) => a.chargeId);
-  const out = new Map<Id, ChargeStatus[]>();
-  for (const c of db.studentCharges) {
-    const status = deriveChargeStatus(
-      c,
-      adjByCharge.get(c.id) ?? [],
-      allocByCharge.get(c.id) ?? [],
-      asOf(c.branchId),
+  asOf: IsoDate,
+  academicYearId?: Id,
+): Map<Id, AccountStanding> {
+  const out = new Map<Id, AccountStanding>();
+  for (const f of db.familyAccounts)
+    out.set(
+      f.id,
+      familyStanding(familySummaries(db, f.id, asOf, academicYearId)),
     );
-    const list = out.get(c.studentId) ?? [];
-    list.push(status);
-    out.set(c.studentId, list);
+  return out;
+}
+
+export function standingsByStudent(
+  db: MockDb,
+  asOf: IsoDate,
+  academicYearId?: Id,
+): Map<Id, AccountStanding> {
+  const byFamily = familyStandings(db, asOf, academicYearId);
+  const familyOfGuardian = new Map(
+    db.familyAccounts.map((f) => [f.guardianId, f.id]),
+  );
+  const out = new Map<Id, AccountStanding>();
+  for (const l of db.studentGuardians) {
+    if (!l.isPayer) continue;
+    const fid = familyOfGuardian.get(l.guardianId);
+    out.set(l.studentId, (fid && byFamily.get(fid)) || "none");
   }
   return out;
 }
@@ -76,9 +85,9 @@ export function attendanceRates(
 export function studentListItems(
   db: MockDb,
   academicYearId: Id,
-  asOf: (branchId: Id) => IsoDate,
+  asOf: IsoDate,
 ): StudentListItem[] {
-  const statuses = chargeStatusesByStudent(db, asOf);
+  const standings = standingsByStudent(db, asOf, academicYearId);
   const rates = attendanceRates(db, academicYearId);
   const items: StudentListItem[] = [];
   for (const st of db.students) {
@@ -93,9 +102,7 @@ export function studentListItems(
       links.find((g) => g.isPrimaryContact) ??
       links[0];
     const guardian = db.guardians.find((g) => g.id === link?.guardianId);
-    const standing: AccountStanding = accountStanding(
-      statuses.get(st.id) ?? [],
-    );
+    const standing: AccountStanding = standings.get(st.id) ?? "none";
     items.push({
       id: st.id,
       studentNumber: st.studentNumber,
@@ -174,25 +181,4 @@ export function groupBy<T, K>(
     else m.set(k, [r]);
   }
   return m;
-}
-
-/** Open balance per currency over some students' charges (never mixes currencies). */
-export function balancesOfStudents(
-  db: MockDb,
-  studentIds: ReadonlySet<Id>,
-  asOf: IsoDate,
-): { currency: string; remainingMinor: number; overdueMinor: number }[] {
-  const charges = db.studentCharges.filter((c) => studentIds.has(c.studentId));
-  const ids = new Set(charges.map((c) => c.id));
-  const summaries = studentAccountSummary(
-    charges,
-    db.chargeAdjustments.filter((a) => ids.has(a.chargeId)),
-    effectiveAllocations(db).filter((a) => ids.has(a.chargeId)),
-    asOf,
-  );
-  return summaries.map((s) => ({
-    currency: s.currency,
-    remainingMinor: s.remainingMinor,
-    overdueMinor: s.overdueMinor,
-  }));
 }

@@ -3,17 +3,29 @@
  * Not tables: they combine rows the UI would otherwise fetch separately.
  */
 import { z } from "zod";
-import { CurrencyCode, Gender, Id, IsoDate, Money, paginated } from "./common";
+import {
+  CurrencyCode,
+  Gender,
+  Id,
+  IsoDate,
+  IsoDateTime,
+  Money,
+  paginated,
+} from "./common";
 import { Grade, Section, Stage } from "./academic";
-import { Branch } from "./school";
+import { Branch, DefaultSchedule } from "./school";
 import { Employee } from "./staff";
 import { Enrollment, Guardian, Student, StudentGuardian } from "./students";
 import {
+  Charge,
   ChargeAdjustment,
+  DiscountPreset,
+  FamilyAccount,
   Payment,
   PaymentAllocation,
   PaymentLine,
-  StudentCharge,
+  PaymentSchedule,
+  ScheduleLine,
 } from "./fees";
 import { AuditLog, Grant, Role, User } from "./access";
 import { Cashbox } from "./cash";
@@ -21,17 +33,12 @@ import { AttendanceSession, AttendanceStatus } from "./attendance";
 import { TransportRoute } from "./transport";
 import { CountryCode, DocumentType, IdentityFieldSchema } from "./identity";
 
-export const ChargeStatus = z.enum([
-  "paid",
-  "partial",
-  "due",
-  "overdue",
-  "cancelled",
-]);
+/** A charge has no due date: its timing is the family's schedule. */
+export const ChargeStatus = z.enum(["paid", "partial", "unpaid", "cancelled"]);
 export type ChargeStatus = z.infer<typeof ChargeStatus>;
 
-/** Student account standing, derived from its open charges. */
-export const AccountStanding = z.enum(["clear", "due", "partial", "overdue"]);
+/** Payment status of a family (and of each of its children), DEC-024. */
+export const AccountStanding = z.enum(["overdue", "remaining", "paid", "none"]);
 export type AccountStanding = z.infer<typeof AccountStanding>;
 
 export const StudentListItem = z.object({
@@ -51,7 +58,7 @@ export const StudentListItem = z.object({
   guardianPhone: z.string().nullable(),
   /** 0..100 over the current academic year, null if no sessions. */
   attendanceRate: z.number().min(0).max(100).nullable(),
-  /** null when the caller lacks `fees:view`: the service does not compute it. */
+  /** From the payer's family account; null without `fees:view`. */
   standing: AccountStanding.nullable(),
 });
 export type StudentListItem = z.infer<typeof StudentListItem>;
@@ -64,7 +71,15 @@ export const AccountSummary = z.object({
   netMinor: z.int(),
   paidMinor: z.int(),
   remainingMinor: z.int(),
+  /** Cumulative: expected by the schedule up to today minus paid up to today. */
   overdueMinor: z.int(),
+  /** Covered by the schedule (trimmed to the net). */
+  scheduledMinor: z.int(),
+  /** Net the schedule does not cover ("غير مجدول"); 0 without a schedule. */
+  unscheduledMinor: z.int(),
+  /** Paid money not allocated (family credit or a pending refund). */
+  creditMinor: z.int(),
+  hasSchedule: z.boolean(),
 });
 export type AccountSummary = z.infer<typeof AccountSummary>;
 
@@ -144,6 +159,8 @@ export type GuardianChild = z.infer<typeof GuardianChild>;
 
 export const GuardianDetail = z.object({
   guardian: Guardian,
+  /** The guardian's family account (when they pay for a child); null otherwise. */
+  familyAccountId: Id.nullable(),
   children: z.array(GuardianChild),
   /** Open balances per currency across the visible children; null without `fees:view`. */
   balances: z
@@ -158,28 +175,197 @@ export const GuardianDetail = z.object({
 });
 export type GuardianDetail = z.infer<typeof GuardianDetail>;
 
+/** A charge with what the family's payments covered on it (automatic). */
+export const ChargeView = z.object({
+  charge: Charge,
+  adjustments: z.array(ChargeAdjustment),
+  status: ChargeStatus,
+  netMinor: z.int(),
+  /** The automatic internal allocation: shown for information only. */
+  paidMinor: z.int(),
+  remainingMinor: z.int(),
+  feeItemName: z.string().nullable(),
+});
+export type ChargeView = z.infer<typeof ChargeView>;
+
+/** Share of one child (or the opening balance) in one currency. */
+export const ShareSummary = z.object({
+  currency: CurrencyCode,
+  netMinor: z.int(),
+  paidMinor: z.int(),
+  remainingMinor: z.int(),
+});
+export type ShareSummary = z.infer<typeof ShareSummary>;
+
+/** The student's finance tab: their share of the family account. */
 export const StudentAccount = z.object({
   studentId: Id,
+  /** null when the student has no payer yet. */
+  familyAccountId: Id.nullable(),
+  guardianName: z.string().nullable(),
   asOf: IsoDate,
-  /** One entry per currency; never summed across currencies. */
+  shares: z.array(ShareSummary),
+  charges: z.array(ChargeView),
+  /** The family's standing (the student list shows the same). */
+  standing: AccountStanding,
+});
+export type StudentAccount = z.infer<typeof StudentAccount>;
+
+export const ScheduleLineView = ScheduleLine.extend({
+  effectiveMinor: z.int(),
+  coveredMinor: z.int(),
+  remainingMinor: z.int(),
+  state: z.enum(["paid", "partial", "upcoming", "overdue"]),
+});
+export type ScheduleLineView = z.infer<typeof ScheduleLineView>;
+
+export const FamilyListItem = z.object({
+  familyAccountId: Id,
+  guardianId: Id,
+  guardianName: z.string(),
+  guardianPhone: z.string(),
+  childrenCount: z.int().nonnegative(),
+  /** Per currency, for the selected year. */
   summaries: z.array(AccountSummary),
-  charges: z.array(
-    z.object({
-      charge: StudentCharge,
-      adjustments: z.array(ChargeAdjustment),
-      status: ChargeStatus,
-      balance: Money,
-    }),
-  ),
+  standing: AccountStanding,
+  hasSchedule: z.boolean(),
+});
+export type FamilyListItem = z.infer<typeof FamilyListItem>;
+
+export const FamilyFilter = z.enum([
+  "overdue",
+  "remaining",
+  "paid",
+  "no_schedule",
+]);
+export type FamilyFilter = z.infer<typeof FamilyFilter>;
+
+export const FamilyChild = ChildRef.extend({
+  birthDate: IsoDate,
+  branchName: z.string().nullable(),
+  gradeName: z.string().nullable(),
+  sectionName: z.string().nullable(),
+  enrollmentStatus: Enrollment.shape.status.nullable(),
+  shares: z.array(ShareSummary),
+  charges: z.array(ChargeView),
+});
+export type FamilyChild = z.infer<typeof FamilyChild>;
+
+/** A line of the family's transactions log, newest first. */
+export const FamilyLogEntry = z.object({
+  at: IsoDateTime,
+  date: IsoDate,
+  kind: z.enum([
+    "charge",
+    "charge_cancelled",
+    "adjustment",
+    "payment",
+    "payment_cancelled",
+  ]),
+  description: z.string(),
+  /** Signed: + raises what the family owes, - lowers it. */
+  amountMinor: z.int(),
+  currency: CurrencyCode,
+  studentName: z.string().nullable(),
+  reference: z.string().nullable(),
+});
+export type FamilyLogEntry = z.infer<typeof FamilyLogEntry>;
+
+export const FamilySchedule = z.object({
+  currency: CurrencyCode,
+  schedule: PaymentSchedule.nullable(),
+  lines: z.array(ScheduleLineView),
+  netMinor: z.int(),
+  /** Paid on this year's charges up to today. */
+  paidMinor: z.int(),
+  unscheduledMinor: z.int(),
+  overdueMinor: z.int(),
+});
+export type FamilySchedule = z.infer<typeof FamilySchedule>;
+
+export const FamilyDetail = z.object({
+  account: FamilyAccount,
+  guardian: Guardian,
+  asOf: IsoDate,
+  academicYearId: Id,
+  /** Only the children the caller may see. */
+  children: z.array(FamilyChild),
+  /** Opening balances (no student). */
+  openingBalances: z.array(ChargeView),
+  summaries: z.array(AccountSummary),
+  standing: AccountStanding,
+  /** One per currency of this year's charges. */
+  schedules: z.array(FamilySchedule),
   payments: z.array(
     z.object({
       payment: Payment,
       lines: z.array(PaymentLine),
       allocations: z.array(PaymentAllocation),
+      amountMinor: z.int(),
     }),
   ),
+  log: z.array(FamilyLogEntry),
+  /** What the caller may do here (the service checks again). */
+  can: z.object({
+    grantDiscount: z.boolean(),
+    cancelCharge: z.boolean(),
+    editSchedule: z.boolean(),
+    openingBalance: z.boolean(),
+  }),
+  refundPolicy: z.enum(["none", "manual", "family_credit"]),
 });
-export type StudentAccount = z.infer<typeof StudentAccount>;
+export type FamilyDetail = z.infer<typeof FamilyDetail>;
+
+/** A student with no fees this year and what the price list would charge. */
+export const PriceListApplyRow = z.object({
+  studentId: Id,
+  studentNumber: z.string(),
+  fullName: z.string(),
+  gradeName: z.string(),
+  sectionName: z.string(),
+  branchName: z.string(),
+  guardianName: z.string().nullable(),
+  currency: CurrencyCode,
+  items: z.array(
+    z.object({ feeItemId: Id, name: z.string(), amountMinor: z.int() }),
+  ),
+  totalMinor: z.int(),
+  /** Why it cannot be applied (no payer, no price for the grade); null = it can. */
+  blockedReason: z.string().nullable(),
+});
+export type PriceListApplyRow = z.infer<typeof PriceListApplyRow>;
+
+/** Pre-filled fees step of registration / re-enrollment. */
+export const StudentFeesDraft = z.object({
+  studentId: Id,
+  enrollmentId: Id,
+  currency: CurrencyCode,
+  /** Fee items with the price-list amount (null = no price), current amount if already charged. */
+  items: z.array(
+    z.object({
+      feeItemId: Id,
+      name: z.string(),
+      kind: z.string(),
+      priceMinor: z.int().nullable(),
+      currentMinor: z.int().nullable(),
+    }),
+  ),
+  /** Preset ids suggested for this child (sibling rule); never applied by themselves. */
+  suggestedPresetIds: z.array(Id),
+  /** Presets already applied on this child's charges this year. */
+  appliedPresetIds: z.array(Id),
+  /** Active presets (to show what a suggestion gives). */
+  presets: z.array(DiscountPreset),
+  /** The policy's default schedule (for a family without one). */
+  defaultSchedule: DefaultSchedule,
+  siblingOrder: z.int(),
+  /** The family already has a schedule for this year and currency. */
+  hasSchedule: z.boolean(),
+  familyAccountId: Id.nullable(),
+  guardianName: z.string().nullable(),
+  canGrantDiscount: z.boolean(),
+});
+export type StudentFeesDraft = z.infer<typeof StudentFeesDraft>;
 
 export const SectionListItem = Section.extend({
   gradeName: z.string(),
@@ -239,8 +425,8 @@ export const DashboardSummary = z.object({
 export type DashboardSummary = z.infer<typeof DashboardSummary>;
 
 export const PaymentListItem = Payment.extend({
-  studentName: z.string(),
-  studentNumber: z.string(),
+  /** The payer guardian (the receipt is the family's). */
+  payerName: z.string(),
   total: Money,
 });
 export type PaymentListItem = z.infer<typeof PaymentListItem>;
@@ -375,8 +561,8 @@ export type BranchAdminItem = z.infer<typeof BranchAdminItem>;
 export const GradeAdminItem = Grade.extend({
   /** Sections (any year, any branch) built on this grade. */
   sectionCount: z.int().nonnegative(),
-  /** Fee plans that target it. */
-  feePlanCount: z.int().nonnegative(),
+  /** Price-list cells (any year, any branch) for it. */
+  priceCount: z.int().nonnegative(),
 });
 export type GradeAdminItem = z.infer<typeof GradeAdminItem>;
 
@@ -399,7 +585,7 @@ export const SetupFacts = z.object({
   sections: z.int().nonnegative(),
   /** Students ever registered (setup is "ready for students" before this). */
   students: z.int().nonnegative(),
-  /** Fee plans (a step of the fees module). */
-  feePlans: z.int().nonnegative(),
+  /** Price-list cells of the current year (a step of the fees module). */
+  pricesThisYear: z.int().nonnegative(),
 });
 export type SetupFacts = z.infer<typeof SetupFacts>;

@@ -16,8 +16,11 @@ import type {
   Expense,
   ExpenseCategory,
   FeeItem,
-  FeePlan,
-  FeePlanInstallment,
+  Charge,
+  DiscountPreset,
+  FamilyAccount,
+  PaymentSchedule,
+  PriceListEntry,
   Grade,
   Guardian,
   Id,
@@ -33,7 +36,6 @@ import type {
   Section,
   Stage,
   Student,
-  StudentCharge,
   StudentGuardian,
   StudentIdentity,
   Attachment,
@@ -66,9 +68,13 @@ export type MockDb = {
   studentGuardians: StudentGuardian[];
   enrollments: Enrollment[];
   feeItems: FeeItem[];
-  feePlans: FeePlan[];
-  feePlanInstallments: FeePlanInstallment[];
-  studentCharges: StudentCharge[];
+  /** One per payer guardian (DEC-024). */
+  familyAccounts: FamilyAccount[];
+  /** Yearly fee items per student and opening balances, on the family account. */
+  charges: Charge[];
+  priceListEntries: PriceListEntry[];
+  paymentSchedules: PaymentSchedule[];
+  discountPresets: DiscountPreset[];
   chargeAdjustments: ChargeAdjustment[];
   payments: Payment[];
   paymentLines: PaymentLine[];

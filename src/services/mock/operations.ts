@@ -7,7 +7,7 @@ import type {
 import { forbidden, notFound } from "@/shared/errors";
 import { accessFilter, allows, can } from "@/shared/permissions";
 import { matchesSearch } from "@/shared/text";
-import { studentAccountSummary } from "@/shared/finance";
+import { familySummaries } from "@/mocks/ops/family";
 import { saveAttendance } from "@/mocks/ops/students";
 import { effectiveAllocations, isEnrolledOn } from "@/mocks/ops/queries";
 import type {
@@ -290,20 +290,37 @@ export function mockDashboard(k: Kernel): DashboardRepository {
 
         // Money only for users allowed to see payments; never summed across currencies.
         const payments = accessFilter(grants, "view", "payments");
-        const studentIds = new Set(enrollments.map((e) => e.studentId));
-        const charges = db.studentCharges.filter(
+        // Collected = allocated on the year's visible charges; overdue is
+        // the families' (DEC-026: cumulative, from their schedules).
+        const charges = db.charges.filter(
           (c) =>
-            studentIds.has(c.studentId) &&
+            year !== undefined &&
+            c.academicYearId === year.id &&
+            c.lifecycle === "active" &&
             inBranch(c.branchId) &&
             allows(payments, { branchId: c.branchId }),
         );
         const cids = new Set(charges.map((c) => c.id));
-        const summaries = studentAccountSummary(
-          charges,
-          db.chargeAdjustments.filter((a) => cids.has(a.chargeId)),
-          effectiveAllocations(db).filter((a) => cids.has(a.chargeId)),
-          asOf,
-        );
+        const collected = new Map<string, number>();
+        for (const a of effectiveAllocations(db)) {
+          if (!cids.has(a.chargeId)) continue;
+          const cur = charges.find((c) => c.id === a.chargeId)?.currency ?? "";
+          collected.set(cur, (collected.get(cur) ?? 0) + a.amountMinor);
+        }
+        const overdue = new Map<string, number>();
+        for (const familyId of new Set(charges.map((c) => c.familyAccountId)))
+          for (const s of familySummaries(db, familyId, asOf, year?.id))
+            overdue.set(
+              s.currency,
+              (overdue.get(s.currency) ?? 0) + s.overdueMinor,
+            );
+        const summaries = [...new Set([...collected.keys(), ...overdue.keys()])]
+          .sort()
+          .map((currency) => ({
+            currency,
+            paidMinor: collected.get(currency) ?? 0,
+            overdueMinor: overdue.get(currency) ?? 0,
+          }));
 
         const canAudit = can(grants, "view", "audit_log");
         const audit = accessFilter(grants, "view", "audit_log");

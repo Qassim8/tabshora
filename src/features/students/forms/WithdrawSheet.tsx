@@ -26,13 +26,12 @@ import { useToday } from "@/hooks/useToday";
 import { formatDateAr } from "@/shared/dates";
 import { withdrawalReasonLabels } from "@/shared/labels";
 import {
-  defaultCancellations,
   IsoDate,
   WithdrawalReason,
   type EnrollmentHistoryItem,
-  type Id,
   type Student,
 } from "@/shared/schemas";
+import { formatMoney, money } from "@/shared/money";
 import { SettlementReview } from "../components/SettlementReview";
 
 const makeSchema = (start: IsoDate, today: IsoDate) =>
@@ -125,7 +124,6 @@ function WithdrawFlow({
 
   const [step, setStep] = useState<"details" | "finance">("details");
   const [confirming, setConfirming] = useState(false);
-  const [chosen, setChosen] = useState<Set<Id> | null>(null);
   const preview = useSettlementPreview(
     step === "finance" && date
       ? {
@@ -138,14 +136,16 @@ function WithdrawFlow({
       : null,
     canSeeFees,
   );
-  const selected =
-    chosen ?? new Set(preview.data ? defaultCancellations(preview.data) : []);
+  const p = preview.data;
+  const waiving =
+    p !== undefined &&
+    p.withdrawalPolicy === "waive_unpaid" &&
+    p.canWaive &&
+    p.waiver.length > 0;
 
   const next = () => {
-    if (canSeeFees) {
-      setChosen(null);
-      setStep("finance");
-    } else setConfirming(true);
+    if (canSeeFees) setStep("finance");
+    else setConfirming(true);
   };
 
   const confirm = async () => {
@@ -159,7 +159,6 @@ function WithdrawFlow({
           date: v.date,
           reasonCode: v.reasonCode,
           reasonText: v.reasonText,
-          cancelChargeIds: canSeeFees ? [...selected] : [],
         },
       });
     } catch (e) {
@@ -222,7 +221,7 @@ function WithdrawFlow({
               name="date"
               label="تاريخ الانسحاب"
               required
-              hint="آخر يوم للطالب في المدرسة. الأقساط المستحقة حتى هذا التاريخ تبقى ديناً."
+              hint="آخر يوم للطالب في المدرسة."
               render={({ field, a11y }) => (
                 <DateInput
                   {...a11y}
@@ -267,10 +266,10 @@ function WithdrawFlow({
               )}
             />
             {feesOn && !canSeeFees && (
-              <Notice tone="info" title="الأقساط تبقى كما هي">
+              <Notice tone="info" title="الرسوم يراجعها المحاسب">
                 <p>
-                  لا تملك صلاحية الاطلاع على الرسوم. تبقى أقساط الطالب ويراجعها
-                  المحاسب.
+                  لا تملك صلاحية الاطلاع على الرسوم. تُطبَّق سياسة الانسحاب على
+                  حساب الأسرة ويراجعها المحاسب.
                 </p>
               </Notice>
             )}
@@ -282,19 +281,7 @@ function WithdrawFlow({
           </Form>
         ) : (
           <QueryState query={preview}>
-            {(data) => (
-              <SettlementReview
-                preview={data}
-                mode="withdraw"
-                selected={selected}
-                onToggle={(id, cancel) => {
-                  const s = new Set(selected);
-                  if (cancel) s.add(id);
-                  else s.delete(id);
-                  setChosen(s);
-                }}
-              />
-            )}
+            {(data) => <SettlementReview preview={data} mode="withdraw" />}
           </QueryState>
         )}
       </SheetPanel>
@@ -303,8 +290,10 @@ function WithdrawFlow({
         onOpenChange={setConfirming}
         title={`تسجيل انسحاب ${student.fullName}؟`}
         description={`آخر يوم: ${date ? formatDateAr(date) : ""}.${
-          canSeeFees && selected.size > 0
-            ? ` الأقساط المستقبلية التي ستُلغى: ${selected.size}. تبقى المستحقات حتى تاريخ الانسحاب ديناً.`
+          waiving && p
+            ? ` يُضاف «إعفاء عند الانسحاب» بقيمة ${p.waiver
+                .map((w) => formatMoney(money(w.amountMinor, w.currency)))
+                .join(" و")}.`
             : ""
         }`}
         confirmLabel="تسجيل الانسحاب"

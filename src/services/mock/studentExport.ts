@@ -13,10 +13,11 @@ import type {
 } from "@/shared/schemas";
 import { isModuleEnabled, visibleCurrency } from "@/shared/modules";
 import { can } from "@/shared/permissions";
-import { studentAccountSummary } from "@/shared/finance";
+import { chargeTotals } from "@/shared/finance";
 import { effectiveTimezone, localDateTime } from "@/shared/dates";
 import { writeAudit } from "@/mocks/ops/audit";
 import { effectiveAllocations } from "@/mocks/ops/queries";
+import { familyOfStudent, familySummaries } from "@/mocks/ops/family";
 import type { StudentExportParams } from "../contracts";
 import type { Kernel } from "./kernel";
 import { groupBy } from "./readModels";
@@ -82,14 +83,12 @@ export function buildStudentExport(
     db.school.referenceCurrency;
   const onlyCurrency = currencyOf(params.branchId);
   const multi = on("multi_currency");
-  const yearEnrollments = new Set(
-    db.enrollments
-      .filter((e) => e.academicYearId === params.academicYearId)
-      .map((e) => e.id),
-  );
   const chargesOf = has("finance")
     ? groupBy(
-        db.studentCharges.filter((c) => yearEnrollments.has(c.enrollmentId)),
+        db.charges.filter(
+          (c) =>
+            c.academicYearId === params.academicYearId && c.studentId !== null,
+        ),
         (c) => c.studentId,
       )
     : new Map();
@@ -122,11 +121,21 @@ export function buildStudentExport(
     if (has("finance") && allowedIn.finance(branchId)) {
       const charges = chargesOf.get(s.id) ?? [];
       const ids = charges.map((c: { id: Id }) => c.id);
-      finance = studentAccountSummary(
+      // The student's share; overdue is the family's (it is cumulative on
+      // the family schedule, DEC-026).
+      const family = familyOfStudent(db, s.id);
+      const familyOverdue = family
+        ? familySummaries(
+            db,
+            family.id,
+            k.today(branchId ?? null),
+            params.academicYearId,
+          )
+        : [];
+      finance = chargeTotals(
         charges,
         ids.flatMap((id: Id) => adjustmentsOf.get(id) ?? []),
         ids.flatMap((id: Id) => allocationsOf.get(id) ?? []),
-        k.today(branchId ?? null),
       )
         .filter((x) => visibleCurrency(multi, onlyCurrency, x.currency))
         .map((x) => ({
@@ -135,7 +144,9 @@ export function buildStudentExport(
           discountMinor: x.discountMinor,
           paidMinor: x.paidMinor,
           remainingMinor: x.remainingMinor,
-          overdueMinor: x.overdueMinor,
+          overdueMinor:
+            familyOverdue.find((f) => f.currency === x.currency)
+              ?.overdueMinor ?? 0,
         }));
       for (const x of finance) usedCurrencies.add(x.currency);
     }

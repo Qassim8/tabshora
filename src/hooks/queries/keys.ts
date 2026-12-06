@@ -8,6 +8,7 @@ import type { Id, IsoDate } from "@/shared/schemas";
 import type {
   AuditListParams,
   EmployeeListParams,
+  FamilyListParams,
   ExpenseListParams,
   GuardianListParams,
   IdentityReportParams,
@@ -115,9 +116,21 @@ export const queryKeys = {
   finance: {
     all: ["finance"] as const,
     account: (s: QueryScope, studentId: Id) =>
-      ["finance", "account", s.userId, studentId] as const,
+      ["finance", "account", s.userId, s.academicYearId, studentId] as const,
     payments: (s: QueryScope, p: Omit2<PaymentListParams, "branchId">) =>
       ["finance", "payments", s, p] as const,
+    families: (s: QueryScope, p: Scoped<FamilyListParams>) =>
+      ["finance", "families", s, p] as const,
+    family: (s: QueryScope, id: Id) =>
+      ["finance", "family", s.userId, s.academicYearId, id] as const,
+    feesDraft: (s: QueryScope, studentId: Id) =>
+      ["finance", "fees-draft", s.userId, s.academicYearId, studentId] as const,
+    presets: (s: QueryScope) => ["finance", "presets", s.userId] as const,
+    priceListApply: (s: QueryScope) =>
+      ["finance", "price-list-apply", s] as const,
+    settings: (s: QueryScope) => ["finance", "settings", s.userId] as const,
+    priceList: (s: QueryScope, yearId: Id, branchId: Id) =>
+      ["finance", "price-list", s.userId, yearId, branchId] as const,
   },
   cash: {
     all: ["cash"] as const,

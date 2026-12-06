@@ -1,174 +1,164 @@
-import { Checkbox } from "@/components/ui/checkbox";
+import { Link } from "react-router";
 import { MoneyText } from "@/components/ui/money-text";
 import { Notice } from "@/components/ui/notice";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
 import { formatDateAr } from "@/shared/dates";
 import { money } from "@/shared/money";
-import type { Id, SettlementCharge, SettlementPreview } from "@/shared/schemas";
+import type { SettlementPreview } from "@/shared/schemas";
 
 type SettlementReviewProps = {
   preview: SettlementPreview;
-  /** Chosen future charges to cancel. */
-  selected: ReadonlySet<Id>;
-  onToggle: (chargeId: Id, cancel: boolean) => void;
   mode: "transfer" | "withdraw";
 };
 
 /**
- * Financial effect of closing an enrollment (§5.3): what stays as debt, what
- * may be cancelled, what was paid in advance. No refund in v1 (DEC-010).
+ * Financial effect of closing an enrollment (§5.3, DEC-024/027): the child's
+ * share of the family account (net, the paid part the system allocated to it,
+ * remaining) and what the school's policies do with it.
  */
-export function SettlementReview({
-  preview,
-  selected,
-  onToggle,
-  mode,
-}: SettlementReviewProps) {
+export function SettlementReview({ preview, mode }: SettlementReviewProps) {
   const { multi, isVisible } = useCurrencyVisibility();
-  const summary = preview.summary.filter(
+  const shares = preview.shares.filter(
     (s) => isVisible(s.currency) || s.currency === preview.sourceCurrency,
   );
-  const byKind = (kind: SettlementCharge["kind"]) =>
-    preview.charges.filter((c) => c.kind === kind);
-  const debt = byKind("debt");
-  const future = byKind("future");
-  const prepaid = byKind("prepaid");
-  const settled = byKind("settled");
+  const remaining = shares.filter((s) => s.remainingMinor > 0);
+  const excess = preview.familyExcess.filter((e) => e.amountMinor > 0);
   const endLabel = formatDateAr(preview.endDate);
+  const waive =
+    mode === "withdraw" && preview.withdrawalPolicy === "waive_unpaid";
 
   return (
     <div className="grid gap-5">
-      {summary.length > 0 && (
-        <section aria-label="ملخص الحساب" className="grid gap-3">
-          {summary.map((s) => (
+      {shares.length === 0 ? (
+        <p className="text-small text-muted-foreground">
+          لا رسوم على الطالب في هذا العام.
+        </p>
+      ) : (
+        <section aria-label="حصة الطالب من حساب الأسرة" className="grid gap-3">
+          {shares.map((s) => (
             <dl
               key={s.currency}
-              className="grid grid-cols-2 gap-3 rounded-xl border bg-muted/30 p-4 sm:grid-cols-4"
+              className="grid grid-cols-3 gap-3 rounded-xl border bg-muted/30 p-4"
             >
-              {multi && summary.length > 1 && (
+              {multi && shares.length > 1 && (
                 <p className="col-span-full text-small font-medium">
                   <bdi>{s.currency}</bdi>
                 </p>
               )}
               <SummaryItem
-                label="إجمالي المستحق"
+                label="الصافي"
                 value={money(s.netMinor, s.currency)}
               />
               <SummaryItem
-                label="المدفوع"
+                label="حصته من المدفوع"
                 value={money(s.paidMinor, s.currency)}
               />
               <SummaryItem
                 label="المتبقي"
                 value={money(s.remainingMinor, s.currency)}
-              />
-              <SummaryItem
-                label={`المتأخر حتى ${endLabel}`}
-                value={money(s.overdueMinor, s.currency)}
-                danger={s.overdueMinor > 0}
+                danger={s.remainingMinor > 0}
               />
             </dl>
           ))}
+          <p className="text-caption text-muted-foreground">
+            الحصة من المدفوع توزيع داخلي تلقائي لدفعات الأسرة على بنود أبنائها،
+            للعلم فقط.
+          </p>
         </section>
+      )}
+
+      {preview.charges.length > 0 && (
+        <details className="rounded-lg border p-3">
+          <summary className="cursor-pointer text-small font-medium">
+            البنود (<span className="tabular">{preview.charges.length}</span>)
+          </summary>
+          <ul className="mt-3 grid gap-2">
+            {preview.charges.map((c) => (
+              <li
+                key={c.chargeId}
+                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-small"
+              >
+                <span className="min-w-0">{c.description}</span>
+                <span className="text-muted-foreground">
+                  الصافي <MoneyText value={money(c.netMinor, c.currency)} />،
+                  المتبقي{" "}
+                  <MoneyText value={money(c.remainingMinor, c.currency)} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {mode === "withdraw" && remaining.length > 0 && !waive && (
+        <Notice tone="info" title="يبقى المتبقي ديناً على الأسرة">
+          <p>
+            سياسة الانسحاب: احتساب الرسوم كاملة. المتبقي على هذا الطالب يبقى في
+            حساب الأسرة ويظهر في المتأخرات بحسب جدولها.
+          </p>
+        </Notice>
+      )}
+
+      {waive && preview.waiver.length > 0 && (
+        <Notice
+          tone={preview.canWaive ? "info" : "warning"}
+          title="إعفاء عند الانسحاب"
+        >
+          <p>
+            سياسة الانسحاب: إعفاء غير المدفوع. يُضاف خصم «إعفاء عند الانسحاب»
+            بقيمة{" "}
+            {preview.waiver.map((w, i) => (
+              <span key={w.currency}>
+                {i > 0 && " و"}
+                <MoneyText value={money(w.amountMinor, w.currency)} />
+              </span>
+            ))}{" "}
+            {preview.canWaive
+              ? "مع تأكيد الانسحاب."
+              : "— لا تملك صلاحية إلغاء الرسوم، يطبقه المحاسب من حساب الأسرة."}
+          </p>
+        </Notice>
+      )}
+
+      {excess.length > 0 && preview.refundPolicy !== "none" && (
+        <Notice tone="info" title="مدفوع زائد في حساب الأسرة">
+          <p>
+            {excess.map((e, i) => (
+              <span key={e.currency}>
+                {i > 0 && " و"}
+                <MoneyText value={money(e.amountMinor, e.currency)} />
+              </span>
+            ))}{" "}
+            {preview.refundPolicy === "manual"
+              ? "— الاسترداد يُسجَّل من وحدة التحصيل."
+              : "— يبقى رصيداً للأسرة يُستخدم تلقائياً على رسوم أبنائها القادمة."}
+          </p>
+        </Notice>
       )}
 
       {preview.targetCurrency && (
         <Notice tone="warning" title="عملة الفرع الجديد مختلفة">
           <p>
-            المستحقات السابقة تبقى بعملتها <bdi>{preview.sourceCurrency}</bdi>{" "}
-            على القيد القديم ولا تُحوَّل إلى <bdi>{preview.targetCurrency}</bdi>.
+            رسوم القيد القديم تبقى بعملتها <bdi>{preview.sourceCurrency}</bdi>{" "}
+            في حساب الأسرة ولا تُحوَّل إلى <bdi>{preview.targetCurrency}</bdi>.
           </p>
         </Notice>
       )}
 
-      <Group
-        title="تبقى ديناً"
-        hint={`مستحقة حتى ${endLabel} ولم تُسدَّد كاملة. تبقى على القيد القديم وتظهر في المتأخرات.`}
-        rows={debt}
-      />
-
-      <section className="grid gap-2" aria-labelledby="future-title">
-        <h3 id="future-title" className="text-small font-medium">
-          أقساط مستقبلية غير مدفوعة
-        </h3>
-        {future.length === 0 ? (
-          <p className="text-small text-muted-foreground">لا توجد.</p>
-        ) : (
-          <>
-            <p className="text-caption text-muted-foreground">
-              {preview.canCancel
-                ? "المحدَّد يُلغى مع العملية بالسبب نفسه. أزل التحديد لإبقاء القسط."
-                : "لا تملك صلاحية إلغاء الأقساط: تبقى هذه الأقساط ويلغيها المحاسب لاحقاً."}
-            </p>
-            <ul className="grid gap-2">
-              {future.map((c) => {
-                const id = `cancel-${c.chargeId}`;
-                const disabled = !preview.canCancel || c.blockedReason !== null;
-                return (
-                  <li
-                    key={c.chargeId}
-                    className="flex flex-wrap items-center gap-3 rounded-lg border p-3"
-                  >
-                    <Checkbox
-                      id={id}
-                      checked={selected.has(c.chargeId)}
-                      disabled={disabled}
-                      onCheckedChange={(v) => onToggle(c.chargeId, v === true)}
-                      aria-describedby={
-                        c.blockedReason ? `${id}-why` : undefined
-                      }
-                    />
-                    <label htmlFor={id} className="grid flex-1 gap-0.5">
-                      <span className="text-small font-medium">
-                        إلغاء «{c.description}»
-                      </span>
-                      <span className="text-caption text-muted-foreground">
-                        يستحق {formatDateAr(c.dueDate)}
-                      </span>
-                    </label>
-                    <MoneyText value={money(c.netMinor, c.currency)} />
-                    {c.blockedReason && (
-                      <p
-                        id={`${id}-why`}
-                        className="w-full text-caption text-muted-foreground"
-                      >
-                        {c.blockedReason}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </section>
-
-      {prepaid.length > 0 && (
-        <Group
-          title={
-            mode === "withdraw"
-              ? "مدفوع مقدماً عن فترة بعد الانسحاب"
-              : "مدفوع مقدماً عن فترة بعد النقل"
-          }
-          hint="للعلم فقط: يبقى القسط كما هو، ولا استرداد في الإصدار الأول."
-          rows={prepaid}
-          showPaid
-        />
-      )}
-
-      {settled.length > 0 && (
-        <p className="text-caption text-muted-foreground">
-          الأقساط المسدَّدة بالكامل حتى {endLabel} (
-          <span className="tabular">{settled.length}</span>) تبقى في سجل القيد
-          القديم.
-        </p>
-      )}
-
       {mode === "transfer" && (
         <p className="text-caption text-muted-foreground">
-          رسوم الفرع أو الشعبة الجديدة تُطبَّق من وحدة الرسوم بعد النقل.
+          رسوم القيد القديم حتى {endLabel} تبقى كما هي في حساب الأسرة، وتُحدَّد
+          رسوم الشعبة الجديدة بعد النقل.
         </p>
+      )}
+
+      {preview.familyAccountId && (
+        <Link
+          to={`/families/${preview.familyAccountId}`}
+          className="text-small font-medium text-primary underline-offset-4 hover:underline"
+        >
+          حساب الأسرة
+        </Link>
       )}
     </div>
   );
@@ -184,59 +174,11 @@ function SummaryItem({
   danger?: boolean;
 }) {
   return (
-    <div className="grid gap-0.5">
+    <div className="grid min-w-0 gap-0.5">
       <dt className="text-caption text-muted-foreground">{label}</dt>
       <dd className={danger ? "font-medium text-destructive" : "font-medium"}>
         <MoneyText value={value} />
       </dd>
     </div>
-  );
-}
-
-function Group({
-  title,
-  hint,
-  rows,
-  showPaid = false,
-}: {
-  title: string;
-  hint: string;
-  rows: readonly SettlementCharge[];
-  showPaid?: boolean;
-}) {
-  return (
-    <section className="grid gap-2">
-      <h3 className="text-small font-medium">{title}</h3>
-      <p className="text-caption text-muted-foreground">{hint}</p>
-      {rows.length === 0 ? (
-        <p className="text-small text-muted-foreground">لا توجد.</p>
-      ) : (
-        <ul className="grid gap-2">
-          {rows.map((c) => (
-            <li
-              key={c.chargeId}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-3"
-            >
-              <span className="grid flex-1 gap-0.5">
-                <span className="text-small font-medium">{c.description}</span>
-                <span className="text-caption text-muted-foreground">
-                  يستحق {formatDateAr(c.dueDate)}
-                </span>
-              </span>
-              <StatusBadge kind="charge" status={c.status} />
-              <span className="text-small">
-                {showPaid ? "مدفوع " : "متبقٍ "}
-                <MoneyText
-                  value={money(
-                    showPaid ? c.paidMinor : c.remainingMinor,
-                    c.currency,
-                  )}
-                />
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }

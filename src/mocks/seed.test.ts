@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import * as S from "@/shared/schemas";
-import {
-  balanceOfCharge,
-  deriveChargeStatus,
-  studentAccountSummary,
-} from "@/shared/finance";
+import { balanceOfCharge } from "@/shared/finance";
 import { buildSeed, SEED_TODAY } from "./seed";
 import type { MockDb } from "./types";
-import { effectiveAllocations } from "./ops/queries";
+import {
+  childrenOfFamily,
+  familyOfStudent,
+  familySummaries,
+  ledgerOf,
+} from "./ops/family";
 
 const seed = buildSeed();
 const { db, scenarios: sc, users } = seed;
@@ -30,9 +31,11 @@ const tables: { [K in keyof MockDb]?: z.ZodType } = {
   studentIdentity: S.StudentIdentity,
   enrollments: S.Enrollment,
   feeItems: S.FeeItem,
-  feePlans: S.FeePlan,
-  feePlanInstallments: S.FeePlanInstallment,
-  studentCharges: S.StudentCharge,
+  familyAccounts: S.FamilyAccount,
+  charges: S.Charge,
+  priceListEntries: S.PriceListEntry,
+  paymentSchedules: S.PaymentSchedule,
+  discountPresets: S.DiscountPreset,
   chargeAdjustments: S.ChargeAdjustment,
   payments: S.Payment,
   paymentLines: S.PaymentLine,
@@ -60,14 +63,16 @@ const ids = <T extends { id: string }>(rows: T[]) =>
   new Set(rows.map((r) => r.id));
 
 const chargesOf = (studentId: string) =>
-  db.studentCharges.filter((c) => c.studentId === studentId);
+  db.charges.filter((c) => c.studentId === studentId);
 const accountOf = (studentId: string) => {
+  const family = familyOfStudent(db, studentId);
+  if (!family) throw new Error("no family");
   const charges = chargesOf(studentId);
-  const cids = new Set(charges.map((c) => c.id));
-  const adj = db.chargeAdjustments.filter((a) => cids.has(a.chargeId));
-  const alloc = effectiveAllocations(db).filter((a) => cids.has(a.chargeId));
-  return { charges, adj, alloc };
+  const { adjustments: adj, allocations: alloc } = ledgerOf(db, family.id);
+  return { charges, adj, alloc, family };
 };
+const summaryOf = (familyId: string) =>
+  familySummaries(db, familyId, SEED_TODAY, sc.currentYear);
 
 describe("seed", () => {
   it("is deterministic", () => {
@@ -99,7 +104,14 @@ describe("seed", () => {
     const branchIds = ids(db.branches);
     const studentIds = ids(db.students);
     const sectionIds = ids(db.sections);
-    const chargeIds = ids(db.studentCharges);
+    const chargeIds = ids(db.charges);
+    const familyIds = ids(db.familyAccounts);
+    for (const c of db.charges)
+      expect(familyIds.has(c.familyAccountId)).toBe(true);
+    for (const p of db.payments)
+      expect(familyIds.has(p.familyAccountId)).toBe(true);
+    for (const sch of db.paymentSchedules)
+      expect(familyIds.has(sch.familyAccountId)).toBe(true);
     const paymentIds = ids(db.payments);
     const userIds = ids(db.users);
     for (const e of db.enrollments) {
@@ -150,7 +162,7 @@ describe("seed", () => {
 
   it("has about 120 students", () => {
     expect(db.students.length).toBeGreaterThanOrEqual(115);
-    expect(db.students.length).toBeLessThanOrEqual(125);
+    expect(db.students.length).toBeLessThanOrEqual(130);
   });
 
   it("never has two active enrollments for a student in one year", () => {
@@ -169,7 +181,7 @@ describe("seed", () => {
     expect(kids).toHaveLength(3);
   });
 
-  it("has a withdrawn student with cancelled future charges", () => {
+  it("has a withdrawn student whose remaining stays family debt (keep_full)", () => {
     const st = db.students.find((s) => s.id === sc.withdrawnStudent);
     expect(st?.status).toBe("withdrawn");
     const enr = db.enrollments.find(
@@ -178,12 +190,10 @@ describe("seed", () => {
         e.academicYearId === sc.currentYear,
     );
     expect(enr?.status).toBe("withdrawn");
-    expect(
-      chargesOf(sc.withdrawnStudent).some((c) => c.lifecycle === "cancelled"),
-    ).toBe(true);
+    expect(chargesOf(sc.withdrawnStudent).length).toBeGreaterThan(0);
   });
 
-  it("has a student transferred between two branches", () => {
+  it("has a student transferred between two branches, old charges kept", () => {
     const enr = db.enrollments.filter(
       (e) =>
         e.studentId === sc.transferredStudent &&
@@ -191,15 +201,48 @@ describe("seed", () => {
     );
     expect(enr.map((e) => e.status).sort()).toEqual(["active", "transferred"]);
     expect(new Set(enr.map((e) => e.branchId)).size).toBe(2);
+    const old = enr.find((e) => e.status === "transferred");
+    expect(
+      chargesOf(sc.transferredStudent).some(
+        (c) => c.enrollmentId === old?.id && c.lifecycle === "active",
+      ),
+    ).toBe(true);
   });
 
-  it("has a student with overdue charges and a late fee", () => {
-    const { charges, adj, alloc } = accountOf(sc.overdueStudent);
-    const statuses = charges.map((c) =>
-      deriveChargeStatus(c, adj, alloc, SEED_TODAY),
+  it("has families of one to four children", () => {
+    const sizes = new Set(
+      db.familyAccounts.map((f) => childrenOfFamily(db, f).length),
     );
-    expect(statuses).toContain("overdue");
-    expect(adj.some((a) => a.kind === "late_fee")).toBe(true);
+    for (const n of [1, 2, 3, 4]) expect(sizes.has(n)).toBe(true);
+  });
+
+  it("has schedules of 1, 2, 4 and 5 payments, and families with none", () => {
+    const lines = new Set(db.paymentSchedules.map((x) => x.lines.length));
+    for (const n of [1, 2, 4, 5]) expect(lines.has(n)).toBe(true);
+    expect(summaryOf(sc.families.noSchedule)[0]?.hasSchedule).toBe(false);
+  });
+
+  it("has an overdue family and a fully paid one", () => {
+    expect(summaryOf(sc.families.overdue)[0]?.overdueMinor).toBeGreaterThan(0);
+    const paid = summaryOf(sc.families.paid);
+    expect(paid.length).toBeGreaterThan(0);
+    expect(paid.every((x) => x.remainingMinor === 0)).toBe(true);
+  });
+
+  it("has an opening balance, sibling and staff discounts", () => {
+    expect(
+      db.charges.some(
+        (c) =>
+          c.kind === "opening_balance" &&
+          c.familyAccountId === sc.families.openingBalance,
+      ),
+    ).toBe(true);
+    expect(db.chargeAdjustments.some((a) => a.kind === "sibling")).toBe(true);
+    const { charges, adj } = accountOf(sc.staffChildStudent);
+    const ids = new Set(charges.map((c) => c.id));
+    expect(
+      adj.some((a) => ids.has(a.chargeId) && a.kind === "staff_child"),
+    ).toBe(true);
   });
 
   it("has a scholarship student", () => {
@@ -209,18 +252,15 @@ describe("seed", () => {
     );
   });
 
-  it("has a partial payment", () => {
-    const { charges, adj, alloc } = accountOf(sc.partialPaymentStudent);
-    expect(
-      charges.map((c) => deriveChargeStatus(c, adj, alloc, SEED_TODAY)),
-    ).toContain("partial");
-  });
-
-  it("has a fully paid student", () => {
+  it("has a family partly paid and a fully paid student", () => {
+    const partial = accountOf(sc.partialPaymentStudent);
+    const left = summaryOf(partial.family.id)[0];
+    expect(left?.paidMinor).toBeGreaterThan(0);
+    expect(left?.remainingMinor).toBeGreaterThan(0);
     const { charges, adj, alloc } = accountOf(sc.fullyPaidStudent);
-    expect(
-      charges.every((c) => balanceOfCharge(c, adj, alloc).amountMinor === 0),
-    ).toBe(true);
+    expect(charges.every((c) => balanceOfCharge(c, adj, alloc) === 0)).toBe(
+      true,
+    );
   });
 
   it("has a cancelled receipt with reversals and a kept number", () => {
@@ -263,12 +303,30 @@ describe("seed", () => {
     for (const p of usd) expect(p.exchangeRate?.rate).toBe("3.75");
   });
 
-  it("never sums currencies in one student summary", () => {
-    for (const s of db.students) {
-      const { charges, adj, alloc } = accountOf(s.id);
-      const sums = studentAccountSummary(charges, adj, alloc, SEED_TODAY);
+  it("never sums currencies in one family summary; a multi-currency family has one schedule per currency", () => {
+    for (const f of db.familyAccounts) {
+      const sums = familySummaries(db, f.id, SEED_TODAY);
       expect(new Set(sums.map((x) => x.currency)).size).toBe(sums.length);
     }
+    const multi = db.familyAccounts.find(
+      (f) =>
+        new Set(
+          db.charges
+            .filter(
+              (c) =>
+                c.familyAccountId === f.id &&
+                c.academicYearId === sc.currentYear,
+            )
+            .map((c) => c.currency),
+        ).size > 1,
+    );
+    expect(multi).toBeDefined();
+    const schedules = db.paymentSchedules.filter(
+      (x) => x.familyAccountId === multi?.id,
+    );
+    expect(new Set(schedules.map((x) => x.currency)).size).toBe(
+      schedules.length,
+    );
   });
 
   it("has the five demo users", () => {

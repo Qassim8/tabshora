@@ -31,6 +31,7 @@ import { writeAudit } from "./audit";
 import { requireAttachment } from "./attachments";
 import { cleanGuardianIdentity, cleanIdentityInput } from "./identity";
 import { activeEnrollment, isEnrolledOn } from "./queries";
+import { ensureFamilyAccount, unpaidChargesOf } from "./family";
 
 export const formatStudentNumber = (n: number) =>
   `S-${String(n).padStart(5, "0")}`;
@@ -72,66 +73,11 @@ export const findDuplicateStudents = (
   candidate: { fullName: string; birthDate: string },
 ): Student[] => db.students.filter((s) => sameStudent(s, candidate));
 
-/** Charges from the fee plan matching the enrollment's branch, year and grade. */
-export function applyFeePlan(
-  ctx: OpContext,
-  enrollment: Enrollment,
-  fromDate?: string,
-): void {
-  const { db } = ctx;
-  const section = db.sections.find((s) => s.id === enrollment.sectionId);
-  if (!section) throw notFound("الشعبة");
-  const plan =
-    db.feePlans.find(
-      (p) =>
-        p.branchId === enrollment.branchId &&
-        p.academicYearId === enrollment.academicYearId &&
-        p.gradeId === section.gradeId &&
-        p.archivedAt === null,
-    ) ??
-    db.feePlans.find(
-      (p) =>
-        p.branchId === enrollment.branchId &&
-        p.academicYearId === enrollment.academicYearId &&
-        p.gradeId === null &&
-        p.archivedAt === null,
-    );
-  if (!plan) return;
-  const installments = db.feePlanInstallments
-    .filter(
-      (i) => i.feePlanId === plan.id && (!fromDate || i.dueDate >= fromDate),
-    )
-    .sort((a, b) => a.order - b.order);
-  for (const inst of installments) {
-    db.studentCharges.push({
-      id: ctx.newId(),
-      studentId: enrollment.studentId,
-      enrollmentId: enrollment.id,
-      branchId: enrollment.branchId,
-      feeItemId: inst.feeItemId,
-      feePlanInstallmentId: inst.id,
-      description: inst.label,
-      amountMinor: inst.amountMinor,
-      currency: plan.currency,
-      dueDate: inst.dueDate,
-      lifecycle: "active",
-      cancelReason: null,
-      cancelledBy: null,
-      cancelledAt: null,
-      createdAt: ctx.now,
-      updatedAt: ctx.now,
-      createdBy: ctx.actorId,
-    });
-  }
-}
-
 export type RegisterOptions = {
   /** The caller holds `student_sensitive:update` for this branch. */
   canWriteSensitive: boolean;
   /** The caller holds `student_identity:update` for this branch. */
   canWriteIdentity: boolean;
-  /** Apply the branch fee plan (the import does not: fees module's job). */
-  applyFees?: boolean;
   /** One audit entry per student (the import writes one for the batch). */
   audit?: boolean;
 };
@@ -313,7 +259,10 @@ export function registerStudent(
       createdBy: ctx.actorId,
     });
   }
-  if (options.applyFees ?? true) applyFeePlan(ctx, enrollment);
+  // The payer's family account exists from the first child (DEC-024); the
+  // fees themselves come from the registration fees step.
+  const payerLink = links.find((l) => l.isPayer);
+  if (payerLink) ensureFamilyAccount(ctx, payerLink.guardianId);
   if (options.audit === false) return student;
 
   for (const g of newGuardians) {
@@ -624,7 +573,11 @@ export function unlinkGuardian(
   });
 }
 
-/** Exactly one payer per student: moving the role never leaves two or none. */
+/**
+ * Exactly one payer per student: moving the role never leaves two or none.
+ * A student with unpaid charges needs the explicit `changePayer` (with a
+ * reason), which moves them to the new payer's family account.
+ */
 export function setPayer(
   ctx: OpContext,
   studentId: Id,
@@ -636,6 +589,12 @@ export function setPayer(
   if (!target) throw notFound("ربط ولي الأمر");
   const previous = links.find((l) => l.isPayer);
   if (previous === target) return;
+  if (unpaidChargesOf(ctx.db, studentId).length > 0)
+    throw conflict(
+      "للطالب رسوم غير مدفوعة: غيّر الدافع مع ذكر السبب لتنتقل إلى حساب الأسرة الجديدة",
+      { code: "payer_has_charges" },
+    );
+  ensureFamilyAccount(ctx, guardianId);
   for (const l of links) {
     l.isPayer = l === target;
     l.updatedAt = ctx.now;

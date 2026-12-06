@@ -27,12 +27,15 @@ import type {
   Role,
   ScopeType,
   Section,
+  Charge,
+  ChargeAdjustment,
+  DiscountPreset,
+  ScheduleMode,
   Student,
-  StudentCharge,
   StudentSensitive,
   User,
 } from "@/shared/schemas";
-import { openChargesOf } from "@/shared/finance";
+import { percentOf, suggestSchedule } from "@/shared/finance";
 import { SAUDI_STRUCTURE } from "@/shared/academicTemplate";
 import { createRng } from "./rng";
 import { deriveFullName } from "@/shared/names";
@@ -40,9 +43,15 @@ import { familyNames, femaleNames, maleNames, specialties } from "./names";
 import type { MockDb, OpContext } from "./types";
 import { cancelPayment, createPayment } from "./ops/payments";
 import { defaultEnabledModules } from "@/shared/modules";
-import { applyFeePlan, formatStudentNumber } from "./ops/students";
+import { DEFAULT_FINANCE_POLICY } from "@/shared/schemas";
+import { formatStudentNumber } from "./ops/students";
+import {
+  addOpeningBalance,
+  ensureFamilyAccount,
+  familyNetPaid,
+} from "./ops/family";
 import { writeAudit } from "./ops/audit";
-import { effectiveAllocations, isEnrolledOn } from "./ops/queries";
+import { isEnrolledOn } from "./ops/queries";
 
 export const SEED = 20261204;
 /** The "today" the demo data was written for. */
@@ -63,6 +72,22 @@ export type SeedScenarios = {
   previousYear: Id;
   currentYear: Id;
   guardianWithThreeChildren: Id;
+  /** Family accounts (DEC-024) for the finance scenarios. */
+  families: {
+    /** Three children, five monthly payments. */
+    threeKids: Id;
+    fourKids: Id;
+    /** Behind the schedule. */
+    overdue: Id;
+    /** Paid in full (single payment). */
+    paid: Id;
+    /** Has an opening balance. */
+    openingBalance: Id;
+    /** No schedule: a remaining balance only. */
+    noSchedule: Id;
+    /** Children in a SAR branch and in the USD branch. */
+    multiCurrency: Id;
+  };
   /** Has a StudentSensitive row (allergy, chronic condition, pickup restriction…). */
   sensitiveStudent: Id;
   /** Identity: all counted fields filled / an expired document / one expiring in 30 days / none. */
@@ -114,6 +139,7 @@ const ALL_RESOURCES: Resource[] = [
   "guardians",
   "enrollments",
   "fees",
+  "finance_settings",
   "payments",
   "cashboxes",
   "expenses",
@@ -265,8 +291,7 @@ const TUITION: Record<string, Record<string, number>> = {
   S: { SAR: 18000, USD: 5400 },
 };
 const REGISTRATION: Record<string, number> = { SAR: 1000, USD: 300 };
-const DUE_DATES = ["2026-09-01", "2027-01-10", "2027-04-01"] as const;
-const ORDINALS = ["الأول", "الثاني", "الثالث"] as const;
+const BOOKS: Record<string, number> = { SAR: 600, USD: 160 };
 
 /** The currency catalog of a new or demo school. */
 export const demoCurrencies = (): MockDb["currencies"] => [
@@ -308,9 +333,11 @@ export const emptyTables = (): Omit<MockDb, "school" | "currencies"> => ({
   studentGuardians: [],
   enrollments: [],
   feeItems: [],
-  feePlans: [],
-  feePlanInstallments: [],
-  studentCharges: [],
+  familyAccounts: [],
+  charges: [],
+  priceListEntries: [],
+  paymentSchedules: [],
+  discountPresets: [],
   chargeAdjustments: [],
   payments: [],
   paymentLines: [],
@@ -395,6 +422,7 @@ export function buildSeed(): Seed {
       defaultCountryCode: "966",
       country: "SA",
       enabledModules: defaultEnabledModules(),
+      financePolicy: structuredClone(DEFAULT_FINANCE_POLICY),
       ...base("2025-06-01"),
     },
     currencies: demoCurrencies(),
@@ -802,7 +830,7 @@ export function buildSeed(): Seed {
   /** The international branch has no demo accountant; the owner records its receipts. */
   const cashierOf = (b: Branch) => (b === INT ? owner.id : accountant.id);
 
-  /* ---------- fee items & plans ---------- */
+  /* ---------- fee items, price list, discount presets ---------- */
 
   const mkFeeItem = (name: string, kind: FeeItem["kind"]): FeeItem => {
     const f: FeeItem = {
@@ -817,56 +845,73 @@ export function buildSeed(): Seed {
   };
   const fiRegistration = mkFeeItem("رسوم التسجيل", "registration");
   const fiTuition = mkFeeItem("الرسوم الدراسية", "tuition");
-  mkFeeItem("الكتب", "books");
+  const fiBooks = mkFeeItem("الكتب", "books");
   const fiTransport = mkFeeItem("رسوم الترحيل", "transport");
 
-  for (const b of BRANCHES) {
+  /** Yearly prices of a grade in a branch (books in Riyadh only). */
+  const pricesFor = (b: Branch, gradeId: Id, factor = 1) => {
     const cur = currencyOf(b);
+    const stageKey = must(stageKeyOfGrade.get(gradeId), "stage");
+    const out: [FeeItem, number][] = [
+      [fiRegistration, minor(must(REGISTRATION[cur], "registration") * factor)],
+      [
+        fiTuition,
+        minor(must(TUITION[stageKey]?.[cur], `tuition ${stageKey}`) * factor),
+      ],
+    ];
+    if (b === RYD && stageKey === "P")
+      out.push([fiBooks, minor(must(BOOKS[cur], "books") * factor)]);
+    return out;
+  };
+  for (const b of BRANCHES) {
     const gradeIds = new Set(
       sections.filter((s) => s.branchId === b.id).map((s) => s.gradeId),
     );
     for (const gid of gradeIds) {
-      const g = gradeOf(gid);
-      const stageKey = must(stageKeyOfGrade.get(gid), "stage");
-      const plan = {
-        id: newId(),
-        name: `خطة ${g.name} — ${b.name}`,
-        academicYearId: curYear.id,
-        branchId: b.id,
-        gradeId: gid,
-        currency: cur,
-        ...base("2026-07-01"),
-        archivedAt: null,
-      };
-      db.feePlans.push(plan);
-      const yearly = minor(
-        must(TUITION[stageKey]?.[cur], `tuition ${stageKey} ${cur}`),
-      );
-      const third = Math.floor(yearly / 3);
-      db.feePlanInstallments.push({
-        id: newId(),
-        feePlanId: plan.id,
-        feeItemId: fiRegistration.id,
-        label: "رسوم التسجيل",
-        amountMinor: minor(must(REGISTRATION[cur], "registration")),
-        dueDate: "2026-08-30",
-        order: 1,
-        ...base("2026-07-01"),
-      });
-      DUE_DATES.forEach((d, i) =>
-        db.feePlanInstallments.push({
-          id: newId(),
-          feePlanId: plan.id,
-          feeItemId: fiTuition.id,
-          label: `القسط ${ORDINALS[i] ?? ""}`,
-          amountMinor: i === 2 ? yearly - third * 2 : third,
-          dueDate: d,
-          order: i + 2,
-          ...base("2026-07-01"),
-        }),
-      );
+      for (const [year, factor, date] of [
+        [prevYear, 0.9, "2025-07-01"],
+        [curYear, 1, "2026-07-01"],
+      ] as const) {
+        for (const [fee, amountMinor] of pricesFor(b, gid, factor)) {
+          db.priceListEntries.push({
+            id: newId(),
+            academicYearId: year.id,
+            branchId: b.id,
+            gradeId: gid,
+            feeItemId: fee.id,
+            amountMinor,
+            currency: currencyOf(b),
+            ...base(date),
+          });
+        }
+      }
     }
   }
+
+  const mkPreset = (
+    name: string,
+    kind: DiscountPreset["kind"],
+    value: number,
+    siblingOrderAtLeast: number | null,
+  ): DiscountPreset => {
+    const p: DiscountPreset = {
+      id: newId(),
+      name,
+      kind,
+      type: "percent",
+      value,
+      currency: null,
+      siblingOrderAtLeast,
+      ...base("2026-07-01"),
+      archivedAt: null,
+    };
+    db.discountPresets.push(p);
+    return p;
+  };
+  const presetSecond = mkPreset("خصم الأخ الثاني 10%", "sibling", 10, 2);
+  const presetThird = mkPreset("خصم الأخ الثالث فأكثر 15%", "sibling", 15, 3);
+  const presetStaff = mkPreset("أبناء الموظفين 100%", "staff_child", 100, null);
+  const presetMerit = mkPreset("منحة تفوق 50%", "scholarship", 50, null);
 
   /* ---------- cashboxes ---------- */
 
@@ -895,6 +940,8 @@ export function buildSeed(): Seed {
     familyName: string;
     branchId: Id;
     children: Id[];
+    /** A finance scenario: never shared with another child by chance. */
+    solo: boolean;
   };
   const families: Family[] = [];
   const mkGuardian = (fullName: string, date: IsoDate): Guardian => {
@@ -928,7 +975,7 @@ export function buildSeed(): Seed {
     const parts = { firstName, fatherName, grandfatherName, familyName };
     return { ...parts, fullName: deriveFullName(parts) };
   };
-  const mkFamily = (branch: Branch): Family => {
+  const mkFamily = (branch: Branch, solo = false): Family => {
     const fatherFirst = rng.pick(maleNames);
     const familyName = rng.pick(familyNames);
     const fam: Family = {
@@ -941,16 +988,82 @@ export function buildSeed(): Seed {
       familyName,
       branchId: branch.id,
       children: [],
+      solo,
     };
     families.push(fam);
     return fam;
   };
-  const threeKids = mkFamily(RYD);
+  const threeKids = mkFamily(RYD, true);
   const threeKidsSlots = new Set([
     `${sectionAt(RYD, "G3", "أ").id}:0`,
     `${sectionAt(RYD, "G5", "أ").id}:0`,
     `${sectionAt(RYD, "G9", "أ").id}:0`,
   ]);
+
+  const fourKids = mkFamily(JED, true);
+  const fourKidsSlots = new Set(
+    ["G2", "G3", "G4", "G6"].map((g) => `${sectionAt(JED, g, "أ").id}:6`),
+  );
+  /** Students picked below for a finance scenario get a family of their own. */
+  const soloSlots = new Set([
+    `${sectionAt(RYD, "G3", "أ").id}:2`,
+    `${sectionAt(RYD, "G4", "ب").id}:1`,
+    `${sectionAt(RYD, "G3", "ب").id}:4`,
+    `${sectionAt(RYD, "G4", "أ").id}:2`,
+    `${sectionAt(RYD, "G5", "أ").id}:5`,
+    `${sectionAt(JED, "G3", "أ").id}:1`,
+    `${sectionAt(RYD, "G9", "أ").id}:3`,
+    `${sectionAt(JED, "G2", "أ").id}:0`,
+  ]);
+  /** Yearly charges per student (no installments: DEC-024). */
+  const mkCharge = (
+    enr: Enrollment,
+    fee: FeeItem,
+    amountMinor: number,
+    chargedOn: IsoDate,
+    description = fee.name,
+  ): Charge => {
+    const st = must(
+      db.students.find((x) => x.id === enr.studentId),
+      "student",
+    );
+    const fam = must(
+      families.find((f) => f.children.includes(st.id)),
+      "family",
+    );
+    const account = ensureFamilyAccount(
+      opCtx(affairs.id, chargedOn),
+      fam.guardian.id,
+    );
+    const c: Charge = {
+      id: newId(),
+      familyAccountId: account.id,
+      studentId: st.id,
+      enrollmentId: enr.id,
+      academicYearId: enr.academicYearId,
+      branchId: enr.branchId,
+      feeItemId: fee.id,
+      kind: "fee",
+      description,
+      amountMinor,
+      currency: branchCurrencyOf(enr.branchId),
+      chargedOn,
+      lifecycle: "active",
+      cancelReason: null,
+      cancelledBy: null,
+      cancelledAt: null,
+      ...base(chargedOn, affairs.id),
+    };
+    db.charges.push(c);
+    return c;
+  };
+  const branchCurrencyOf = (branchId: Id) =>
+    currencyOf(
+      must(
+        db.branches.find((b) => b.id === branchId),
+        "branch",
+      ),
+    );
 
   const roster = new Map<Id, Id[]>();
   for (const s of sections) {
@@ -964,12 +1077,18 @@ export function buildSeed(): Seed {
     for (let i = 0; i < 10; i += 1) {
       const gender = genderFor(s.gender);
       let fam: Family;
-      if (threeKidsSlots.has(`${s.id}:${i}`)) {
+      const slot = `${s.id}:${i}`;
+      if (threeKidsSlots.has(slot)) {
         fam = threeKids;
+      } else if (fourKidsSlots.has(slot)) {
+        fam = fourKids;
+      } else if (soloSlots.has(slot)) {
+        fam = mkFamily(branch, true);
       } else {
         const candidates = families.filter(
           (f) =>
             f !== threeKids &&
+            !f.solo &&
             f.branchId === branch.id &&
             f.children.length > 0 &&
             f.children.length < 2,
@@ -1059,7 +1178,9 @@ export function buildSeed(): Seed {
         ...base(created, affairs.id),
       };
       db.enrollments.push(enr);
-      applyFeePlan(opCtx(affairs.id, created), enr);
+      const chargedOn: IsoDate = returning ? "2026-08-25" : created;
+      for (const [fee, amount] of pricesFor(branch, s.gradeId))
+        mkCharge(enr, fee, amount, chargedOn);
       if (!returning) {
         writeAudit(opCtx(affairs.id, created, 11, i), {
           action: "student.register",
@@ -1082,61 +1203,74 @@ export function buildSeed(): Seed {
       "male student",
     );
 
-  /* ---------- discounts ---------- */
+  /* ---------- discounts (presets, percent, half-up) ---------- */
 
-  const chargesOf = (studentId: Id) =>
-    db.studentCharges.filter((c) => c.studentId === studentId);
   const tuitionOf = (studentId: Id) =>
-    chargesOf(studentId).filter((c) => c.feeItemId === fiTuition.id);
-  const adjust = (
-    charge: StudentCharge,
-    kind: "sibling" | "staff_child" | "scholarship" | "manual" | "late_fee",
-    amountMinor: number,
+    must(
+      db.charges.find(
+        (c) => c.studentId === studentId && c.feeItemId === fiTuition.id,
+      ),
+      "tuition",
+    );
+  const discount = (
+    charge: Charge,
+    preset: DiscountPreset,
     reason: string,
     date: IsoDate,
-  ) =>
-    db.chargeAdjustments.push({
+  ) => {
+    const row: ChargeAdjustment = {
       id: newId(),
       chargeId: charge.id,
-      kind,
-      amountMinor,
+      kind: preset.kind,
+      amountMinor: -percentOf(charge.amountMinor, preset.value),
+      inputMode: "percent",
+      percent: preset.value,
+      presetId: preset.id,
       reason,
       createdBy: accountant.id,
       createdAt: at(date),
-      approvedBy: owner.id,
-    });
+      approvedBy: accountant.id,
+    };
+    db.chargeAdjustments.push(row);
+  };
+  const byAge = (ids: Id[]) =>
+    [...ids].sort((a, b) =>
+      must(
+        db.students.find((s) => s.id === a),
+        "s",
+      ).birthDate.localeCompare(
+        must(
+          db.students.find((s) => s.id === b),
+          "s",
+        ).birthDate,
+      ),
+    );
 
   const scholarshipStudent = studentAt(sectionAt(RYD, "G9", "أ"), 3);
-  for (const c of tuitionOf(scholarshipStudent)) {
-    adjust(
-      c,
-      "scholarship",
-      -Math.round(c.amountMinor / 2),
-      "منحة تفوق دراسي 50%",
-      "2026-08-25",
-    );
-  }
-  for (const kid of threeKids.children.slice(1)) {
-    for (const c of tuitionOf(kid)) {
-      adjust(
-        c,
-        "sibling",
-        -Math.round(c.amountMinor / 10),
-        "خصم إخوة 10%",
+  discount(
+    tuitionOf(scholarshipStudent),
+    presetMerit,
+    "منحة تفوق دراسي",
+    "2026-08-25",
+  );
+  for (const fam of [threeKids, fourKids]) {
+    byAge(fam.children).forEach((kid, i) => {
+      if (i === 0) return;
+      discount(
+        tuitionOf(kid),
+        i === 1 ? presetSecond : presetThird,
+        "خصم إخوة",
         "2026-08-25",
       );
-    }
+    });
   }
   const staffChildStudent = studentAt(sectionAt(JED, "G2", "أ"), 0);
-  for (const c of tuitionOf(staffChildStudent)) {
-    adjust(
-      c,
-      "staff_child",
-      -Math.round(c.amountMinor / 4),
-      "خصم أبناء الموظفين 25%",
-      "2026-08-25",
-    );
-  }
+  discount(
+    tuitionOf(staffChildStudent),
+    presetStaff,
+    "ابن موظفة في فرع جدة",
+    "2026-08-25",
+  );
 
   /* ---------- transport ---------- */
 
@@ -1200,23 +1334,13 @@ export function buildSeed(): Seed {
         endDate: null,
         ...base("2026-08-25", affairs.id),
       });
-      db.studentCharges.push({
-        id: newId(),
-        studentId: e.studentId,
-        enrollmentId: e.id,
-        branchId: e.branchId,
-        feeItemId: fiTransport.id,
-        feePlanInstallmentId: null,
-        description: "رسوم الترحيل — الفصل الأول",
-        amountMinor: route.feeMinor,
-        currency: route.currency,
-        dueDate: "2026-09-15",
-        lifecycle: "active",
-        cancelReason: null,
-        cancelledBy: null,
-        cancelledAt: null,
-        ...base("2026-08-25", affairs.id),
-      });
+      mkCharge(
+        e,
+        fiTransport,
+        route.feeMinor,
+        "2026-08-25",
+        "رسوم الترحيل — الفصل الأول",
+      );
     }
   };
   mkRoute(
@@ -1235,51 +1359,43 @@ export function buildSeed(): Seed {
     6,
   );
 
-  /* ---------- payments ---------- */
+  /* ---------- payments (family receipts, automatic allocation) ---------- */
 
-  const balanceUpTo = (studentId: Id, upTo: IsoDate) => {
-    const charges = chargesOf(studentId);
-    const ids = new Set(charges.map((c) => c.id));
-    return openChargesOf(
-      charges,
-      db.chargeAdjustments.filter((a) => ids.has(a.chargeId)),
-      effectiveAllocations(db).filter((a) => ids.has(a.chargeId)),
-    )
-      .filter((c) => !c.cancelled && c.dueDate <= upTo)
-      .reduce((s, c) => s + c.balanceMinor, 0);
-  };
-  const branchOfStudent = (studentId: Id) => {
-    const enr = db.enrollments.find(
-      (e) =>
-        e.studentId === studentId &&
-        e.status === "active" &&
-        e.academicYearId === curYear.id,
+  const accountOf = (fam: Family) =>
+    must(
+      db.familyAccounts.find((a) => a.guardianId === fam.guardian.id),
+      "family account",
     );
-    return must(
-      db.branches.find((b) => b.id === enr?.branchId),
-      "branch of student",
+  const familyOf = (studentId: Id) =>
+    must(
+      families.find((f) => f.children.includes(studentId)),
+      "family of student",
     );
-  };
   type PayOpts = {
     approve?: boolean;
     method?: PaymentMethod;
     reference?: string;
     minute?: number;
+    /** Another branch of the family (another currency). */
+    branchId?: Id;
   };
   const pay = (
-    studentId: Id,
+    fam: Family,
     amountMinor: number,
     date: IsoDate,
     opts: PayOpts = {},
   ) => {
-    const b = branchOfStudent(studentId);
+    const b = must(
+      db.branches.find((x) => x.id === (opts.branchId ?? fam.branchId)),
+      "branch",
+    );
     const method =
       opts.method ??
       rng.pick(["cash", "cash", "bank_transfer", "card"] as const);
     const cur = currencyOf(b);
     return createPayment(opCtx(cashierOf(b), date, 10, opts.minute ?? 0), {
       idempotencyKey: newId(),
-      studentId,
+      familyAccountId: accountOf(fam).id,
       cashboxId: must(cashboxOf.get(b.id), "cashbox"),
       currency: cur,
       receivedOn: date,
@@ -1486,64 +1602,189 @@ export function buildSeed(): Seed {
       ...base("2026-09-02", affairs.id),
     });
   });
-  const alwaysFull = new Set([
-    partialPaymentStudent,
-    fullyPaidStudent,
-    cancelledPaymentStudent,
-    withdrawnStudent,
-    transferredStudent,
-    scholarshipStudent,
-    draftStudent,
-  ]);
+  /* ---------- opening balance, schedules, irregular payments ---------- */
 
-  // Opening receipts (late Aug – mid Sep), in date order so numbers are chronological.
-  type Task = {
-    studentId: Id;
-    date: IsoDate;
-    kind: "full" | "registration" | "half";
+  const openingFamily = must(
+    families.find(
+      (f) => f.branchId === JED.id && !f.solo && f.children.length >= 2,
+    ) ?? families.find((f) => f.branchId === JED.id && !f.solo),
+    "opening balance family",
+  );
+  addOpeningBalance(
+    opCtx(accountant.id, "2026-08-25", 9),
+    {
+      familyAccountId: accountOf(openingFamily).id,
+      branchId: JED.id,
+      amountMinor: minor(1500),
+      description: "رصيد سابق من العام 2025–2026",
+    },
+    curYear.id,
+  );
+
+  type Plan = {
+    mode: ScheduleMode;
+    count: number;
+    interval: number;
+    /** on_track: about each line, irregular; behind: much less; full: all at once. */
+    habit: "on_track" | "behind" | "full" | "lumps";
+    /** Lines paid separately later (the cancelled-receipt story). */
+    skipFrom?: IsoDate;
   };
-  const tasks: Task[] = db.students.map((s) => {
-    const date = addDays("2026-08-23", rng.int(0, 20));
-    if (s.id === overdueStudent)
-      return { studentId: s.id, date, kind: "registration" };
-    if (alwaysFull.has(s.id)) return { studentId: s.id, date, kind: "full" };
+  const overdueFam = familyOf(overdueStudent);
+  const paidFam = familyOf(fullyPaidStudent);
+  const partialFam = familyOf(partialPaymentStudent);
+  const cancelledFam = familyOf(cancelledPaymentStudent);
+  const draftFam = familyOf(draftStudent);
+  const noScheduleFam = familyOf(scholarshipStudent);
+  const fixed = new Map<Family, Plan>([
+    [
+      threeKids,
+      { mode: "installments", count: 5, interval: 1, habit: "on_track" },
+    ],
+    [
+      fourKids,
+      { mode: "installments", count: 4, interval: 2, habit: "on_track" },
+    ],
+    [
+      overdueFam,
+      { mode: "installments", count: 4, interval: 2, habit: "behind" },
+    ],
+    [paidFam, { mode: "single", count: 1, interval: 1, habit: "full" }],
+    [
+      partialFam,
+      { mode: "installments", count: 2, interval: 5, habit: "on_track" },
+    ],
+    [
+      cancelledFam,
+      {
+        mode: "installments",
+        count: 5,
+        interval: 1,
+        habit: "on_track",
+        skipFrom: "2026-11-01",
+      },
+    ],
+    [
+      draftFam,
+      {
+        mode: "installments",
+        count: 5,
+        interval: 1,
+        habit: "on_track",
+        skipFrom: "2026-12-01",
+      },
+    ],
+    [noScheduleFam, { mode: "none", count: 1, interval: 1, habit: "lumps" }],
+    [
+      familyOf(staffChildStudent),
+      { mode: "single", count: 1, interval: 1, habit: "full" },
+    ],
+    [
+      openingFamily,
+      { mode: "installments", count: 4, interval: 2, habit: "on_track" },
+    ],
+  ]);
+  const randomPlan = (): Plan => {
+    const mode = rng.pick([
+      "single",
+      "two",
+      "four",
+      "five",
+      "five",
+      "none",
+    ] as const);
     const r = rng.next();
+    const habit = r < 0.7 ? "on_track" : r < 0.85 ? "behind" : "full";
+    if (mode === "none")
+      return { mode: "none", count: 1, interval: 1, habit: "lumps" };
+    if (mode === "single")
+      return { mode: "single", count: 1, interval: 1, habit };
+    const count = mode === "two" ? 2 : mode === "four" ? 4 : 5;
     return {
-      studentId: s.id,
-      date,
-      kind: r < 0.8 ? "full" : r < 0.92 ? "registration" : "half",
+      mode: "installments",
+      count,
+      interval: count === 2 ? 5 : count === 4 ? 2 : 1,
+      habit,
     };
-  });
-  tasks.sort((a, b) =>
+  };
+  /** Irregular amounts, rounded to 50 (major). */
+  const round50 = (n: number) =>
+    Math.max(minor(50), Math.round(n / minor(50)) * minor(50));
+  const lastDay = addDays(SEED_TODAY, -1);
+  const clampDate = (d: IsoDate) =>
+    d < "2026-08-20" ? "2026-08-20" : d > lastDay ? lastDay : d;
+
+  type Planned = { fam: Family; date: IsoDate; amountMinor: number };
+  const planned: Planned[] = [];
+  for (const fam of families) {
+    if (fam.children.length === 0) continue;
+    const account = accountOf(fam);
+    const cur = currencyOf(
+      must(
+        db.branches.find((b) => b.id === fam.branchId),
+        "branch",
+      ),
+    );
+    const { netMinor } = familyNetPaid(db, account.id, cur);
+    if (netMinor <= 0) continue;
+    const plan = fixed.get(fam) ?? randomPlan();
+    const lines = suggestSchedule(
+      netMinor,
+      plan.mode,
+      plan.count,
+      plan.interval,
+      "2026-09-01",
+    );
+    if (lines.length > 0)
+      db.paymentSchedules.push({
+        id: newId(),
+        familyAccountId: account.id,
+        academicYearId: curYear.id,
+        currency: cur,
+        lines,
+        ...base("2026-08-25", accountant.id),
+      });
+    let left = netMinor;
+    const add = (date: IsoDate, amount: number) => {
+      const a = Math.min(left, amount);
+      if (a <= 0) return;
+      planned.push({ fam, date: clampDate(date), amountMinor: a });
+      left -= a;
+    };
+    if (plan.habit === "full") {
+      add(addDays("2026-08-25", rng.int(0, 6)), netMinor);
+    } else if (plan.habit === "lumps") {
+      add(addDays("2026-09-01", rng.int(0, 10)), round50(netMinor * 0.3));
+      add(addDays("2026-11-01", rng.int(0, 15)), round50(netMinor * 0.25));
+    } else {
+      // Irregular amounts around the cumulative expected (on track) or far
+      // below it (behind, which stops after the first payment).
+      let expected = 0;
+      for (const line of lines) {
+        if (line.dueDate > lastDay) break;
+        if (plan.skipFrom && line.dueDate >= plan.skipFrom) break;
+        expected += line.amountMinor;
+        const factor =
+          plan.habit === "behind"
+            ? 0.35 + rng.next() * 0.25
+            : 0.97 + rng.next() * 0.23;
+        const due = expected * factor - (netMinor - left);
+        if (due >= minor(50))
+          add(addDays(line.dueDate, rng.int(-6, 8)), round50(due));
+        if (plan.habit === "behind") break;
+      }
+    }
+  }
+  planned.sort((a, b) =>
     a.date === b.date
-      ? a.studentId.localeCompare(b.studentId)
+      ? accountOf(a.fam).id.localeCompare(accountOf(b.fam).id)
       : a.date.localeCompare(b.date),
   );
-  tasks.forEach((t, i) => {
-    const reg = balanceUpTo(t.studentId, "2026-08-30");
-    const upToSep = balanceUpTo(t.studentId, "2026-09-15");
-    const amount =
-      t.kind === "registration"
-        ? reg
-        : t.kind === "half"
-          ? reg + Math.round((upToSep - reg) / 2)
-          : upToSep;
-    if (amount > 0) pay(t.studentId, amount, t.date, { minute: i % 60 });
-  });
-
-  const firstInst = must(
-    tuitionOf(overdueStudent).find((c) => c.dueDate === DUE_DATES[0]),
-    "overdue installment",
-  );
-  adjust(
-    firstInst,
-    "late_fee",
-    minor(200),
-    "غرامة تأخير سداد القسط الأول",
-    "2026-10-01",
+  planned.forEach((p, i) =>
+    pay(p.fam, p.amountMinor, p.date, { minute: i % 60 }),
   );
 
-  // Transfer JED -> RYD effective 2026-10-16.
+  // Transfer JED -> RYD effective 2026-10-16: the old charges stay on the family account.
   {
     const old = must(
       db.enrollments.find(
@@ -1558,14 +1799,6 @@ export function buildSeed(): Seed {
     old.endDate = "2026-10-15";
     old.endReason = "نقل إلى فرع الرياض بطلب ولي الأمر";
     old.updatedAt = c.now;
-    for (const ch of chargesOf(transferredStudent).filter(
-      (x) => x.dueDate > "2026-10-15",
-    )) {
-      ch.lifecycle = "cancelled";
-      ch.cancelReason = "نقل الطالب إلى فرع آخر";
-      ch.cancelledBy = affairs.id;
-      ch.cancelledAt = c.now;
-    }
     const target = sectionAt(RYD, "G4", "أ");
     const next: Enrollment = {
       id: newId(),
@@ -1580,7 +1813,6 @@ export function buildSeed(): Seed {
       ...base("2026-10-15", affairs.id),
     };
     db.enrollments.push(next);
-    applyFeePlan(c, next, "2026-10-16");
     writeAudit(c, {
       action: "enrollment.transfer",
       entityType: "enrollment",
@@ -1592,7 +1824,7 @@ export function buildSeed(): Seed {
     });
   }
 
-  // Withdrawal on 2026-11-01: future charges cancelled, history kept.
+  // Withdrawal on 2026-11-01 under keep_full: the remaining stays family debt.
   {
     const enr = must(
       db.enrollments.find(
@@ -1613,37 +1845,107 @@ export function buildSeed(): Seed {
     enr.updatedAt = c.now;
     st.status = "withdrawn";
     st.updatedAt = c.now;
-    for (const ch of chargesOf(withdrawnStudent).filter(
-      (x) => x.dueDate > "2026-11-01",
-    )) {
-      ch.lifecycle = "cancelled";
-      ch.cancelReason = "انسحاب الطالب";
-      ch.cancelledBy = manager.id;
-      ch.cancelledAt = c.now;
-    }
     writeAudit(c, {
       action: "enrollment.withdraw",
       entityType: "enrollment",
       entityId: enr.id,
       branchId: RYD.id,
       before,
-      after: enr,
+      after: { ...enr, withdrawalPolicy: "keep_full", waived: [] },
       reason: enr.endReason,
     });
   }
 
-  const secondInst = (id: Id) =>
+  // A family with a child in the Riyadh branch (SAR) and one in the
+  // international branch (USD): one summary and one schedule per currency.
+  const multiFam = mkFamily(RYD, true);
+  {
+    const placements: [Branch, Section][] = [
+      [RYD, sectionAt(RYD, "G4", "ب")],
+      [INT, sectionAt(INT, "G3", "أ")],
+    ];
+    for (const [i, [branch, section]] of placements.entries()) {
+      db.studentSequence += 1;
+      const st: Student = {
+        id: newId(),
+        studentNumber: formatStudentNumber(db.studentSequence),
+        ...studentName(
+          rng.pick(maleNames),
+          multiFam.fatherFirst,
+          multiFam.familyName,
+          db.studentSequence,
+        ),
+        gender: "male",
+        birthDate: i === 0 ? "2016-04-12" : "2018-09-03",
+        phone: null,
+        photoAttachmentId: null,
+        status: "active",
+        notes: null,
+        ...base("2026-08-18", affairs.id),
+      };
+      db.students.push(st);
+      multiFam.children.push(st.id);
+      db.studentGuardians.push({
+        id: newId(),
+        studentId: st.id,
+        guardianId: multiFam.guardian.id,
+        relation: "father",
+        isPayer: true,
+        isPrimaryContact: true,
+        ...base("2026-08-18", affairs.id),
+      });
+      const enr: Enrollment = {
+        id: newId(),
+        studentId: st.id,
+        academicYearId: curYear.id,
+        sectionId: section.id,
+        branchId: branch.id,
+        status: "active",
+        startDate: curYear.startDate,
+        endDate: null,
+        endReason: null,
+        ...base("2026-08-18", affairs.id),
+      };
+      db.enrollments.push(enr);
+      for (const [fee, amount] of pricesFor(branch, section.gradeId))
+        mkCharge(enr, fee, amount, "2026-08-18");
+      const cur = currencyOf(branch);
+      const { netMinor } = familyNetPaid(db, accountOf(multiFam).id, cur);
+      const lines = suggestSchedule(
+        netMinor,
+        "installments",
+        i === 0 ? 4 : 2,
+        i === 0 ? 2 : 5,
+        "2026-09-01",
+      );
+      db.paymentSchedules.push({
+        id: newId(),
+        familyAccountId: accountOf(multiFam).id,
+        academicYearId: curYear.id,
+        currency: cur,
+        lines,
+        ...base("2026-08-25", accountant.id),
+      });
+      const first = must(lines[0], "first line");
+      pay(multiFam, first.amountMinor, "2026-09-03", {
+        branchId: branch.id,
+        minute: 40 + i,
+      });
+    }
+  }
+
+  const lineOf = (fam: Family, dueDate: IsoDate) =>
     must(
-      tuitionOf(id).find(
-        (c) => c.dueDate === DUE_DATES[1] && c.lifecycle === "active",
-      ),
-      "second installment",
-    );
+      db.paymentSchedules
+        .find((s) => s.familyAccountId === accountOf(fam).id)
+        ?.lines.find((l) => l.dueDate === dueDate),
+      `schedule line ${dueDate}`,
+    ).amountMinor;
 
   // Wrong transfer reference: approved, cancelled (reversals), then re-issued.
   const wrong = pay(
-    cancelledPaymentStudent,
-    secondInst(cancelledPaymentStudent).amountMinor,
+    cancelledFam,
+    lineOf(cancelledFam, "2026-11-01"),
     "2026-11-10",
     {
       method: "bank_transfer",
@@ -1653,44 +1955,15 @@ export function buildSeed(): Seed {
   cancelPayment(opCtx(accountant.id, "2026-11-10", 13), wrong.id, {
     reason: "رقم مرجع التحويل غير صحيح",
   });
-  pay(
-    cancelledPaymentStudent,
-    secondInst(cancelledPaymentStudent).amountMinor,
-    "2026-11-11",
-    {
-      method: "bank_transfer",
-      reference: "TRX448812",
-    },
-  );
-
-  // Partial payment toward the second installment.
-  pay(
-    partialPaymentStudent,
-    Math.round(secondInst(partialPaymentStudent).amountMinor * 0.4),
-    "2026-11-20",
-    {
-      method: "cash",
-    },
-  );
-  // Whole year settled in advance.
-  pay(
-    fullyPaidStudent,
-    balanceUpTo(fullyPaidStudent, "2027-12-31"),
-    "2026-11-25",
-    {
-      method: "bank_transfer",
-    },
-  );
-  // Draft left unapproved (no number yet).
-  const draft = pay(
-    draftStudent,
-    secondInst(draftStudent).amountMinor,
-    "2026-12-02",
-    {
-      approve: false,
-      method: "cash",
-    },
-  );
+  pay(cancelledFam, lineOf(cancelledFam, "2026-11-01"), "2026-11-11", {
+    method: "bank_transfer",
+    reference: "TRX448812",
+  });
+  // Draft left unapproved (no number, no allocation yet).
+  const draft = pay(draftFam, lineOf(draftFam, "2026-12-01"), "2026-12-02", {
+    approve: false,
+    method: "cash",
+  });
 
   /* ---------- expenses & a cash closing ---------- */
 
@@ -1838,6 +2111,76 @@ export function buildSeed(): Seed {
     }
   }
 
+  // Registered this month with no fees yet: the bulk "apply the price list"
+  // action and the fees step have someone to work on.
+  for (const [i, branch] of [RYD, JED, INT].entries()) {
+    const section = must(
+      db.sections.find(
+        (x) => x.branchId === branch.id && x.academicYearId === curYear.id,
+      ),
+      `a section in ${branch.code}`,
+    );
+    const peer = db.students.find((x) =>
+      db.enrollments.some(
+        (e) =>
+          e.studentId === x.id &&
+          e.sectionId === section.id &&
+          e.status === "active",
+      ),
+    );
+    const fam = mkFamily(branch, true);
+    const created: IsoDate = `2026-12-0${i + 1}`;
+    db.studentSequence += 1;
+    const st: Student = {
+      id: newId(),
+      studentNumber: formatStudentNumber(db.studentSequence),
+      ...studentName(
+        rng.pick(peer?.gender === "female" ? femaleNames : maleNames),
+        fam.fatherFirst,
+        fam.familyName,
+        db.studentSequence,
+      ),
+      gender: peer?.gender ?? "male",
+      birthDate: `2019-${pad(i + 3)}-1${i}`,
+      phone: null,
+      photoAttachmentId: null,
+      status: "active",
+      notes: null,
+      ...base(created, affairs.id),
+    };
+    db.students.push(st);
+    fam.children.push(st.id);
+    db.studentGuardians.push({
+      id: newId(),
+      studentId: st.id,
+      guardianId: fam.guardian.id,
+      relation: "father",
+      isPayer: true,
+      isPrimaryContact: true,
+      ...base(created, affairs.id),
+    });
+    ensureFamilyAccount(opCtx(affairs.id, created), fam.guardian.id);
+    db.enrollments.push({
+      id: newId(),
+      studentId: st.id,
+      academicYearId: curYear.id,
+      sectionId: section.id,
+      branchId: branch.id,
+      status: "active",
+      startDate: created,
+      endDate: null,
+      endReason: null,
+      ...base(created, affairs.id),
+    });
+    writeAudit(opCtx(affairs.id, created, 11, i), {
+      action: "student.register",
+      entityType: "student",
+      entityId: st.id,
+      branchId: branch.id,
+      after: st,
+    });
+  }
+
   return {
     db,
     users: {
@@ -1852,6 +2195,15 @@ export function buildSeed(): Seed {
       previousYear: prevYear.id,
       currentYear: curYear.id,
       guardianWithThreeChildren: threeKids.guardian.id,
+      families: {
+        threeKids: accountOf(threeKids).id,
+        fourKids: accountOf(fourKids).id,
+        overdue: accountOf(overdueFam).id,
+        paid: accountOf(paidFam).id,
+        openingBalance: accountOf(openingFamily).id,
+        noSchedule: accountOf(noScheduleFam).id,
+        multiCurrency: accountOf(multiFam).id,
+      },
       sensitiveStudent,
       identity: identityScenario,
       withdrawnStudent,

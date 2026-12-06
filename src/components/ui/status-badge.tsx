@@ -8,6 +8,7 @@ import {
   expenseStatusLabels,
   paymentStatusLabels,
   registrationStatusLabels,
+  scheduleLineStateLabels,
   studentStatusLabels,
   subscriptionStatusLabels,
 } from "@/shared/labels";
@@ -33,6 +34,7 @@ type StatusKinds = {
   enrollment: EnrollmentStatus;
   charge: ChargeStatus;
   standing: AccountStanding;
+  scheduleLine: "paid" | "partial" | "upcoming" | "overdue";
   payment: PaymentStatus;
   expense: ExpenseStatus;
   attendance: AttendanceStatus;
@@ -64,14 +66,19 @@ const statusTones: { [K in StatusKind]: Record<StatusKinds[K], StatusTone> } = {
   charge: {
     paid: "success",
     partial: "info",
-    due: "warning",
-    overdue: "danger",
+    unpaid: "warning",
     cancelled: "neutral",
   },
   standing: {
-    clear: "success",
+    overdue: "danger",
+    remaining: "warning",
+    paid: "success",
+    none: "neutral",
+  },
+  scheduleLine: {
+    paid: "success",
     partial: "info",
-    due: "warning",
+    upcoming: "neutral",
     overdue: "danger",
   },
   payment: {
@@ -89,7 +96,11 @@ const statusTones: { [K in StatusKind]: Record<StatusKinds[K], StatusTone> } = {
   },
   employee: { active: "success", on_leave: "warning", terminated: "neutral" },
   subscription: { active: "success", suspended: "warning", ended: "neutral" },
-  registration: { pending: "neutral", entered: "success", needs_fix: "warning" },
+  registration: {
+    pending: "neutral",
+    entered: "success",
+    needs_fix: "warning",
+  },
 };
 
 const statusLabels: { [K in StatusKind]: Record<StatusKinds[K], string> } = {
@@ -97,6 +108,7 @@ const statusLabels: { [K in StatusKind]: Record<StatusKinds[K], string> } = {
   enrollment: enrollmentStatusLabels,
   charge: chargeStatusLabels,
   standing: accountStandingLabels,
+  scheduleLine: scheduleLineStateLabels,
   payment: paymentStatusLabels,
   expense: expenseStatusLabels,
   attendance: attendanceStatusLabels,

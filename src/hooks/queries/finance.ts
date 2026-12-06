@@ -6,39 +6,149 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type {
+  AddDiscountInput,
+  ApplyPriceListInput,
   CancelChargeInput,
   CancelPaymentInput,
-  CreateChargeAdjustmentInput,
+  ChangePayerInput,
+  CopyPriceListInput,
+  CreateFeeItemInput,
   CreatePaymentInput,
+  DiscountPresetInput,
+  FinancePolicy,
   Id,
+  OpeningBalanceInput,
+  SavePriceListInput,
+  SaveScheduleInput,
+  StudentFeesInput,
 } from "@/shared/schemas";
 import {
   services,
   type ExpenseListParams,
+  type FamilyListParams,
   type MovementListParams,
   type PaymentListParams,
 } from "@/services";
 import { queryKeys } from "./keys";
-import { useQueryScope } from "./scope";
+import { hasYear, useQueryScope, yearOf } from "./scope";
 
 /** Money moved: balances, cash, standings, dashboard and audit all change. */
 const invalidateMoney = (qc: QueryClient) =>
   Promise.all([
     qc.invalidateQueries({ queryKey: queryKeys.finance.all }),
     qc.invalidateQueries({ queryKey: queryKeys.cash.all }),
-    qc.invalidateQueries({ queryKey: queryKeys.students.lists() }),
+    qc.invalidateQueries({ queryKey: queryKeys.students.all }),
+    qc.invalidateQueries({ queryKey: queryKeys.guardians.all }),
+    qc.invalidateQueries({ queryKey: queryKeys.enrollments.all }),
     qc.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
     qc.invalidateQueries({ queryKey: queryKeys.audit.all }),
+    qc.invalidateQueries({ queryKey: queryKeys.school.all }),
   ]);
 
+/** The student's share of the family account, for the selected year. */
 export function useStudentAccount(studentId: Id | null) {
   const s = useQueryScope();
   return useQuery({
     queryKey: queryKeys.finance.account(s, studentId ?? ""),
-    queryFn: () => services.finance.getStudentAccount(studentId ?? ""),
-    enabled: s.userId !== null && studentId !== null,
+    queryFn: () =>
+      services.finance.getStudentAccount(studentId ?? "", yearOf(s)),
+    enabled: hasYear(s) && studentId !== null,
   });
 }
+
+export function useFamilies(
+  params: Omit<FamilyListParams, "branchId" | "academicYearId">,
+) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.families(s, params),
+    queryFn: () =>
+      services.finance.listFamilies({
+        ...params,
+        branchId: s.branchId,
+        academicYearId: yearOf(s),
+      }),
+    enabled: hasYear(s),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useFamily(id: Id | null) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.family(s, id ?? ""),
+    queryFn: () => services.finance.getFamily(id ?? "", yearOf(s)),
+    enabled: hasYear(s) && id !== null,
+  });
+}
+
+export function useStudentFeesDraft(studentId: Id | null) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.feesDraft(s, studentId ?? ""),
+    queryFn: () =>
+      services.finance.getStudentFeesDraft(studentId ?? "", yearOf(s)),
+    enabled: hasYear(s) && studentId !== null,
+  });
+}
+
+export function useDiscountPresets() {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.presets(s),
+    queryFn: () => services.finance.listDiscountPresets(),
+    enabled: s.userId !== null,
+  });
+}
+
+export function usePriceListApplyPreview(enabled = true) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.priceListApply(s),
+    queryFn: () =>
+      services.finance.previewPriceListApply({
+        branchId: s.branchId,
+        academicYearId: yearOf(s),
+      }),
+    enabled: hasYear(s) && enabled,
+  });
+}
+
+const moneyMutation = <T, R>(fn: (input: T) => Promise<R>) =>
+  function useMoneyMutation() {
+    const qc = useQueryClient();
+    return useMutation({
+      mutationFn: fn,
+      onSuccess: () => invalidateMoney(qc),
+    });
+  };
+
+export const useSetStudentFees = moneyMutation((input: StudentFeesInput) =>
+  services.finance.setStudentFees(input),
+);
+export const useAddDiscount = moneyMutation((input: AddDiscountInput) =>
+  services.finance.addDiscount(input),
+);
+export const useCancelCharge = moneyMutation(
+  ({ id, input }: { id: Id; input: CancelChargeInput }) =>
+    services.finance.cancelCharge(id, input),
+);
+export const useSaveSchedule = moneyMutation((input: SaveScheduleInput) =>
+  services.finance.saveSchedule(input),
+);
+export const useAddOpeningBalance = moneyMutation(
+  (input: OpeningBalanceInput) => services.finance.addOpeningBalance(input),
+);
+export const useChangePayer = moneyMutation(
+  ({ studentId, input }: { studentId: Id; input: ChangePayerInput }) =>
+    services.finance.changePayer(studentId, input),
+);
+export const useApplyWithdrawalWaiver = moneyMutation((enrollmentId: Id) =>
+  services.finance.applyWithdrawalWaiver(enrollmentId),
+);
+export const useApplyPriceList = moneyMutation((input: ApplyPriceListInput) =>
+  services.finance.applyPriceList(input),
+);
 
 export function usePayments(params: Omit<PaymentListParams, "branchId"> = {}) {
   const s = useQueryScope();
@@ -55,49 +165,63 @@ export function usePayments(params: Omit<PaymentListParams, "branchId"> = {}) {
  * The caller generates `idempotencyKey` once per form submission, so a
  * retried or double-submitted request returns the same receipt.
  */
-export function useCreatePayment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreatePaymentInput) =>
-      services.finance.createPayment(input),
-    onSuccess: () => invalidateMoney(qc),
+export const useCreatePayment = moneyMutation((input: CreatePaymentInput) =>
+  services.finance.createPayment(input),
+);
+export const useApprovePayment = moneyMutation((id: Id) =>
+  services.finance.approvePayment(id),
+);
+export const useCancelPayment = moneyMutation(
+  ({ id, input }: { id: Id; input: CancelPaymentInput }) =>
+    services.finance.cancelPayment(id, input),
+);
+
+/* ---------- finance settings (owner) ---------- */
+
+export function useFinanceSettings() {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.settings(s),
+    queryFn: () => services.financeSettings.get(),
+    enabled: s.userId !== null,
   });
 }
 
-export function useApprovePayment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: Id) => services.finance.approvePayment(id),
-    onSuccess: () => invalidateMoney(qc),
+export function usePriceList(yearId: Id | null, branchId: Id | null) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.priceList(s, yearId ?? "", branchId ?? ""),
+    queryFn: () =>
+      services.financeSettings.getPriceList(yearId ?? "", branchId ?? ""),
+    enabled: s.userId !== null && yearId !== null && branchId !== null,
   });
 }
 
-export function useCancelPayment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, input }: { id: Id; input: CancelPaymentInput }) =>
-      services.finance.cancelPayment(id, input),
-    onSuccess: () => invalidateMoney(qc),
-  });
-}
+export const useSavePriceList = moneyMutation((input: SavePriceListInput) =>
+  services.financeSettings.savePriceList(input),
+);
+export const useCopyPriceList = moneyMutation((input: CopyPriceListInput) =>
+  services.financeSettings.copyPriceList(input),
+);
+export const useSaveFeeItem = moneyMutation(
+  ({ id, input }: { id: Id | null; input: CreateFeeItemInput }) =>
+    services.financeSettings.saveFeeItem(id, input),
+);
+export const useArchiveFeeItem = moneyMutation((id: Id) =>
+  services.financeSettings.archiveFeeItem(id),
+);
+export const useSaveDiscountPreset = moneyMutation(
+  ({ id, input }: { id: Id | null; input: DiscountPresetInput }) =>
+    services.financeSettings.saveDiscountPreset(id, input),
+);
+export const useArchiveDiscountPreset = moneyMutation((id: Id) =>
+  services.financeSettings.archiveDiscountPreset(id),
+);
+export const useUpdateFinancePolicy = moneyMutation((policy: FinancePolicy) =>
+  services.financeSettings.updatePolicy(policy),
+);
 
-export function useAddChargeAdjustment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreateChargeAdjustmentInput) =>
-      services.finance.addChargeAdjustment(input),
-    onSuccess: () => invalidateMoney(qc),
-  });
-}
-
-export function useCancelCharge() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, input }: { id: Id; input: CancelChargeInput }) =>
-      services.finance.cancelCharge(id, input),
-    onSuccess: () => invalidateMoney(qc),
-  });
-}
+/* ---------- cash ---------- */
 
 export function useCashboxes() {
   const s = useQueryScope();

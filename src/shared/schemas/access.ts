@@ -12,6 +12,8 @@ export const Resource = z.enum([
   "guardians",
   "enrollments",
   "fees",
+  /** Fee items, price list, discount presets and finance policies (owner). */
+  "finance_settings",
   "payments",
   "cashboxes",
   "expenses",

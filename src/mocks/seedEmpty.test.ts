@@ -21,7 +21,9 @@ describe("the empty school", () => {
       "guardians",
       "enrollments",
       "payments",
-      "feePlans",
+      "charges",
+      "familyAccounts",
+      "priceListEntries",
     ] as const)
       expect(db[t], t).toHaveLength(0);
   });
@@ -41,7 +43,7 @@ describe("the empty school", () => {
       grades: 0,
       sections: 0,
       students: 0,
-      feePlans: 0,
+      pricesThisYear: 0,
     });
   });
 });

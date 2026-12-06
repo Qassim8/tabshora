@@ -1,27 +1,213 @@
 import type {
   CashMovement,
+  Charge,
+  ChargeView,
+  CurrencyCode,
+  FamilyAccount,
+  FamilyChild,
+  FamilyDetail,
+  FamilyListItem,
+  FamilyLogEntry,
+  FamilySchedule,
   Id,
   PaymentListItem,
+  ShareSummary,
   StudentAccount,
+  StudentFeesDraft,
 } from "@/shared/schemas";
-import { forbidden, notFound } from "@/shared/errors";
-import { allows, can } from "@/shared/permissions";
-import { matchesSearch } from "@/shared/text";
+import { forbidden, notFound, validation } from "@/shared/errors";
+import { allows, can, type AccessFilter } from "@/shared/permissions";
+import { matchesNameSearch, matchesSearch } from "@/shared/text";
+import { looksLikePhone, phoneMatchesQuery } from "@/shared/phone";
 import {
   balanceOfCharge,
-  deriveChargeStatus,
-  studentAccountSummary,
+  chargeStatus,
+  familyStanding,
+  netOfCharge,
+  paidOnCharge,
+  scheduleStatus,
+  siblingOrder,
+  suggestDiscounts,
 } from "@/shared/finance";
 import { money } from "@/shared/money";
+import { adjustmentKindLabels } from "@/shared/labels";
 import {
   approvePayment,
   cancelPayment,
   createPayment,
 } from "@/mocks/ops/payments";
-import { addChargeAdjustment, cancelCharge } from "@/mocks/ops/charges";
-import { activeEnrollment, effectiveAllocations } from "@/mocks/ops/queries";
-import type { CashRepository, FinanceRepository } from "../contracts";
-import { byText, page, type Kernel } from "./kernel";
+import {
+  addDiscount,
+  addOpeningBalance,
+  applyWithdrawalWaiver,
+  cancelCharge,
+  changePayer,
+  chargeOrThrow,
+  childrenOfFamily,
+  familyOfStudent,
+  familyOrThrow,
+  familySummaries,
+  ledgerOf,
+  mayGrantDiscount,
+  paymentAmountMinor,
+  payerGuardianId,
+  saveSchedule,
+  scheduleOf,
+  setStudentFees,
+  settleFamily,
+  yearNetPaid,
+} from "@/mocks/ops/family";
+import {
+  applyPriceList,
+  archiveDiscountPreset,
+  archiveFeeItem,
+  copyPriceList,
+  priceListApplyRows,
+  priceListOf,
+  saveDiscountPreset,
+  saveFeeItem,
+  savePriceList,
+  updateFinancePolicy,
+} from "@/mocks/ops/financeSettings";
+import { branchCurrency } from "@/mocks/ops/queries";
+import type { MockDb } from "@/mocks/types";
+import type {
+  CashRepository,
+  FinanceRepository,
+  FinanceSettingsRepository,
+} from "../contracts";
+import { byNumber, byText, page, type Kernel } from "./kernel";
+
+/* ---------- read-model builders ---------- */
+
+function chargeView(db: MockDb, charge: Charge): ChargeView {
+  const { adjustments, allocations } = ledgerOf(db, charge.familyAccountId);
+  return {
+    charge,
+    adjustments: adjustments.filter((a) => a.chargeId === charge.id),
+    status: chargeStatus(charge, adjustments, allocations),
+    netMinor: netOfCharge(charge, adjustments),
+    paidMinor: paidOnCharge(charge, allocations),
+    remainingMinor:
+      charge.lifecycle === "cancelled"
+        ? 0
+        : balanceOfCharge(charge, adjustments, allocations),
+    feeItemName:
+      db.feeItems.find((f) => f.id === charge.feeItemId)?.name ?? null,
+  };
+}
+
+function sharesOf(views: readonly ChargeView[]): ShareSummary[] {
+  const by = new Map<CurrencyCode, ShareSummary>();
+  for (const v of views) {
+    if (v.charge.lifecycle === "cancelled") continue;
+    const s = by.get(v.charge.currency) ?? {
+      currency: v.charge.currency,
+      netMinor: 0,
+      paidMinor: 0,
+      remainingMinor: 0,
+    };
+    s.netMinor += v.netMinor;
+    s.paidMinor += v.paidMinor;
+    s.remainingMinor += v.remainingMinor;
+    by.set(v.charge.currency, s);
+  }
+  return [...by.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+}
+
+const byChargeOrder = (a: Charge, b: Charge) =>
+  a.chargedOn.localeCompare(b.chargedOn) || a.id.localeCompare(b.id);
+
+/** Branches a family touches: its children's enrollments and its charges. */
+function familyBranches(db: MockDb, family: FamilyAccount): Set<Id> {
+  const kids = new Set(childrenOfFamily(db, family));
+  const out = new Set<Id>();
+  for (const e of db.enrollments)
+    if (kids.has(e.studentId)) out.add(e.branchId);
+  for (const c of db.charges)
+    if (c.familyAccountId === family.id) out.add(c.branchId);
+  return out;
+}
+
+const seesFamily = (db: MockDb, family: FamilyAccount, f: AccessFilter) =>
+  f.all ||
+  [...familyBranches(db, family)].some((branchId) => allows(f, { branchId }));
+
+function familyLog(db: MockDb, familyId: Id): FamilyLogEntry[] {
+  const { charges, adjustments } = ledgerOf(db, familyId);
+  const nameOf = (studentId: Id | null) =>
+    studentId
+      ? (db.students.find((s) => s.id === studentId)?.fullName ?? null)
+      : null;
+  const out: FamilyLogEntry[] = [];
+  for (const c of charges) {
+    out.push({
+      at: c.createdAt,
+      date: c.chargedOn,
+      kind: "charge",
+      description: c.description,
+      amountMinor: c.amountMinor,
+      currency: c.currency,
+      studentName: nameOf(c.studentId),
+      reference: null,
+    });
+    if (c.lifecycle === "cancelled" && c.cancelledAt)
+      out.push({
+        at: c.cancelledAt,
+        date: c.cancelledAt.slice(0, 10),
+        kind: "charge_cancelled",
+        description: `إلغاء: ${c.description}${c.cancelReason ? ` (${c.cancelReason})` : ""}`,
+        amountMinor: -netOfCharge({ ...c, lifecycle: "active" }, adjustments),
+        currency: c.currency,
+        studentName: nameOf(c.studentId),
+        reference: null,
+      });
+  }
+  for (const a of adjustments) {
+    const c = charges.find((x) => x.id === a.chargeId);
+    if (!c) continue;
+    out.push({
+      at: a.createdAt,
+      date: a.createdAt.slice(0, 10),
+      kind: "adjustment",
+      description: `${adjustmentKindLabels[a.kind]}${a.percent !== null ? ` ${a.percent}%` : ""} على ${c.description}: ${a.reason}`,
+      amountMinor: a.amountMinor,
+      currency: c.currency,
+      studentName: nameOf(c.studentId),
+      reference: null,
+    });
+  }
+  for (const p of db.payments) {
+    if (p.familyAccountId !== familyId || p.status === "draft") continue;
+    const amount = paymentAmountMinor(db, p.id);
+    out.push({
+      at: p.approvedAt ?? p.createdAt,
+      date: p.receivedOn,
+      kind: "payment",
+      description: "سند قبض",
+      amountMinor: -amount,
+      currency: p.currency,
+      studentName: null,
+      reference: p.number,
+    });
+    if (p.status === "cancelled" && p.cancelledAt)
+      out.push({
+        at: p.cancelledAt,
+        date: p.cancelledAt.slice(0, 10),
+        kind: "payment_cancelled",
+        description: `إلغاء سند: ${p.cancelReason ?? ""}`,
+        amountMinor: amount,
+        currency: p.currency,
+        studentName: null,
+        reference: p.number,
+      });
+  }
+  return out.sort(
+    (a, b) => b.at.localeCompare(a.at) || b.date.localeCompare(a.date),
+  );
+}
+
+/* ---------- finance ---------- */
 
 export function mockFinance(k: Kernel): FinanceRepository {
   const paymentOrThrow = (id: Id) => {
@@ -30,79 +216,527 @@ export function mockFinance(k: Kernel): FinanceRepository {
     return p;
   };
 
-  const chargeOrThrow = (id: Id) => {
-    const c = k.db().studentCharges.find((x) => x.id === id);
-    if (!c) throw notFound("القسط");
-    return c;
+  /** A family the caller may see with `action` on fees. */
+  const reachableFamily = (
+    id: Id,
+    action: "view" | "update" | "cancel" = "view",
+  ) => {
+    const db = k.db();
+    const family = familyOrThrow(db, id);
+    if (!seesFamily(db, family, k.access(action, "fees"))) throw forbidden();
+    return family;
   };
 
+  const currentEnrollmentBranch = (db: MockDb, studentId: Id) =>
+    [...db.enrollments.filter((e) => e.studentId === studentId)].sort(
+      (a, b) =>
+        Number(b.status === "active") - Number(a.status === "active") ||
+        b.startDate.localeCompare(a.startDate),
+    )[0]?.branchId ?? null;
+
   return {
-    getStudentAccount: (studentId) =>
+    getStudentAccount: (studentId, academicYearId) =>
       k.run((): StudentAccount => {
         const db = k.db();
         const student = db.students.find((s) => s.id === studentId);
         if (!student) throw notFound("الطالب");
         const { grants } = k.actor();
-        const enrollments = db.enrollments.filter(
-          (e) => e.studentId === studentId,
-        );
-        const allowed = enrollments.some(
+        const allowed = db.enrollments.some(
           (e) =>
-            can(grants, "view", "fees", { branchId: e.branchId }) ||
-            can(grants, "view", "payments", { branchId: e.branchId }),
+            e.studentId === studentId &&
+            can(grants, "view", "fees", { branchId: e.branchId }),
         );
         if (!allowed) throw forbidden();
-
-        // The student's current branch decides what "today" is.
-        const current =
-          activeEnrollment(db, studentId) ??
-          [...enrollments].sort((a, b) =>
-            b.startDate.localeCompare(a.startDate),
-          )[0];
-        const asOf = k.today(current?.branchId ?? null);
-        const charges = db.studentCharges.filter(
-          (c) => c.studentId === studentId,
+        const asOf = k.today(currentEnrollmentBranch(db, studentId));
+        const family = familyOfStudent(db, studentId) ?? null;
+        const guardian = db.guardians.find(
+          (g) => g.id === payerGuardianId(db, studentId),
         );
-        const ids = new Set(charges.map((c) => c.id));
-        const adjustments = db.chargeAdjustments.filter((a) =>
-          ids.has(a.chargeId),
-        );
-        const allocations = effectiveAllocations(db).filter((a) =>
-          ids.has(a.chargeId),
-        );
-        const payments = db.payments.filter((p) => p.studentId === studentId);
+        // The student's charges, wherever they are (a payer change leaves
+        // the paid part in the old account).
+        const views = db.charges
+          .filter(
+            (c) =>
+              c.studentId === studentId && c.academicYearId === academicYearId,
+          )
+          .sort(byChargeOrder)
+          .map((c) => chargeView(db, c));
         return {
           studentId,
+          familyAccountId: family?.id ?? null,
+          guardianName: guardian?.fullName ?? null,
           asOf,
-          summaries: studentAccountSummary(
-            charges,
-            adjustments,
-            allocations,
-            asOf,
-          ),
-          charges: [...charges]
-            .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-            .map((charge) => ({
-              charge,
-              adjustments: adjustments.filter((a) => a.chargeId === charge.id),
-              status: deriveChargeStatus(
-                charge,
-                adjustments,
-                allocations,
-                asOf,
-              ),
-              balance: balanceOfCharge(charge, adjustments, allocations),
-            })),
-          payments: payments
-            .sort((a, b) => b.receivedOn.localeCompare(a.receivedOn))
-            .map((payment) => ({
-              payment,
-              lines: db.paymentLines.filter((l) => l.paymentId === payment.id),
-              allocations: db.paymentAllocations.filter(
-                (a) => a.paymentId === payment.id,
-              ),
-            })),
+          shares: sharesOf(views),
+          charges: views,
+          standing: family
+            ? familyStanding(
+                familySummaries(db, family.id, asOf, academicYearId),
+              )
+            : "none",
         };
+      }),
+
+    listFamilies: (params) =>
+      k.run(() => {
+        const f = k.access("view", "fees");
+        const db = k.db();
+        const asOf = k.today(params.branchId);
+        const yearId = params.academicYearId;
+        const search = params.search?.trim() ?? "";
+        const rows: FamilyListItem[] = [];
+        for (const family of db.familyAccounts) {
+          const guardian = db.guardians.find((g) => g.id === family.guardianId);
+          if (!guardian) continue;
+          const branches = familyBranches(db, family);
+          if (!f.all && ![...branches].some((b) => allows(f, { branchId: b })))
+            continue;
+          const kids = new Set(childrenOfFamily(db, family));
+          const yearKids = db.enrollments.filter(
+            (e) => kids.has(e.studentId) && e.academicYearId === yearId,
+          );
+          const yearCharges = db.charges.filter(
+            (c) =>
+              c.familyAccountId === family.id && c.academicYearId === yearId,
+          );
+          if (yearKids.length === 0 && yearCharges.length === 0) continue;
+          if (
+            params.branchId !== null &&
+            !yearKids.some((e) => e.branchId === params.branchId) &&
+            !yearCharges.some((c) => c.branchId === params.branchId)
+          )
+            continue;
+          const childNames = db.students
+            .filter((s) => kids.has(s.id))
+            .map((s) => s.fullName);
+          if (
+            search &&
+            !matchesNameSearch(search, guardian.fullName, ...childNames) &&
+            !(
+              looksLikePhone(search) &&
+              [guardian.phone, guardian.altPhone].some(
+                (p) => p && phoneMatchesQuery(p, search),
+              )
+            )
+          )
+            continue;
+          const summaries = familySummaries(db, family.id, asOf, yearId);
+          const standing = familyStanding(summaries);
+          const hasSchedule = summaries.some((s) => s.hasSchedule);
+          if (params.filter === "overdue" && standing !== "overdue") continue;
+          if (
+            params.filter === "remaining" &&
+            !summaries.some((s) => s.remainingMinor > 0)
+          )
+            continue;
+          if (params.filter === "paid" && standing !== "paid") continue;
+          if (
+            params.filter === "no_schedule" &&
+            (hasSchedule || !summaries.some((s) => s.remainingMinor > 0))
+          )
+            continue;
+          rows.push({
+            familyAccountId: family.id,
+            guardianId: guardian.id,
+            guardianName: guardian.fullName,
+            guardianPhone: guardian.phone,
+            childrenCount: new Set(yearKids.map((e) => e.studentId)).size,
+            summaries,
+            standing,
+            hasSchedule,
+          });
+        }
+        const first = (
+          r: FamilyListItem,
+          key: "remainingMinor" | "overdueMinor",
+        ) => r.summaries.reduce((s, x) => s + x[key], 0);
+        return page(
+          rows,
+          { sortBy: "guardianName", ...params },
+          {
+            guardianName: byText((r) => r.guardianName),
+            remaining: byNumber((r) => first(r, "remainingMinor")),
+            overdue: byNumber((r) => first(r, "overdueMinor")),
+          },
+        );
+      }),
+
+    getFamily: (id, academicYearId) =>
+      k.run((): FamilyDetail => {
+        const family = reachableFamily(id);
+        const db = k.db();
+        const { grants } = k.actor();
+        const guardian = db.guardians.find((g) => g.id === family.guardianId);
+        if (!guardian) throw notFound("ولي الأمر");
+        const studentsView = k.access("view", "students");
+        const asOf = k.today(null);
+        const yearCharges = db.charges
+          .filter(
+            (c) =>
+              c.familyAccountId === family.id &&
+              c.academicYearId === academicYearId,
+          )
+          .sort(byChargeOrder);
+
+        // Children: the payer's students with an enrollment this year (or a
+        // charge on this account), only those the caller may see.
+        const kidIds = new Set([
+          ...childrenOfFamily(db, family),
+          ...yearCharges
+            .map((c) => c.studentId)
+            .filter((x): x is Id => x !== null),
+        ]);
+        const children: FamilyChild[] = [];
+        for (const sid of kidIds) {
+          const st = db.students.find((s) => s.id === sid);
+          if (!st) continue;
+          const enrollments = db.enrollments
+            .filter(
+              (e) => e.studentId === sid && e.academicYearId === academicYearId,
+            )
+            .sort(
+              (a, b) =>
+                Number(b.status === "active") - Number(a.status === "active") ||
+                b.startDate.localeCompare(a.startDate),
+            );
+          const enr = enrollments[0];
+          const charges = yearCharges.filter((c) => c.studentId === sid);
+          if (!enr && charges.length === 0) continue;
+          if (
+            !db.enrollments.some(
+              (e) =>
+                e.studentId === sid &&
+                allows(studentsView, {
+                  branchId: e.branchId,
+                  sectionId: e.sectionId,
+                }),
+            )
+          )
+            continue;
+          const section = db.sections.find((s) => s.id === enr?.sectionId);
+          const views = charges.map((c) => chargeView(db, c));
+          children.push({
+            id: st.id,
+            studentNumber: st.studentNumber,
+            fullName: st.fullName,
+            status: st.status,
+            birthDate: st.birthDate,
+            branchName:
+              db.branches.find((b) => b.id === enr?.branchId)?.name ?? null,
+            gradeName:
+              db.grades.find((g) => g.id === section?.gradeId)?.name ?? null,
+            sectionName: section?.name ?? null,
+            enrollmentStatus: enr?.status ?? null,
+            shares: sharesOf(views),
+            charges: views,
+          });
+        }
+        children.sort((a, b) => a.birthDate.localeCompare(b.birthDate));
+
+        const summaries = familySummaries(db, family.id, asOf, academicYearId);
+        const currencies = [
+          ...new Set(yearCharges.map((c) => c.currency)),
+        ].sort();
+        const schedules: FamilySchedule[] = currencies.map((currency) => {
+          const schedule =
+            scheduleOf(db, family.id, academicYearId, currency) ?? null;
+          const { netMinor, paidMinor } = yearNetPaid(
+            db,
+            family.id,
+            academicYearId,
+            currency,
+            asOf,
+          );
+          const st = scheduleStatus(
+            schedule?.lines ?? [],
+            netMinor,
+            paidMinor,
+            asOf,
+          );
+          return {
+            currency,
+            schedule,
+            lines: st.lines,
+            netMinor,
+            paidMinor,
+            unscheduledMinor:
+              schedule && schedule.lines.length > 0
+                ? Math.max(0, netMinor - st.scheduledMinor)
+                : 0,
+            overdueMinor:
+              schedule && schedule.lines.length > 0 ? st.overdueMinor : 0,
+          };
+        });
+
+        const branches = [...familyBranches(db, family)];
+        const may = (action: "update" | "cancel") =>
+          branches.some((branchId) =>
+            can(grants, action, "fees", { branchId }),
+          );
+        const payments = db.payments
+          .filter((p) => p.familyAccountId === family.id)
+          .sort((a, b) => b.receivedOn.localeCompare(a.receivedOn))
+          .map((payment) => ({
+            payment,
+            lines: db.paymentLines.filter((l) => l.paymentId === payment.id),
+            allocations: db.paymentAllocations.filter(
+              (a) => a.paymentId === payment.id,
+            ),
+            amountMinor: paymentAmountMinor(db, payment.id),
+          }));
+        return {
+          account: family,
+          guardian,
+          asOf,
+          academicYearId,
+          children,
+          openingBalances: yearCharges
+            .filter((c) => c.kind === "opening_balance")
+            .map((c) => chargeView(db, c)),
+          summaries,
+          standing: familyStanding(summaries),
+          schedules,
+          payments,
+          log: familyLog(db, family.id),
+          can: {
+            grantDiscount:
+              may("update") && mayGrantDiscount(db, k.actor().user.id),
+            cancelCharge: may("cancel"),
+            editSchedule: may("update"),
+            openingBalance:
+              may("update") && db.school.financePolicy.allowOpeningBalance,
+          },
+          refundPolicy: db.school.financePolicy.refundPolicy,
+        };
+      }),
+
+    getStudentFeesDraft: (studentId, academicYearId) =>
+      k.run((): StudentFeesDraft => {
+        const db = k.db();
+        const enr = [...db.enrollments]
+          .filter(
+            (e) =>
+              e.studentId === studentId && e.academicYearId === academicYearId,
+          )
+          .sort(
+            (a, b) =>
+              Number(b.status === "active") - Number(a.status === "active") ||
+              b.startDate.localeCompare(a.startDate),
+          )[0];
+        if (!enr || enr.status !== "active")
+          throw notFound("قيد فعّال للطالب في هذا العام");
+        k.require("view", "fees", { branchId: enr.branchId });
+        const section = db.sections.find((s) => s.id === enr.sectionId);
+        const currency = branchCurrency(db, enr.branchId);
+        const prices = priceListOf(db, enr.academicYearId, enr.branchId).filter(
+          (p) => p.gradeId === section?.gradeId && p.currency === currency,
+        );
+        const current = db.charges.filter(
+          (c) =>
+            c.studentId === enr.studentId &&
+            c.academicYearId === enr.academicYearId &&
+            c.currency === currency &&
+            c.kind === "fee" &&
+            c.lifecycle === "active",
+        );
+        const family = familyOfStudent(db, enr.studentId) ?? null;
+        const guardian = db.guardians.find(
+          (g) => g.id === payerGuardianId(db, enr.studentId),
+        );
+        // Siblings: the payer's children enrolled this year (active), plus this one.
+        const siblings = family
+          ? childrenOfFamily(db, family)
+              .filter(
+                (sid) =>
+                  sid === enr.studentId ||
+                  db.enrollments.some(
+                    (e) =>
+                      e.studentId === sid &&
+                      e.academicYearId === enr.academicYearId &&
+                      e.status === "active",
+                  ),
+              )
+              .map((sid) => ({
+                studentId: sid,
+                birthDate:
+                  db.students.find((s) => s.id === sid)?.birthDate ?? "",
+              }))
+          : [];
+        const items = db.feeItems
+          .filter(
+            (f) =>
+              f.archivedAt === null ||
+              current.some((c) => c.feeItemId === f.id),
+          )
+          .map((f) => ({
+            feeItemId: f.id,
+            name: f.name,
+            kind: f.kind,
+            priceMinor:
+              prices.find((p) => p.feeItemId === f.id)?.amountMinor ?? null,
+            currentMinor:
+              current.find((c) => c.feeItemId === f.id)?.amountMinor ?? null,
+          }));
+        return {
+          studentId: enr.studentId,
+          enrollmentId: enr.id,
+          currency,
+          items,
+          suggestedPresetIds: suggestDiscounts(
+            { children: siblings },
+            { studentId: enr.studentId, currency },
+            db.discountPresets,
+          ),
+          appliedPresetIds: [
+            ...new Set(
+              db.chargeAdjustments
+                .filter(
+                  (a) =>
+                    a.presetId !== null &&
+                    current.some((c) => c.id === a.chargeId),
+                )
+                .map((a) => a.presetId ?? ""),
+            ),
+          ],
+          presets: db.discountPresets.filter((p) => p.archivedAt === null),
+          defaultSchedule: db.school.financePolicy.defaultSchedule,
+          siblingOrder: siblingOrder(siblings, enr.studentId),
+          hasSchedule:
+            family !== null &&
+            (scheduleOf(db, family.id, enr.academicYearId, currency)?.lines
+              .length ?? 0) > 0,
+          familyAccountId: family?.id ?? null,
+          guardianName: guardian?.fullName ?? null,
+          canGrantDiscount:
+            can(k.actor().grants, "update", "fees", {
+              branchId: enr.branchId,
+            }) && mayGrantDiscount(db, k.actor().user.id),
+        };
+      }),
+
+    setStudentFees: (input) =>
+      k.run(() => {
+        const enr = k.db().enrollments.find((e) => e.id === input.enrollmentId);
+        if (!enr) throw notFound("القيد");
+        k.require("update", "fees", { branchId: enr.branchId });
+        const { familyAccountId } = k.transaction(() =>
+          setStudentFees(k.opContext(enr.branchId), input),
+        );
+        return { familyAccountId };
+      }),
+
+    addDiscount: (input) =>
+      k.run(() => {
+        const { branchId } = chargeOrThrow(k.db(), input.chargeId);
+        k.require("update", "fees", { branchId });
+        return k.transaction(() => addDiscount(k.opContext(branchId), input));
+      }),
+
+    cancelCharge: (id, input) =>
+      k.run(() => {
+        const { branchId } = chargeOrThrow(k.db(), id);
+        k.require("cancel", "fees", { branchId });
+        return k.transaction(() =>
+          cancelCharge(k.opContext(branchId), id, input),
+        );
+      }),
+
+    saveSchedule: (input) =>
+      k.run(() => {
+        reachableFamily(input.familyAccountId, "update");
+        return k.transaction(() => saveSchedule(k.opContext(null), input));
+      }),
+
+    addOpeningBalance: (input) =>
+      k.run(() => {
+        k.require("update", "fees", { branchId: input.branchId });
+        reachableFamily(input.familyAccountId, "update");
+        const db = k.db();
+        const year = db.academicYears.find(
+          (y) => y.isCurrent && y.archivedAt === null,
+        );
+        if (!year) throw validation("لا يوجد عام دراسي حالي");
+        return k.transaction(() =>
+          addOpeningBalance(k.opContext(input.branchId), input, year.id),
+        );
+      }),
+
+    changePayer: (studentId, input) =>
+      k.run(() => {
+        const db = k.db();
+        const branchId = currentEnrollmentBranch(db, studentId);
+        const target = { branchId: branchId ?? undefined };
+        k.require("update", "students", target);
+        k.require("update", "guardians", target);
+        k.require("update", "fees", target);
+        k.transaction(() =>
+          changePayer(k.opContext(branchId), studentId, input, branchId),
+        );
+      }),
+
+    applyWithdrawalWaiver: (enrollmentId) =>
+      k.run(() => {
+        const db = k.db();
+        const enr = db.enrollments.find((e) => e.id === enrollmentId);
+        if (!enr) throw notFound("القيد");
+        if (enr.status !== "withdrawn") throw validation("القيد ليس منسحباً");
+        if (db.school.financePolicy.withdrawalPolicy !== "waive_unpaid")
+          throw validation(
+            "سياسة الانسحاب الحالية تُبقي المتبقي ديناً على الأسرة",
+          );
+        k.require("cancel", "fees", { branchId: enr.branchId });
+        k.transaction(() => {
+          const ctx = k.opContext(enr.branchId);
+          const { waived } = applyWithdrawalWaiver(ctx, enr);
+          if (waived.length === 0) throw validation("لا متبقي لإعفائه");
+          for (const key of new Set(
+            db.charges
+              .filter(
+                (c) =>
+                  c.studentId === enr.studentId &&
+                  c.academicYearId === enr.academicYearId,
+              )
+              .map((c) => `${c.familyAccountId}|${c.currency}`),
+          )) {
+            const [familyId = "", currency = ""] = key.split("|");
+            settleFamily(ctx, familyId, currency);
+          }
+        });
+      }),
+
+    listDiscountPresets: () =>
+      k.run(() => {
+        k.access("view", "fees");
+        return k.db().discountPresets.filter((p) => p.archivedAt === null);
+      }),
+
+    previewPriceListApply: ({ academicYearId, branchId }) =>
+      k.run(() => {
+        const f = k.access("view", "fees");
+        const db = k.db();
+        const ids = new Set(
+          db.branches
+            .filter(
+              (b) =>
+                allows(f, { branchId: b.id }) &&
+                (branchId === null || b.id === branchId),
+            )
+            .map((b) => b.id),
+        );
+        return priceListApplyRows(db, academicYearId, ids);
+      }),
+
+    applyPriceList: (input) =>
+      k.run(() => {
+        const f = k.access("update", "fees");
+        const db = k.db();
+        const ids = new Set(
+          db.branches
+            .filter((b) => allows(f, { branchId: b.id }))
+            .map((b) => b.id),
+        );
+        return k.transaction(() =>
+          applyPriceList(k.opContext(null), input, ids),
+        );
       }),
 
     listPayments: (params) =>
@@ -115,29 +749,26 @@ export function mockFinance(k: Kernel): FinanceRepository {
               allows(f, { branchId: p.branchId }) &&
               (params.branchId === null || p.branchId === params.branchId) &&
               (!params.status || p.status === params.status) &&
-              (!params.studentId || p.studentId === params.studentId) &&
+              (!params.familyAccountId ||
+                p.familyAccountId === params.familyAccountId) &&
               (!params.from || p.receivedOn >= params.from) &&
               (!params.to || p.receivedOn <= params.to),
           )
           .map((p) => {
-            const st = db.students.find((s) => s.id === p.studentId);
-            const total = db.paymentLines
-              .filter((l) => l.paymentId === p.id)
-              .reduce((s, l) => s + l.amountMinor, 0);
+            const family = db.familyAccounts.find(
+              (x) => x.id === p.familyAccountId,
+            );
+            const guardian = db.guardians.find(
+              (g) => g.id === family?.guardianId,
+            );
             return {
               ...p,
-              studentName: st?.fullName ?? "",
-              studentNumber: st?.studentNumber ?? "",
-              total: money(total, p.currency),
+              payerName: guardian?.fullName ?? "",
+              total: money(paymentAmountMinor(db, p.id), p.currency),
             };
           })
           .filter((p) =>
-            matchesSearch(
-              params.search ?? "",
-              p.studentName,
-              p.studentNumber,
-              p.number,
-            ),
+            matchesSearch(params.search ?? "", p.payerName, p.number),
           );
         return page(
           rows,
@@ -151,43 +782,110 @@ export function mockFinance(k: Kernel): FinanceRepository {
 
     createPayment: (input) =>
       k.run(() => {
-        const enr = activeEnrollment(k.db(), input.studentId);
-        if (!enr) throw notFound("تسجيل الطالب");
-        k.require("create", "payments", { branchId: enr.branchId });
+        const box = k.db().cashboxes.find((c) => c.id === input.cashboxId);
+        if (!box) throw notFound("الصندوق");
+        k.require("create", "payments", { branchId: box.branchId });
         if (input.approve)
-          k.require("approve", "payments", { branchId: enr.branchId });
-        return createPayment(k.opContext(enr.branchId), input);
+          k.require("approve", "payments", { branchId: box.branchId });
+        reachableFamily(input.familyAccountId);
+        return k.transaction(() =>
+          createPayment(k.opContext(box.branchId), input),
+        );
       }),
 
     approvePayment: (id) =>
       k.run(() => {
         const { branchId } = paymentOrThrow(id);
         k.require("approve", "payments", { branchId });
-        return approvePayment(k.opContext(branchId), id);
+        return k.transaction(() => approvePayment(k.opContext(branchId), id));
       }),
 
     cancelPayment: (id, input) =>
       k.run(() => {
         const { branchId } = paymentOrThrow(id);
         k.require("cancel", "payments", { branchId });
-        return cancelPayment(k.opContext(branchId), id, input);
-      }),
-
-    addChargeAdjustment: (input) =>
-      k.run(() => {
-        const { branchId } = chargeOrThrow(input.chargeId);
-        k.require("update", "fees", { branchId });
-        return addChargeAdjustment(k.opContext(branchId), input);
-      }),
-
-    cancelCharge: (id, input) =>
-      k.run(() => {
-        const { branchId } = chargeOrThrow(id);
-        k.require("cancel", "fees", { branchId });
-        return cancelCharge(k.opContext(branchId), id, input);
+        return k.transaction(() =>
+          cancelPayment(k.opContext(branchId), id, input),
+        );
       }),
   };
 }
+
+/* ---------- finance settings (owner) ---------- */
+
+export function mockFinanceSettings(k: Kernel): FinanceSettingsRepository {
+  const write = () => k.require("update", "finance_settings");
+  return {
+    get: () =>
+      k.run(() => {
+        const { grants } = k.actor();
+        if (
+          !can(grants, "view", "finance_settings") &&
+          !can(grants, "view", "fees")
+        )
+          throw forbidden();
+        const db = k.db();
+        return {
+          feeItems: db.feeItems,
+          presets: db.discountPresets,
+          policy: db.school.financePolicy,
+          roles: db.roles.map((r) => ({ key: r.key, name: r.name })),
+        };
+      }),
+    getPriceList: (academicYearId, branchId) =>
+      k.run(() => {
+        k.require("view", "finance_settings");
+        return priceListOf(k.db(), academicYearId, branchId);
+      }),
+    savePriceList: (input) =>
+      k.run(() => {
+        write();
+        return k.transaction(() =>
+          savePriceList(k.opContext(input.branchId), input),
+        );
+      }),
+    copyPriceList: (input) =>
+      k.run(() => {
+        write();
+        return k.transaction(() =>
+          copyPriceList(k.opContext(input.branchId), input),
+        );
+      }),
+    saveFeeItem: (id, input) =>
+      k.run(() => {
+        write();
+        return k.transaction(() => saveFeeItem(k.opContext(null), id, input));
+      }),
+    archiveFeeItem: (id) =>
+      k.run(() => {
+        write();
+        return k.transaction(() => archiveFeeItem(k.opContext(null), id));
+      }),
+    saveDiscountPreset: (id, input) =>
+      k.run(() => {
+        write();
+        return k.transaction(() =>
+          saveDiscountPreset(k.opContext(null), id, input),
+        );
+      }),
+    archiveDiscountPreset: (id) =>
+      k.run(() => {
+        write();
+        return k.transaction(() =>
+          archiveDiscountPreset(k.opContext(null), id),
+        );
+      }),
+    updatePolicy: (policy) =>
+      k.run(() => {
+        write();
+        return k.transaction(() =>
+          updateFinancePolicy(k.opContext(null), policy),
+        );
+      }),
+  };
+}
+
+/* ---------- cash ---------- */
 
 export function mockCash(k: Kernel): CashRepository {
   const signed = (m: CashMovement) =>

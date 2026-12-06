@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { CurrencyCode, Id, IsoDate } from "./common";
-import { AccountSummary, ChargeStatus } from "./views";
+import { ShareSummary } from "./views";
 
 const reason = z.string().trim().min(3, "اكتب السبب (3 أحرف على الأقل)");
 
@@ -14,8 +14,6 @@ export const TransferStudentInput = z.object({
   /** First day in the new section; the old enrollment ends the day before. */
   date: IsoDate,
   reason,
-  /** Future unpaid charges of the old enrollment to cancel (needs `fees:cancel`). */
-  cancelChargeIds: z.array(Id).default([]),
 });
 export type TransferStudentInput = z.input<typeof TransferStudentInput>;
 
@@ -36,7 +34,6 @@ export const WithdrawStudentInput = z
     reasonCode: WithdrawalReason,
     /** Free text; required when the reason is "other". */
     reasonText: z.string().trim().default(""),
-    cancelChargeIds: z.array(Id).default([]),
   })
   .refine((v) => v.reasonCode !== "other" || v.reasonText.length >= 3, {
     path: ["reasonText"],
@@ -52,50 +49,48 @@ export const ReenrollStudentInput = z.object({
 export type ReenrollStudentInput = z.input<typeof ReenrollStudentInput>;
 
 /**
- * Where a charge of the closing enrollment ends up:
- * - settled: due on or before the end date and nothing left;
- * - debt: due on or before the end date with something left (stays, shows in arrears);
- * - future: due after the end date, nothing paid (may be cancelled);
- * - prepaid: due after the end date with something paid (stays; no refund in v1, DEC-010).
+ * One yearly charge of the closing enrollment: its net, the part of the
+ * family's payments allocated to it (automatic, for information) and what
+ * is left.
  */
-export const SettlementKind = z.enum(["settled", "debt", "future", "prepaid"]);
-export type SettlementKind = z.infer<typeof SettlementKind>;
-
 export const SettlementCharge = z.object({
   chargeId: Id,
   description: z.string(),
-  dueDate: IsoDate,
   currency: CurrencyCode,
   netMinor: z.int(),
   paidMinor: z.int(),
   remainingMinor: z.int(),
-  status: ChargeStatus,
-  kind: SettlementKind,
-  /** Why it cannot be cancelled (paid on it, a draft receipt…); null = it can. */
-  blockedReason: z.string().nullable(),
 });
 export type SettlementCharge = z.infer<typeof SettlementCharge>;
 
+/**
+ * What closing an enrollment does to the money (no per-student installments
+ * any more). A transfer keeps the old charges; a withdrawal follows the
+ * school's withdrawalPolicy (DEC-027):
+ * - keep_full: the remaining stays family debt;
+ * - waive_unpaid: an automatic "إعفاء عند الانسحاب" discount for the unpaid
+ *   remainder (needs fees:cancel, otherwise the accountant applies it).
+ */
 export const SettlementPreview = z.object({
   enrollmentId: Id,
+  familyAccountId: Id.nullable(),
   /** Last day of the closing enrollment. */
   endDate: IsoDate,
-  /** Active charges of the closing enrollment, by due date. */
   charges: z.array(SettlementCharge),
-  /** Per currency, as of the end date (never summed across currencies). */
-  summary: z.array(AccountSummary),
-  /** The caller may cancel charges here (`fees:cancel` in the branch). */
-  canCancel: z.boolean(),
+  /** The child's share per currency (never summed across currencies). */
+  shares: z.array(ShareSummary),
+  withdrawalPolicy: z.enum(["keep_full", "waive_unpaid"]),
+  refundPolicy: z.enum(["none", "manual", "family_credit"]),
+  /** Waived on withdrawal under waive_unpaid, per currency. */
+  waiver: z.array(z.object({ currency: CurrencyCode, amountMinor: z.int() })),
+  /** The caller may apply the waiver here (`fees:cancel` in the branch). */
+  canWaive: z.boolean(),
+  /** Paid money of the family not allocated to any charge, per currency. */
+  familyExcess: z.array(
+    z.object({ currency: CurrencyCode, amountMinor: z.int() }),
+  ),
   /** Currency of the destination branch when it differs from the old one. */
   targetCurrency: CurrencyCode.nullable(),
   sourceCurrency: CurrencyCode,
 });
 export type SettlementPreview = z.infer<typeof SettlementPreview>;
-
-/** The default choice: every future charge that can be cancelled. */
-export const defaultCancellations = (preview: SettlementPreview): Id[] =>
-  preview.canCancel
-    ? preview.charges
-        .filter((c) => c.kind === "future" && c.blockedReason === null)
-        .map((c) => c.chargeId)
-    : [];

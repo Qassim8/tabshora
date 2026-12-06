@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { configure, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  configure,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -94,7 +100,7 @@ describe("withdrawal from the profile", () => {
       ),
     );
     expect(
-      seed.db.studentCharges.filter(
+      seed.db.charges.filter(
         (c) => c.studentId === id && c.lifecycle === "cancelled",
       ),
     ).toHaveLength(0);
@@ -102,19 +108,21 @@ describe("withdrawal from the profile", () => {
     expect(screen.getByRole("button", { name: /إعادة قيد/ })).toBeEnabled();
   });
 
-  it("with fees on: reviews the settlement and cancels future charges", async () => {
+  it("with fees on, keep_full: shows the child's share and keeps the debt", async () => {
+    seed.db.school.financePolicy.withdrawalPolicy = "keep_full";
     const id = seed.scenarios.overdueStudent;
     const enr = openEnrollment(id);
+    const adjustments = seed.db.chargeAdjustments.length;
     const user = renderProfile(id);
     await clickWhenEnabled(user, /^انسحاب$/);
     await chooseReason(user);
     await user.click(
       screen.getByRole("button", { name: "التالي: التسوية المالية" }),
     );
-    expect(await screen.findByText("تبقى ديناً")).toBeInTheDocument();
-    const boxes = await screen.findAllByRole("checkbox", { name: /^إلغاء/ });
-    expect(boxes.length).toBeGreaterThan(0);
-    for (const box of boxes) expect(box).toBeChecked();
+    expect(
+      await screen.findByText("يبقى المتبقي ديناً على الأسرة"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("حصته من المدفوع")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "تسجيل الانسحاب" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -122,11 +130,39 @@ describe("withdrawal from the profile", () => {
       within(dialog).getByRole("button", { name: "تسجيل الانسحاب" }),
     );
     await waitFor(() =>
+      expect(seed.db.enrollments.find((e) => e.id === enr?.id)?.status).toBe(
+        "withdrawn",
+      ),
+    );
+    expect(seed.db.chargeAdjustments).toHaveLength(adjustments);
+  });
+
+  it("with fees on, waive_unpaid: adds the withdrawal waiver", async () => {
+    seed.db.school.financePolicy.withdrawalPolicy = "waive_unpaid";
+    const id = seed.scenarios.overdueStudent;
+    const user = renderProfile(id);
+    await clickWhenEnabled(user, /^انسحاب$/);
+    await chooseReason(user);
+    await user.click(
+      screen.getByRole("button", { name: "التالي: التسوية المالية" }),
+    );
+    expect(await screen.findByText("إعفاء عند الانسحاب")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "تسجيل الانسحاب" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/إعفاء عند الانسحاب/)).toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole("button", { name: "تسجيل الانسحاب" }),
+    );
+    await waitFor(() =>
       expect(
-        seed.db.studentCharges.filter(
-          (c) => c.enrollmentId === enr?.id && c.lifecycle === "cancelled",
+        seed.db.chargeAdjustments.some(
+          (a) =>
+            a.kind === "withdrawal_waiver" &&
+            seed.db.charges.some(
+              (c) => c.id === a.chargeId && c.studentId === id,
+            ),
         ),
-      ).toHaveLength(boxes.length),
+      ).toBe(true),
     );
   });
 });
@@ -153,7 +189,9 @@ describe("transfer from the profile", () => {
 
     const user = renderProfile(id);
     await clickWhenEnabled(user, /^نقل$/);
-    await user.click(await screen.findByRole("combobox", { name: /الشعبة الجديدة/ }));
+    await user.click(
+      await screen.findByRole("combobox", { name: /الشعبة الجديدة/ }),
+    );
     await user.click(
       within(await screen.findByRole("listbox")).getByRole("option", {
         name: new RegExp(`^${grade?.name} - ${target.name}`),

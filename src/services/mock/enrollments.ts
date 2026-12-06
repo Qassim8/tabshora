@@ -13,24 +13,21 @@ import {
 } from "@/mocks/ops/lifecycle";
 import type { Kernel } from "./kernel";
 
-const targetOf = (e: Pick<Enrollment, "branchId" | "sectionId">): ScopeTarget => ({
+const targetOf = (
+  e: Pick<Enrollment, "branchId" | "sectionId">,
+): ScopeTarget => ({
   branchId: e.branchId,
   sectionId: e.sectionId,
 });
 
 export function mockEnrollments(k: Kernel): EnrollmentsRepository {
-  /** `fees:cancel` in the branch, with the fees module on. */
-  const canCancelIn = (branchId: Id) =>
+  /**
+   * The withdrawal waiver (waive_unpaid) needs `fees:cancel` in the branch
+   * and the fees module; without it the remaining waits for the accountant.
+   */
+  const canWaiveIn = (branchId: Id) =>
     isModuleEnabled(k.db().school.enabledModules, "fees") &&
     can(k.actor().grants, "cancel", "fees", { branchId });
-
-  /** Cancelling charges needs the module and the permission, else refused. */
-  const requireCancel = (ids: readonly Id[] | undefined, branchId: Id) => {
-    if (!ids || ids.length === 0) return;
-    k.requireModule("fees");
-    if (!canCancelIn(branchId))
-      throw forbidden("ليست لديك صلاحية إلغاء الأقساط");
-  };
 
   const sectionOf = (id: Id) => {
     const section = k.db().sections.find((s) => s.id === id);
@@ -48,38 +45,39 @@ export function mockEnrollments(k: Kernel): EnrollmentsRepository {
         const endDate =
           params.kind === "transfer" ? addDays(params.date, -1) : params.date;
         return settlementOf(db, enr, endDate, {
-          canCancel: canCancelIn(enr.branchId),
-          targetBranchId: params.kind === "transfer" ? params.targetBranchId : null,
+          canWaive: canWaiveIn(enr.branchId),
+          targetBranchId:
+            params.kind === "transfer" ? params.targetBranchId : null,
         });
       }),
 
     transfer: (studentId, academicYearId, input) =>
-      k.run(() => {
-        const db = k.db();
-        const old = openEnrollment(db, studentId, academicYearId);
-        const to = sectionOf(input.toSectionId);
-        // Both ends: a branch-restricted user cannot move a student out of
-        // (or into) a branch they do not manage.
-        k.require("update", "enrollments", targetOf(old));
-        k.require("update", "enrollments", {
-          branchId: to.branchId,
-          sectionId: to.id,
-        });
-        requireCancel(input.cancelChargeIds, old.branchId);
-        return k.transaction(
-          () =>
-            transferStudent(
-              k.opContext(old.branchId),
-              studentId,
-              academicYearId,
-              input,
-              { canCancel: canCancelIn(old.branchId) },
-            ).opened,
-        );
-      }).then((opened) => {
-        if (!opened) throw new Error("لم يُفتح قيد جديد");
-        return opened;
-      }),
+      k
+        .run(() => {
+          const db = k.db();
+          const old = openEnrollment(db, studentId, academicYearId);
+          const to = sectionOf(input.toSectionId);
+          // Both ends: a branch-restricted user cannot move a student out of
+          // (or into) a branch they do not manage.
+          k.require("update", "enrollments", targetOf(old));
+          k.require("update", "enrollments", {
+            branchId: to.branchId,
+            sectionId: to.id,
+          });
+          return k.transaction(
+            () =>
+              transferStudent(
+                k.opContext(old.branchId),
+                studentId,
+                academicYearId,
+                input,
+              ).opened,
+          );
+        })
+        .then((opened) => {
+          if (!opened) throw new Error("لم يُفتح قيد جديد");
+          return opened;
+        }),
 
     withdraw: (studentId, academicYearId, input) =>
       k.run(() => {
@@ -87,7 +85,6 @@ export function mockEnrollments(k: Kernel): EnrollmentsRepository {
         const enr = openEnrollment(db, studentId, academicYearId);
         k.require("update", "enrollments", targetOf(enr));
         k.require("update", "students", targetOf(enr));
-        requireCancel(input.cancelChargeIds, enr.branchId);
         return k.transaction(
           () =>
             withdrawStudent(
@@ -95,7 +92,7 @@ export function mockEnrollments(k: Kernel): EnrollmentsRepository {
               studentId,
               academicYearId,
               input,
-              { canCancel: canCancelIn(enr.branchId) },
+              { canWaive: canWaiveIn(enr.branchId) },
             ).closed,
         );
       }),

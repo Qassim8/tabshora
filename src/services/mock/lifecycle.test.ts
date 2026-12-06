@@ -2,11 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Id, Section } from "@/shared/schemas";
 import { AppError } from "@/shared/errors";
 import { genderPlacementProblem } from "@/shared/placement";
-import { studentAccountSummary } from "@/shared/finance";
-import { defaultCancellations } from "@/shared/schemas";
 import { resetDb } from "@/mocks/db";
 import { armFault } from "@/mocks/faults";
-import { effectiveAllocations } from "@/mocks/ops/queries";
+import { familyOfStudent, familySummaries } from "@/mocks/ops/family";
 import { SEED_NOW, SEED_TODAY, type Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
 import type { ModuleKey } from "@/shared/modules";
@@ -74,7 +72,15 @@ function targetFor(studentId: Id, branchId: Id): Section {
 }
 
 const chargesOf = (enrollmentId: Id) =>
-  db.studentCharges.filter((c) => c.enrollmentId === enrollmentId);
+  db.charges.filter((c) => c.enrollmentId === enrollmentId);
+const familyRemaining = (studentId: Id) => {
+  const f = familyOfStudent(db, studentId);
+  if (!f) throw new Error("no family");
+  return familySummaries(db, f.id, SEED_TODAY, year()).reduce(
+    (s, x) => s + x.remainingMinor,
+    0,
+  );
+};
 
 describe("transfer", () => {
   it("keeps the previous enrollment's history (§19) and opens a new one", async () => {
@@ -90,14 +96,16 @@ describe("transfer", () => {
       date: SEED_TODAY,
       targetBranchId: to.branchId,
     });
-    const cancel = defaultCancellations(preview);
-    expect(cancel.length).toBeGreaterThan(0);
+    // The child's share of the family account; nothing to choose any more.
+    expect(preview.familyAccountId).toBe(familyOfStudent(db, id)?.id);
+    expect(preview.shares.length).toBeGreaterThan(0);
+    const chargesBefore = structuredClone(chargesOf(old.id));
+    const remainingBefore = familyRemaining(id);
 
     const opened = await svc.enrollments.transfer(id, year(), {
       toSectionId: to.id,
       date: SEED_TODAY,
       reason: "طلب ولي الأمر",
-      cancelChargeIds: cancel,
     });
 
     const closed = db.enrollments.find((e) => e.id === old.id);
@@ -116,16 +124,15 @@ describe("transfer", () => {
       startDate: SEED_TODAY,
     });
     const detail = await svc.students.get(id);
-    expect(detail.enrollments.map((e) => e.id)).toEqual([opened.id, old.id]);
+    expect(detail.enrollments.slice(0, 2).map((e) => e.id)).toEqual([
+      opened.id,
+      old.id,
+    ]);
 
-    // Overdue stays as debt on the old enrollment; chosen future ones cancelled.
-    const charges = chargesOf(old.id);
-    const overdue = charges.filter(
-      (c) => c.dueDate < SEED_TODAY && c.lifecycle === "active",
-    );
-    expect(overdue.length).toBeGreaterThan(0);
-    for (const cid of cancel)
-      expect(charges.find((c) => c.id === cid)?.lifecycle).toBe("cancelled");
+    // The old charges stay as they are, on the family account (DEC-024).
+    expect(chargesOf(old.id)).toEqual(chargesBefore);
+    expect(familyRemaining(id)).toBe(remainingBefore);
+    expect(chargesOf(opened.id)).toHaveLength(0);
 
     const audit = db.auditLogs.filter(
       (a) => a.action === "enrollment.transfer" && a.entityId === old.id,
@@ -148,7 +155,6 @@ describe("transfer", () => {
     expect(db.enrollments.find((e) => e.id === old.id)?.status).toBe(
       "transferred",
     );
-    // Nothing cancelled when nothing was chosen.
     expect(
       chargesOf(old.id).filter((c) => c.lifecycle === "cancelled"),
     ).toHaveLength(0);
@@ -207,40 +213,20 @@ describe("transfer", () => {
     expect(db.enrollments).toEqual(before);
   });
 
-  it("without fees:cancel the preview is read only and cancelling is refused", async () => {
+  it("a user without fees:cancel can still transfer; the charges stay", async () => {
     as("branchManager");
     const id = seed.scenarios.overdueStudent;
     const old = openOf(id);
     if (!old) throw new Error("no enrollment");
     const to = targetFor(id, old.branchId);
-    const preview = await svc.enrollments.previewSettlement({
-      studentId: id,
-      academicYearId: year(),
-      kind: "transfer",
-      date: SEED_TODAY,
-      targetBranchId: to.branchId,
-    });
-    expect(preview.canCancel).toBe(false);
-    expect(defaultCancellations(preview)).toEqual([]);
-    const future = preview.charges.find((c) => c.kind === "future");
-    if (!future) throw new Error("no future charge");
-    expect(
-      await codeOf(
-        svc.enrollments.transfer(id, year(), {
-          toSectionId: to.id,
-          date: SEED_TODAY,
-          reason: "توزيع الشعب",
-          cancelChargeIds: [future.chargeId],
-        }),
-      ),
-    ).toBe("forbidden");
-    // Without cancelling, the move itself is allowed.
+    const before = structuredClone(chargesOf(old.id));
     await svc.enrollments.transfer(id, year(), {
       toSectionId: to.id,
       date: SEED_TODAY,
       reason: "توزيع الشعب",
     });
     expect(openOf(id)?.sectionId).toBe(to.id);
+    expect(chargesOf(old.id)).toEqual(before);
   });
 
   it("is atomic: a failure after closing leaves the old enrollment open", async () => {
@@ -249,7 +235,7 @@ describe("transfer", () => {
     if (!old) throw new Error("no enrollment");
     const to = targetFor(id, seed.scenarios.branches.jeddah);
     const enrollments = structuredClone(db.enrollments);
-    const charges = structuredClone(db.studentCharges);
+    const charges = structuredClone(db.charges);
     const audits = db.auditLogs.length;
     armFault("transfer.afterClose");
     await expect(
@@ -260,64 +246,59 @@ describe("transfer", () => {
       }),
     ).rejects.toBeInstanceOf(AppError);
     expect(db.enrollments).toEqual(enrollments);
-    expect(db.studentCharges).toEqual(charges);
+    expect(db.charges).toEqual(charges);
     expect(db.auditLogs).toHaveLength(audits);
     expect(openOf(id)?.id).toBe(old.id);
-  });
-
-  it("rolls back when cancelling a chosen charge fails late", async () => {
-    // The draft student has a draft receipt on a future charge.
-    const draft = db.payments.find((p) => p.id === seed.scenarios.draftPayment);
-    const studentId = draft?.studentId;
-    if (!studentId) throw new Error("no draft student");
-    const old = openOf(studentId);
-    if (!old) throw new Error("no enrollment");
-    const drafted = db.paymentAllocations.find(
-      (a) => a.paymentId === draft.id,
-    )?.chargeId;
-    if (!drafted) throw new Error("no draft allocation");
-    const to = targetFor(studentId, old.branchId);
-    const enrollments = structuredClone(db.enrollments);
-    expect(
-      await codeOf(
-        svc.enrollments.transfer(studentId, year(), {
-          toSectionId: to.id,
-          date: SEED_TODAY,
-          reason: "توزيع الشعب",
-          cancelChargeIds: [drafted],
-        }),
-      ),
-    ).toBe("conflict");
-    expect(db.enrollments).toEqual(enrollments);
   });
 });
 
 describe("withdrawal", () => {
-  const withdraw = (id: Id, cancelChargeIds: Id[]) =>
+  const withdraw = (id: Id) =>
     svc.enrollments.withdraw(id, year(), {
       date: SEED_TODAY,
       reasonCode: "relocation",
       reasonText: "",
-      cancelChargeIds,
     });
-
-  it("cancels future charges, keeps overdue ones, balances stay right", async () => {
-    const id = seed.scenarios.overdueStudent;
-    const enr = openOf(id);
-    if (!enr) throw new Error("no enrollment");
-    const preview = await svc.enrollments.previewSettlement({
+  const preview = (id: Id) =>
+    svc.enrollments.previewSettlement({
       studentId: id,
       academicYearId: year(),
       kind: "withdraw",
       date: SEED_TODAY,
       targetBranchId: null,
     });
-    const debt = preview.charges.filter((c) => c.kind === "debt");
-    const future = preview.charges.filter((c) => c.kind === "future");
-    expect(debt.length).toBeGreaterThan(0);
-    expect(future.length).toBeGreaterThan(0);
+  const childRemaining = (_id: Id, enrollmentId: Id) =>
+    chargesOf(enrollmentId).reduce((s, c) => {
+      const net =
+        c.amountMinor +
+        db.chargeAdjustments
+          .filter((a) => a.chargeId === c.id)
+          .reduce((t, a) => t + a.amountMinor, 0);
+      const paid = db.paymentAllocations
+        .filter(
+          (a) =>
+            a.chargeId === c.id &&
+            db.payments.find((p) => p.id === a.paymentId)?.status ===
+              "approved",
+        )
+        .reduce((t, a) => t + a.amountMinor, 0);
+      return c.lifecycle === "active" ? s + net - paid : s;
+    }, 0);
 
-    await withdraw(id, defaultCancellations(preview));
+  it("keep_full: the remaining stays family debt", async () => {
+    db.school.financePolicy.withdrawalPolicy = "keep_full";
+    const id = seed.scenarios.overdueStudent;
+    const enr = openOf(id);
+    if (!enr) throw new Error("no enrollment");
+    const p = await preview(id);
+    expect(p.withdrawalPolicy).toBe("keep_full");
+    expect(p.waiver).toEqual([]);
+    const share = p.shares.reduce((s, x) => s + x.remainingMinor, 0);
+    expect(share).toBeGreaterThan(0);
+    const familyBefore = familyRemaining(id);
+    const adjustments = db.chargeAdjustments.length;
+
+    await withdraw(id);
 
     expect(db.enrollments.find((e) => e.id === enr.id)).toMatchObject({
       status: "withdrawn",
@@ -325,49 +306,59 @@ describe("withdrawal", () => {
       endReason: "انتقال الأسرة إلى مدينة أخرى",
     });
     expect(db.students.find((s) => s.id === id)?.status).toBe("withdrawn");
-    const charges = chargesOf(enr.id);
-    for (const f of future)
-      expect(charges.find((c) => c.id === f.chargeId)?.lifecycle).toBe(
-        "cancelled",
-      );
-    for (const d of debt)
-      expect(charges.find((c) => c.id === d.chargeId)?.lifecycle).toBe(
-        "active",
-      );
-
-    // What is still owed = the debt rows exactly (as of the withdrawal date).
-    const summary = studentAccountSummary(
-      charges,
-      db.chargeAdjustments,
-      effectiveAllocations(db),
-      SEED_TODAY,
-    );
-    const owed = debt.reduce((s, d) => s + d.remainingMinor, 0);
-    expect(summary.reduce((s, x) => s + x.remainingMinor, 0)).toBe(owed);
-    expect(summary.reduce((s, x) => s + x.overdueMinor, 0)).toBe(owed);
+    expect(db.chargeAdjustments).toHaveLength(adjustments);
+    expect(familyRemaining(id)).toBe(familyBefore);
+    expect(childRemaining(id, enr.id)).toBe(share);
+    const audit = db.auditLogs.at(-1);
+    expect(audit?.action).toBe("enrollment.withdraw");
+    expect(audit?.after).toMatchObject({
+      withdrawalPolicy: "keep_full",
+      waived: [],
+    });
   });
 
-  it("does not cancel a partly paid future charge (prepaid, information only)", async () => {
-    const id = seed.scenarios.partialPaymentStudent;
-    const preview = await svc.enrollments.previewSettlement({
-      studentId: id,
-      academicYearId: year(),
-      kind: "withdraw",
-      date: SEED_TODAY,
-      targetBranchId: null,
-    });
-    const prepaid = preview.charges.find((c) => c.kind === "prepaid");
-    if (!prepaid) throw new Error("no prepaid charge");
-    expect(prepaid.blockedReason).not.toBeNull();
-    expect(defaultCancellations(preview)).not.toContain(prepaid.chargeId);
-    expect(await codeOf(withdraw(id, [prepaid.chargeId]))).toBe("validation");
-    expect(openOf(id)).toBeDefined();
-    expect(db.students.find((s) => s.id === id)?.status).toBe("active");
+  it("waive_unpaid: an automatic waiver clears the child's remaining", async () => {
+    db.school.financePolicy.withdrawalPolicy = "waive_unpaid";
+    const id = seed.scenarios.overdueStudent;
+    const enr = openOf(id);
+    if (!enr) throw new Error("no enrollment");
+    const p = await preview(id);
+    expect(p.canWaive).toBe(true);
+    const share = p.shares.reduce((s, x) => s + x.remainingMinor, 0);
+    expect(p.waiver.reduce((s, w) => s + w.amountMinor, 0)).toBe(share);
+    const familyBefore = familyRemaining(id);
 
-    await withdraw(id, defaultCancellations(preview));
-    expect(
-      db.studentCharges.find((c) => c.id === prepaid.chargeId)?.lifecycle,
-    ).toBe("active");
+    await withdraw(id);
+
+    expect(childRemaining(id, enr.id)).toBe(0);
+    expect(familyRemaining(id)).toBe(familyBefore - share);
+    const waivers = db.chargeAdjustments.filter(
+      (a) =>
+        a.kind === "withdrawal_waiver" &&
+        chargesOf(enr.id).some((c) => c.id === a.chargeId),
+    );
+    expect(waivers.reduce((s, a) => s - a.amountMinor, 0)).toBe(share);
+    expect(waivers.every((a) => a.reason === "إعفاء عند الانسحاب")).toBe(true);
+  });
+
+  it("waive_unpaid without fees:cancel: no waiver now, the accountant applies it", async () => {
+    db.school.financePolicy.withdrawalPolicy = "waive_unpaid";
+    as("branchManager");
+    const id = seed.scenarios.overdueStudent;
+    const enr = openOf(id);
+    if (!enr) throw new Error("no enrollment");
+    const p = await preview(id);
+    expect(p.canWaive).toBe(false);
+    const share = p.shares.reduce((s, x) => s + x.remainingMinor, 0);
+    await withdraw(id);
+    expect(childRemaining(id, enr.id)).toBe(share);
+    expect(await codeOf(svc.finance.applyWithdrawalWaiver(enr.id))).toBe(
+      "forbidden",
+    );
+
+    as("accountant");
+    await svc.finance.applyWithdrawalWaiver(enr.id);
+    expect(childRemaining(id, enr.id)).toBe(0);
   });
 
   it("is atomic: a failure after closing changes nothing", async () => {
@@ -375,7 +366,7 @@ describe("withdrawal", () => {
     const enrollments = structuredClone(db.enrollments);
     const students = structuredClone(db.students);
     armFault("withdraw.afterClose");
-    await expect(withdraw(id, [])).rejects.toBeInstanceOf(AppError);
+    await expect(withdraw(id)).rejects.toBeInstanceOf(AppError);
     expect(db.enrollments).toEqual(enrollments);
     expect(db.students).toEqual(students);
   });
@@ -394,10 +385,7 @@ describe("withdrawal", () => {
         }),
       ),
     ).toBe("module_disabled");
-    const some = db.studentCharges.find((c) => c.studentId === id);
-    if (!some) throw new Error("no charge");
-    expect(await codeOf(withdraw(id, [some.id]))).toBe("module_disabled");
-    await withdraw(id, []);
+    await withdraw(id);
     expect(db.students.find((s) => s.id === id)?.status).toBe("withdrawn");
   });
 

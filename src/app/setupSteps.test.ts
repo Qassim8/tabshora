@@ -15,7 +15,7 @@ const none: SetupFacts = {
   grades: 0,
   sections: 0,
   students: 0,
-  feePlans: 0,
+  pricesThisYear: 0,
 };
 const grant = (
   resource: Grant["resource"],
@@ -82,7 +82,7 @@ describe("setupProgress", () => {
       href: "/fees",
       permission: { resource: "fees", action: "create" },
       module: "fees",
-      isDone: (f) => f.feePlans > 0,
+      isDone: (f) => f.pricesThisYear > 0,
     };
     const steps = [...setupSteps, extra];
     expect(setupProgress(none, owner, ["core"], steps).total).toBe(5);

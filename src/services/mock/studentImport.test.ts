@@ -212,14 +212,14 @@ describe("import batch", () => {
 
   it("writes one audit entry with the count, applies no fees", async () => {
     const auditBefore = db.auditLogs.length;
-    const chargesBefore = db.studentCharges.length;
+    const chargesBefore = db.charges.length;
     const res = await importBatch([row(), row(), row()]);
     expect(db.auditLogs).toHaveLength(auditBefore + 1);
     expect(db.auditLogs.at(-1)).toMatchObject({
       action: "student.import",
       after: { count: 3 },
     });
-    expect(db.studentCharges).toHaveLength(chargesBefore);
+    expect(db.charges).toHaveLength(chargesBefore);
     expect(res.studentIds).toHaveLength(3);
   });
 

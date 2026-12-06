@@ -136,7 +136,11 @@ describe("register a student", () => {
       branchId: jeddah(),
       status: "active",
     });
-    expect(db.studentCharges.some((c) => c.studentId === st.id)).toBe(true);
+    // Fees come from the fees step afterwards (DEC-025); the family account exists.
+    expect(db.charges.some((c) => c.studentId === st.id)).toBe(false);
+    expect(
+      db.familyAccounts.some((f) => f.guardianId === links[0]?.guardianId),
+    ).toBe(true);
     expect(db.auditLogs.slice(before).map((l) => l.action)).toEqual([
       "guardian.create",
       "student.register",
@@ -285,7 +289,8 @@ describe("register a student", () => {
       db.guardians.length,
       db.studentGuardians.length,
       db.enrollments.length,
-      db.studentCharges.length,
+      db.charges.length,
+      db.familyAccounts.length,
       db.studentSequence,
       db.auditLogs.length,
     ];

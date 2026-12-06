@@ -70,7 +70,7 @@ describe("hooks", () => {
     await act(() =>
       result.current.mutateAsync({
         idempotencyKey: crypto.randomUUID(),
-        studentId: seed.scenarios.partialPaymentStudent,
+        familyAccountId: seed.scenarios.families.threeKids,
         cashboxId: box?.id ?? "",
         currency: "SAR",
         receivedOn: "2026-12-04",

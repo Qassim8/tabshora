@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { MoneyText } from "@/components/ui/money-text";
 import { PageSection } from "@/components/ui/page-section";
 import { QueryState } from "@/components/ui/query-state";
@@ -13,45 +14,66 @@ import {
 } from "@/components/ui/table";
 import { useStudentAccount } from "@/hooks/queries";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
-import { formatDateAr } from "@/shared/dates";
 import { money } from "@/shared/money";
-import type { Id } from "@/shared/schemas";
+import type { Enrollment, Id } from "@/shared/schemas";
+import { StudentFeesButton } from "@/features/families/components/StudentFeesButton";
 
-/** Read-only summary of the student's fees. Payments are recorded elsewhere. */
-export function FinanceTab({ studentId }: { studentId: Id }) {
+/**
+ * The student's share of the family account (DEC-024): what is charged on
+ * this child, and the part of the family's payments the system allocated to
+ * it. Payments and the schedule live on the family account.
+ */
+export function FinanceTab({
+  studentId,
+  enrollment,
+}: {
+  studentId: Id;
+  enrollment: Enrollment | null;
+}) {
   const account = useStudentAccount(studentId);
   const { isVisible } = useCurrencyVisibility();
   return (
-    <QueryState
-      query={account}
-      isEmpty={(a) => a.charges.length === 0 && a.payments.length === 0}
-      emptyText="لا توجد رسوم أو مدفوعات على هذا الطالب بعد"
-    >
+    <QueryState query={account}>
       {(a) => (
         <div className="grid gap-6">
-          {a.summaries
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-muted-foreground">حالة الأسرة:</span>
+              <StatusBadge kind="standing" status={a.standing} />
+              {a.familyAccountId && (
+                <Link
+                  to={`/families/${a.familyAccountId}`}
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  حساب الأسرة
+                  {a.guardianName ? ` (${a.guardianName})` : ""}
+                </Link>
+              )}
+            </div>
+            {enrollment && (
+              <StudentFeesButton
+                enrollment={enrollment}
+                hasFees={a.charges.length > 0}
+              />
+            )}
+          </div>
+
+          {a.shares
             .filter((s) => isVisible(s.currency))
             .map((s) => (
               <section
                 key={s.currency}
-                aria-label={`ملخص ${s.currency}`}
-                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+                aria-label={`حصة الطالب ${s.currency}`}
+                className="grid gap-3 sm:grid-cols-3"
               >
                 <StatCard
-                  label="الصافي المستحق"
+                  label="الصافي"
                   value={<MoneyText value={money(s.netMinor, s.currency)} />}
-                  hint={
-                    s.discountMinor > 0 ? (
-                      <>
-                        بعد خصم{" "}
-                        <MoneyText value={money(s.discountMinor, s.currency)} />
-                      </>
-                    ) : undefined
-                  }
                 />
                 <StatCard
-                  label="المدفوع"
+                  label="حصته من المدفوع"
                   value={<MoneyText value={money(s.paidMinor, s.currency)} />}
+                  hint="توزيع داخلي تلقائي"
                 />
                 <StatCard
                   label="المتبقي"
@@ -59,91 +81,70 @@ export function FinanceTab({ studentId }: { studentId: Id }) {
                     <MoneyText value={money(s.remainingMinor, s.currency)} />
                   }
                 />
-                <StatCard
-                  label="المتأخر"
-                  value={
-                    <MoneyText value={money(s.overdueMinor, s.currency)} />
-                  }
-                  className={
-                    s.overdueMinor > 0 ? "border-destructive/40" : undefined
-                  }
-                />
               </section>
             ))}
 
-          <PageSection title="الأقساط" bare>
+          <PageSection title="بنود الرسوم" bare>
             {a.charges.length === 0 ? (
-              <p className="text-muted-foreground">لا توجد أقساط.</p>
+              <p className="text-muted-foreground">
+                لا رسوم على الطالب في هذا العام.
+              </p>
             ) : (
               <div className="overflow-x-auto rounded-xl border bg-card">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>البند</TableHead>
-                      <TableHead>الاستحقاق</TableHead>
                       <TableHead className="text-end">المبلغ</TableHead>
+                      <TableHead className="text-end">الخصومات</TableHead>
+                      <TableHead className="text-end">الصافي</TableHead>
+                      <TableHead className="text-end">
+                        حصته من المدفوع
+                      </TableHead>
                       <TableHead className="text-end">المتبقي</TableHead>
                       <TableHead>الحالة</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {a.charges.map(({ charge, status, balance }) => (
-                      <TableRow key={charge.id}>
-                        <TableCell>{charge.description}</TableCell>
-                        <TableCell>{formatDateAr(charge.dueDate)}</TableCell>
+                    {a.charges.map((v) => (
+                      <TableRow key={v.charge.id}>
+                        <TableCell>{v.charge.description}</TableCell>
                         <TableCell className="text-end">
                           <MoneyText
-                            value={money(charge.amountMinor, charge.currency)}
+                            value={money(
+                              v.charge.amountMinor,
+                              v.charge.currency,
+                            )}
                           />
                         </TableCell>
                         <TableCell className="text-end">
-                          <MoneyText value={balance} />
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge kind="charge" status={status} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </PageSection>
-
-          <PageSection title="سندات القبض" bare>
-            {a.payments.length === 0 ? (
-              <p className="text-muted-foreground">لا توجد مدفوعات.</p>
-            ) : (
-              <div className="overflow-x-auto rounded-xl border bg-card">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>رقم السند</TableHead>
-                      <TableHead>تاريخ القبض</TableHead>
-                      <TableHead className="text-end">المبلغ</TableHead>
-                      <TableHead>الحالة</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {a.payments.map(({ payment, lines }) => (
-                      <TableRow key={payment.id}>
-                        <TableCell className="tabular">
-                          {payment.number ?? "مسودة"}
-                        </TableCell>
-                        <TableCell>
-                          {formatDateAr(payment.receivedOn)}
+                          <MoneyText
+                            value={money(
+                              v.adjustments.reduce(
+                                (s, x) => s + x.amountMinor,
+                                0,
+                              ),
+                              v.charge.currency,
+                            )}
+                          />
                         </TableCell>
                         <TableCell className="text-end">
-                          {lines.map((l) => (
-                            <MoneyText
-                              key={l.id}
-                              value={money(l.amountMinor, l.currency)}
-                              className="block"
-                            />
-                          ))}
+                          <MoneyText
+                            value={money(v.netMinor, v.charge.currency)}
+                          />
+                        </TableCell>
+                        <TableCell className="text-end">
+                          <MoneyText
+                            value={money(v.paidMinor, v.charge.currency)}
+                          />
+                        </TableCell>
+                        <TableCell className="text-end">
+                          <MoneyText
+                            value={money(v.remainingMinor, v.charge.currency)}
+                          />
                         </TableCell>
                         <TableCell>
-                          <StatusBadge kind="payment" status={payment.status} />
+                          <StatusBadge kind="charge" status={v.status} />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -151,6 +152,10 @@ export function FinanceTab({ studentId }: { studentId: Id }) {
                 </Table>
               </div>
             )}
+            <p className="mt-2 text-small text-muted-foreground">
+              الحصة من المدفوع للعلم فقط: توزيع داخلي تلقائي لدفعات الأسرة على
+              بنود أبنائها.
+            </p>
           </PageSection>
         </div>
       )}

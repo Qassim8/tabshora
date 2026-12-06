@@ -1,23 +1,39 @@
+/**
+ * Pure finance rules of the family account model (DEC-024..027).
+ * Charges are per student, the balance is per family: a payment is spread
+ * over the family's charges automatically, and timing comes from an optional
+ * cumulative schedule. No I/O here; every function is deterministic.
+ */
 import type {
   AccountStanding,
   AccountSummary,
+  Charge,
   ChargeAdjustment,
   ChargeStatus,
   CurrencyCode,
+  DiscountPreset,
+  FeeItemKind,
   Id,
   IsoDate,
-  Money,
-  PaymentAllocation,
-  StudentCharge,
+  IsoDateTime,
+  RefundPolicy,
+  ScheduleLine,
+  ScheduleMode,
 } from "./schemas";
-import { CurrencyMismatchError, money } from "./money";
 
-type ChargeLike = Pick<
-  StudentCharge,
-  "id" | "amountMinor" | "currency" | "dueDate" | "lifecycle"
->;
-type AdjustmentLike = Pick<ChargeAdjustment, "chargeId" | "amountMinor">;
-type AllocationLike = Pick<PaymentAllocation, "chargeId" | "amountMinor">;
+/* ---------- inputs ---------- */
+
+export type ChargeLike = Pick<
+  Charge,
+  "id" | "amountMinor" | "currency" | "lifecycle" | "kind" | "chargedOn"
+> & { academicYearId?: Id };
+export type AdjustmentLike = Pick<ChargeAdjustment, "chargeId" | "amountMinor">;
+/** An effective allocation row; `receivedOn` is its payment's date. */
+export type AllocationLike = {
+  chargeId: Id;
+  amountMinor: number;
+  receivedOn?: IsoDate;
+};
 
 const forCharge = <T extends { chargeId: Id }>(rows: readonly T[], id: Id) =>
   rows.filter((r) => r.chargeId === id);
@@ -26,8 +42,8 @@ const total = (rows: readonly { amountMinor: number }[]) =>
   rows.reduce((s, r) => s + r.amountMinor, 0);
 
 /**
- * A stored state the rules should have made impossible (e.g. a credit
- * balance). Thrown instead of clamping, so bad data never hides silently.
+ * A stored state the rules should have made impossible (e.g. more paid on a
+ * charge than its net). Thrown instead of clamping, so bad data never hides.
  */
 export class FinanceInvariantError extends Error {
   constructor(message: string) {
@@ -40,147 +56,535 @@ function invariant(condition: boolean, message: string): asserts condition {
   if (!condition) throw new FinanceInvariantError(message);
 }
 
-/** Gross + adjustments (discounts negative, late fees positive). */
+/* ---------- one charge ---------- */
+
+/** Gross + adjustments (discounts negative, late fees positive); 0 when cancelled. */
 export function netOfCharge(
   charge: ChargeLike,
   adjustments: readonly AdjustmentLike[],
-): Money {
-  if (charge.lifecycle === "cancelled") return money(0, charge.currency);
+): number {
+  if (charge.lifecycle === "cancelled") return 0;
   const net = charge.amountMinor + total(forCharge(adjustments, charge.id));
-  invariant(net >= 0, `صافي القسط ${charge.id} سالب (${net})`);
-  return money(net, charge.currency);
+  invariant(net >= 0, `صافي البند ${charge.id} سالب (${net})`);
+  return net;
 }
 
-/** Sum of allocations, including negative reversal rows. */
+/** Sum of allocations on the charge, reversal rows included. */
 export function paidOnCharge(
-  charge: ChargeLike,
+  charge: Pick<ChargeLike, "id">,
   allocations: readonly AllocationLike[],
-): Money {
-  return money(total(forCharge(allocations, charge.id)), charge.currency);
+): number {
+  return total(forCharge(allocations, charge.id));
 }
 
 /**
- * What is still owed on the charge. There is no credit balance (DEC-010):
- * paid > net means a guard was bypassed, so it throws instead of hiding it.
+ * What is still owed on the charge. Paid > net means a guard was bypassed
+ * (the excess should have moved to a sibling's charge), so it throws.
  */
 export function balanceOfCharge(
   charge: ChargeLike,
   adjustments: readonly AdjustmentLike[],
   allocations: readonly AllocationLike[],
-): Money {
-  const net = netOfCharge(charge, adjustments).amountMinor;
-  const paid = paidOnCharge(charge, allocations).amountMinor;
-  invariant(paid >= 0, `المدفوع على القسط ${charge.id} سالب (${paid})`);
+): number {
+  const net = netOfCharge(charge, adjustments);
+  const paid = paidOnCharge(charge, allocations);
+  invariant(paid >= 0, `المدفوع على البند ${charge.id} سالب (${paid})`);
   invariant(
     paid <= net,
-    `المدفوع على القسط ${charge.id} (${paid}) يتجاوز صافيه (${net}); لا رصيد دائن`,
+    `المدفوع على البند ${charge.id} (${paid}) يتجاوز صافيه (${net})`,
   );
-  return money(net - paid, charge.currency);
+  return net - paid;
 }
 
-/* ---------- guards (DEC-010: no credit balance) ---------- */
-
-export const ADJUSTMENT_EXCEEDS_REMAINING =
-  "الخصم يتجاوز المتبقي على القسط؛ ألغِ السند أولاً أو خفّض الخصم";
-
-/**
- * Throws if adding `amountMinor` (negative = discount) to the charge would
- * push its net below what was actually paid, or below zero.
- * `allocations` are the effective ones (approved/cancelled payments, with
- * reversals); drafts are re-checked when approved.
- */
-export function validateAdjustment(
+export function chargeStatus(
   charge: ChargeLike,
   adjustments: readonly AdjustmentLike[],
   allocations: readonly AllocationLike[],
-  amountMinor: number,
-): void {
-  if (charge.lifecycle === "cancelled") throw new Error("لا يُعدَّل قسط ملغى");
-  if (!Number.isInteger(amountMinor) || amountMinor === 0)
-    throw new Error("مبلغ التعديل يجب أن يكون عدداً صحيحاً غير صفري");
-  const net = netOfCharge(charge, adjustments).amountMinor + amountMinor;
-  const paid = paidOnCharge(charge, allocations).amountMinor;
-  if (net < paid || net < 0) throw new Error(ADJUSTMENT_EXCEEDS_REMAINING);
-}
-
-export const CHARGE_HAS_ALLOCATIONS =
-  "لا يُلغى قسط عليه توزيعات فعالة؛ ألغِ السند أولاً";
-
-/** A charge can be cancelled only when nothing is effectively paid on it. */
-export function validateChargeCancellation(
-  charge: ChargeLike,
-  allocations: readonly AllocationLike[],
-): void {
-  if (charge.lifecycle === "cancelled") throw new Error("القسط ملغى مسبقاً");
-  if (paidOnCharge(charge, allocations).amountMinor !== 0)
-    throw new Error(CHARGE_HAS_ALLOCATIONS);
-}
-
-/**
- * paid: nothing left (including a fully discounted charge).
- * overdue: something left and dueDate < asOf, even if partly paid.
- * partial: something paid, something left, not yet due.
- * due: nothing paid, not yet overdue.
- */
-export function deriveChargeStatus(
-  charge: ChargeLike,
-  adjustments: readonly AdjustmentLike[],
-  allocations: readonly AllocationLike[],
-  asOf: IsoDate,
 ): ChargeStatus {
   if (charge.lifecycle === "cancelled") return "cancelled";
-  const balance = balanceOfCharge(charge, adjustments, allocations).amountMinor;
+  const balance = balanceOfCharge(charge, adjustments, allocations);
   if (balance === 0) return "paid";
-  if (charge.dueDate < asOf) return "overdue";
-  return paidOnCharge(charge, allocations).amountMinor > 0 ? "partial" : "due";
+  return paidOnCharge(charge, allocations) > 0 ? "partial" : "unpaid";
 }
 
-/** One summary per currency; amounts in different currencies are never summed. */
-export function studentAccountSummary(
-  charges: readonly ChargeLike[],
-  adjustments: readonly AdjustmentLike[],
-  allocations: readonly AllocationLike[],
-  asOf: IsoDate,
-): AccountSummary[] {
-  const byCurrency = new Map<CurrencyCode, AccountSummary>();
-  for (const charge of charges) {
-    if (charge.lifecycle === "cancelled") continue;
-    const s = byCurrency.get(charge.currency) ?? emptySummary(charge.currency);
-    const adj = forCharge(adjustments, charge.id);
-    const discount = -total(adj.filter((a) => a.amountMinor < 0));
-    const surcharge = total(adj.filter((a) => a.amountMinor > 0));
-    const net = netOfCharge(charge, adjustments).amountMinor;
-    const paid = paidOnCharge(charge, allocations).amountMinor;
-    const remaining = balanceOfCharge(
-      charge,
-      adjustments,
-      allocations,
-    ).amountMinor;
+/* ---------- percent discounts ---------- */
 
-    s.grossMinor += charge.amountMinor;
-    s.discountMinor += discount;
-    s.surchargeMinor += surcharge;
-    s.netMinor += net;
-    s.paidMinor += paid;
-    s.remainingMinor += remaining;
-    if (remaining > 0 && charge.dueDate < asOf) s.overdueMinor += remaining;
-    byCurrency.set(charge.currency, s);
-  }
-  return [...byCurrency.values()].sort((a, b) =>
-    a.currency.localeCompare(b.currency),
+/**
+ * Percent of a gross amount in minor units, rounded half-up (open decision
+ * §20). Integer math on basis points: 12.5% of 333 = 41.625 -> 42.
+ */
+export function percentOf(grossMinor: number, percent: number): number {
+  if (!Number.isInteger(grossMinor) || grossMinor < 0)
+    throw new RangeError("المبلغ يجب أن يكون عدداً صحيحاً موجباً");
+  const bp = BigInt(Math.round(percent * 100));
+  const n = BigInt(grossMinor) * bp;
+  return Number((n + 5000n) / 10000n);
+}
+
+/* ---------- guards (DEC-010 amended by DEC-027) ---------- */
+
+export const ADJUSTMENT_EXCEEDS_NET = "الخصم يتجاوز صافي البند؛ خفّض قيمة الخصم";
+export const ADJUSTMENT_EXCEEDS_FAMILY_PAID =
+  "بعد هذا الخصم يصبح صافي حساب الأسرة أقل مما دفعته، ولا تسمح السياسة برصيد دائن؛ ألغِ سنداً أولاً أو خفّض الخصم";
+export const CANCEL_EXCEEDS_FAMILY_PAID =
+  "إلغاء البند يجعل صافي حساب الأسرة أقل مما دفعته، ولا تسمح السياسة برصيد دائن؛ ألغِ سنداً أولاً";
+export const PAYMENT_EXCEEDS_BALANCE =
+  "المبلغ يتجاوز المتبقي على حساب الأسرة، ولا تسمح السياسة برصيد دائن";
+
+/** An excess over the family's net may exist (credit or a pending refund). */
+export const allowsExcess = (policy: RefundPolicy) => policy !== "none";
+
+export type AdjustmentCheck = {
+  /** Current net of the charge. */
+  chargeNetMinor: number;
+  /** Family net and paid in the charge's currency, before the change. */
+  familyNetMinor: number;
+  familyPaidMinor: number;
+  /** Negative = discount. */
+  amountMinor: number;
+  refundPolicy: RefundPolicy;
+};
+
+/**
+ * A discount may not take the charge below zero. What was already paid on
+ * the charge moves to the siblings' charges, so the limit on paid money is
+ * checked on the whole family: under refundPolicy "none" the family's net
+ * may not fall below what it paid.
+ */
+export function validateAdjustment(c: AdjustmentCheck): void {
+  if (!Number.isInteger(c.amountMinor) || c.amountMinor === 0)
+    throw new Error("مبلغ التعديل يجب أن يكون عدداً صحيحاً غير صفري");
+  if (c.chargeNetMinor + c.amountMinor < 0)
+    throw new Error(ADJUSTMENT_EXCEEDS_NET);
+  if (
+    !allowsExcess(c.refundPolicy) &&
+    c.familyNetMinor + c.amountMinor < c.familyPaidMinor
+  )
+    throw new Error(ADJUSTMENT_EXCEEDS_FAMILY_PAID);
+}
+
+/** Cancelling removes the charge's whole net from the family's net. */
+export function validateChargeCancellation(c: {
+  chargeNetMinor: number;
+  familyNetMinor: number;
+  familyPaidMinor: number;
+  refundPolicy: RefundPolicy;
+  alreadyCancelled: boolean;
+}): void {
+  if (c.alreadyCancelled) throw new Error("البند ملغى مسبقاً");
+  if (
+    !allowsExcess(c.refundPolicy) &&
+    c.familyNetMinor - c.chargeNetMinor < c.familyPaidMinor
+  )
+    throw new Error(CANCEL_EXCEEDS_FAMILY_PAID);
+}
+
+/* ---------- allocation order ---------- */
+
+/** The fixed order of fee kinds when everything else is equal. */
+export const FEE_KIND_ORDER: readonly FeeItemKind[] = [
+  "registration",
+  "tuition",
+  "books",
+  "uniform",
+  "activities",
+  "transport",
+  "other",
+];
+
+export type AllocationKey = {
+  chargeId: Id;
+  kind: Charge["kind"];
+  chargedOn: IsoDate;
+  /** null for an opening balance. */
+  studentNumber: string | null;
+  feeKind: FeeItemKind | null;
+};
+
+const kindRank = (k: FeeItemKind | null) =>
+  k === null ? -1 : FEE_KIND_ORDER.indexOf(k);
+
+/**
+ * Opening balance first, then the oldest charge, then the student number,
+ * the fee kind and finally the id: the same state always gives the same
+ * order (and so the same allocations).
+ */
+export function compareForAllocation(a: AllocationKey, b: AllocationKey) {
+  const ob = (k: AllocationKey) => (k.kind === "opening_balance" ? 0 : 1);
+  return (
+    ob(a) - ob(b) ||
+    a.chargedOn.localeCompare(b.chargedOn) ||
+    (a.studentNumber ?? "").localeCompare(b.studentNumber ?? "") ||
+    kindRank(a.feeKind) - kindRank(b.feeKind) ||
+    a.chargeId.localeCompare(b.chargeId)
   );
 }
 
-export function accountStanding(
-  statuses: readonly ChargeStatus[],
-): AccountStanding {
-  if (statuses.includes("overdue")) return "overdue";
-  if (statuses.includes("partial")) return "partial";
-  if (statuses.includes("due")) return "due";
-  return "clear";
+export type OpenCharge = AllocationKey & {
+  currency: CurrencyCode;
+  balanceMinor: number;
+};
+
+export type PaymentAllocationPlan = {
+  allocations: { chargeId: Id; amountMinor: number }[];
+  /** Left over after every open charge is covered (becomes family credit). */
+  creditMinor: number;
+};
+
+/**
+ * Spread a family payment over its open charges in allocation order. A
+ * surplus is refused unless the policy turns it into family credit.
+ */
+export function allocatePayment(
+  amountMinor: number,
+  charges: readonly OpenCharge[],
+  options: { allowCredit: boolean },
+): PaymentAllocationPlan {
+  if (!Number.isInteger(amountMinor) || amountMinor <= 0)
+    throw new RangeError("مبلغ الدفعة يجب أن يكون عدداً صحيحاً موجباً");
+  const currencies = new Set(charges.map((c) => c.currency));
+  if (currencies.size > 1)
+    throw new FinanceInvariantError("بنود بعملات مختلفة في توزيع واحد");
+  let left = amountMinor;
+  const allocations: PaymentAllocationPlan["allocations"] = [];
+  for (const c of [...charges]
+    .filter((x) => x.balanceMinor > 0)
+    .sort(compareForAllocation)) {
+    if (left === 0) break;
+    const take = Math.min(left, c.balanceMinor);
+    allocations.push({ chargeId: c.chargeId, amountMinor: take });
+    left -= take;
+  }
+  if (left > 0 && !options.allowCredit)
+    throw new Error(PAYMENT_EXCEEDS_BALANCE);
+  return { allocations, creditMinor: left };
 }
 
-const emptySummary = (currency: CurrencyCode): AccountSummary => ({
+/* ---------- internal re-allocation ---------- */
+
+export type AllocationRow = {
+  id: Id;
+  paymentId: Id;
+  chargeId: Id;
+  amountMinor: number;
+  reversesAllocationId: Id | null;
+  createdAt: IsoDateTime;
+};
+
+export type RebalanceInput = {
+  /** Every charge of the family in one currency, with its current net. */
+  charges: readonly (AllocationKey & { netMinor: number })[];
+  /** Effective allocation rows of the family's approved payments. */
+  allocations: readonly AllocationRow[];
+  /** Approved payments with their whole amount in this currency. */
+  payments: readonly { id: Id; receivedOn: IsoDate; amountMinor: number }[];
+  /** Also place money that was already unallocated (family credit). */
+  consumeCredit: boolean;
+};
+
+export type RebalancePlan = {
+  /** Positive amounts to reverse (new negative rows), newest allocation first. */
+  reversals: {
+    allocationId: Id;
+    paymentId: Id;
+    chargeId: Id;
+    amountMinor: number;
+  }[];
+  allocations: { paymentId: Id; chargeId: Id; amountMinor: number }[];
+  /** Freed money nothing could absorb (an excess over the family's net). */
+  excessMinor: number;
+};
+
+/**
+ * After a discount, a cancellation or a payer change a charge may hold more
+ * than its net. The excess is reversed (newest allocations first) and placed
+ * on the siblings' open charges in allocation order. Original rows are never
+ * edited: the caller writes reversal rows and new rows from this plan.
+ * The plan depends on the state only, never on call order or ids generated.
+ */
+export function planRebalance(input: RebalanceInput): RebalancePlan {
+  const reversedOf = new Map<Id, number>();
+  for (const a of input.allocations)
+    if (a.reversesAllocationId)
+      reversedOf.set(
+        a.reversesAllocationId,
+        (reversedOf.get(a.reversesAllocationId) ?? 0) - a.amountMinor,
+      );
+  const live = (a: AllocationRow) =>
+    a.amountMinor - (reversedOf.get(a.id) ?? 0);
+
+  const paidOn = new Map<Id, number>();
+  for (const a of input.allocations)
+    paidOn.set(a.chargeId, (paidOn.get(a.chargeId) ?? 0) + a.amountMinor);
+
+  const freed = new Map<Id, number>();
+  const reversals: RebalancePlan["reversals"] = [];
+  const charges = [...input.charges].sort(compareForAllocation);
+  for (const c of charges) {
+    let excess = (paidOn.get(c.chargeId) ?? 0) - c.netMinor;
+    if (excess <= 0) continue;
+    const originals = input.allocations
+      .filter(
+        (a) => a.chargeId === c.chargeId && a.reversesAllocationId === null,
+      )
+      .filter((a) => live(a) > 0)
+      .sort(
+        (a, b) =>
+          b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
+      );
+    for (const a of originals) {
+      if (excess === 0) break;
+      const take = Math.min(excess, live(a));
+      reversals.push({
+        allocationId: a.id,
+        paymentId: a.paymentId,
+        chargeId: c.chargeId,
+        amountMinor: take,
+      });
+      freed.set(a.paymentId, (freed.get(a.paymentId) ?? 0) + take);
+      paidOn.set(c.chargeId, (paidOn.get(c.chargeId) ?? 0) - take);
+      excess -= take;
+    }
+    invariant(excess === 0, `لا يمكن عكس الزائد على البند ${c.chargeId}`);
+  }
+
+  // Money to place, per payment: what was freed, plus old credit if asked.
+  const pool = new Map<Id, number>(freed);
+  if (input.consumeCredit) {
+    const usedBy = new Map<Id, number>();
+    for (const a of input.allocations)
+      usedBy.set(a.paymentId, (usedBy.get(a.paymentId) ?? 0) + a.amountMinor);
+    for (const p of input.payments) {
+      const unallocated = p.amountMinor - (usedBy.get(p.id) ?? 0);
+      if (unallocated > 0) pool.set(p.id, (pool.get(p.id) ?? 0) + unallocated);
+    }
+  }
+
+  const payments = [...input.payments].sort(
+    (a, b) =>
+      a.receivedOn.localeCompare(b.receivedOn) || a.id.localeCompare(b.id),
+  );
+  const allocations: RebalancePlan["allocations"] = [];
+  for (const c of charges) {
+    let open = c.netMinor - (paidOn.get(c.chargeId) ?? 0);
+    for (const p of payments) {
+      if (open <= 0) break;
+      const has = pool.get(p.id) ?? 0;
+      if (has <= 0) continue;
+      const take = Math.min(open, has);
+      allocations.push({
+        paymentId: p.id,
+        chargeId: c.chargeId,
+        amountMinor: take,
+      });
+      pool.set(p.id, has - take);
+      open -= take;
+    }
+    paidOn.set(c.chargeId, c.netMinor - open);
+  }
+
+  // Excess = freed money left over (old credit left over stays credit).
+  const freedTotal = [...freed.values()].reduce((s, n) => s + n, 0);
+  const placed = allocations.reduce((s, a) => s + a.amountMinor, 0);
+  const excessMinor = Math.max(0, freedTotal - placed);
+  return { reversals, allocations, excessMinor };
+}
+
+/* ---------- cumulative schedule (DEC-026) ---------- */
+
+export type ScheduleLineState = "paid" | "partial" | "upcoming" | "overdue";
+
+export type ScheduleLineStatus = ScheduleLine & {
+  /** The line as counted: lines beyond the net are trimmed. */
+  effectiveMinor: number;
+  coveredMinor: number;
+  remainingMinor: number;
+  state: ScheduleLineState;
+};
+
+export type ScheduleStatus = {
+  lines: ScheduleLineStatus[];
+  scheduledMinor: number;
+  expectedToDateMinor: number;
+  overdueMinor: number;
+};
+
+const sortLines = <T extends { dueDate: IsoDate }>(lines: readonly T[]) =>
+  lines
+    .map((l, i) => ({ l, i }))
+    .sort((a, b) => a.l.dueDate.localeCompare(b.l.dueDate) || a.i - b.i)
+    .map((x) => x.l);
+
+/**
+ * Each line's state, cumulatively: what was paid up to `asOf` covers the
+ * earliest lines first. A line due on or before `asOf` and not covered is
+ * overdue; overdue = max(0, expected up to asOf - paid up to asOf).
+ */
+export function scheduleStatus(
+  lines: readonly ScheduleLine[],
+  netMinor: number,
+  paidMinor: number,
+  asOf: IsoDate,
+): ScheduleStatus {
+  let room = Math.max(0, netMinor);
+  let cover = Math.max(0, paidMinor);
+  let expected = 0;
+  let scheduled = 0;
+  const out = sortLines(lines).map((line): ScheduleLineStatus => {
+    const effectiveMinor = Math.min(line.amountMinor, room);
+    room -= effectiveMinor;
+    scheduled += effectiveMinor;
+    const coveredMinor = Math.min(cover, effectiveMinor);
+    cover -= coveredMinor;
+    const remainingMinor = effectiveMinor - coveredMinor;
+    const due = line.dueDate <= asOf;
+    if (due) expected += effectiveMinor;
+    const state: ScheduleLineState =
+      remainingMinor === 0
+        ? "paid"
+        : due
+          ? "overdue"
+          : coveredMinor > 0
+            ? "partial"
+            : "upcoming";
+    return { ...line, effectiveMinor, coveredMinor, remainingMinor, state };
+  });
+  return {
+    lines: out,
+    scheduledMinor: scheduled,
+    expectedToDateMinor: expected,
+    overdueMinor: Math.max(0, expected - Math.max(0, paidMinor)),
+  };
+}
+
+/** Add months keeping the day, clamped to the month's last day. */
+export function addMonths(date: IsoDate, months: number): IsoDate {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const idx = y * 12 + (m - 1) + months;
+  const ny = Math.floor(idx / 12);
+  const nm = idx % 12;
+  const last = new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate();
+  const day = Math.min(d, last);
+  return `${String(ny).padStart(4, "0")}-${String(nm + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export const scheduleLineLabel = (n: number) => `الدفعة ${n}`;
+
+/** Split an amount into `count` equal parts; the remainder goes to the last. */
+export function splitEqually(totalMinor: number, count: number): number[] {
+  if (count <= 0 || totalMinor <= 0) return [];
+  const part = Math.floor(totalMinor / count);
+  return Array.from({ length: count }, (_, i) =>
+    i === count - 1 ? totalMinor - part * (count - 1) : part,
+  ).filter((n) => n > 0);
+}
+
+/** Equal lines from `startDate`; the rounding remainder goes to the last line. */
+export function suggestSchedule(
+  netTotalMinor: number,
+  mode: ScheduleMode,
+  count: number,
+  intervalMonths: number,
+  startDate: IsoDate,
+): ScheduleLine[] {
+  if (mode === "none" || netTotalMinor <= 0) return [];
+  if (mode === "single")
+    return [
+      {
+        dueDate: startDate,
+        amountMinor: netTotalMinor,
+        label: scheduleLineLabel(1),
+      },
+    ];
+  return splitEqually(netTotalMinor, Math.max(1, count)).map(
+    (amountMinor, i) => ({
+      dueDate: addMonths(startDate, i * intervalMonths),
+      amountMinor,
+      label: scheduleLineLabel(i + 1),
+    }),
+  );
+}
+
+/**
+ * Keep what is already covered by payments (a partly paid line shrinks to
+ * its paid part) and spread the rest of the net over `dates`, equally.
+ */
+export function rescheduleRemaining(
+  lines: readonly ScheduleLine[],
+  netMinor: number,
+  paidMinor: number,
+  dates: readonly IsoDate[],
+): ScheduleLine[] {
+  let cover = Math.max(0, Math.min(paidMinor, netMinor));
+  const kept: ScheduleLine[] = [];
+  for (const line of sortLines(lines)) {
+    if (cover <= 0) break;
+    const take = Math.min(cover, line.amountMinor);
+    kept.push({ ...line, amountMinor: take });
+    cover -= take;
+  }
+  if (cover > 0 && kept.length > 0) {
+    const lastKept = kept[kept.length - 1];
+    if (lastKept) lastKept.amountMinor += cover;
+  }
+  const keptTotal = kept.reduce((s, l) => s + l.amountMinor, 0);
+  const rest = netMinor - keptTotal;
+  const parts = splitEqually(rest, dates.length);
+  return [
+    ...kept,
+    ...parts.map((amountMinor, i) => ({
+      dueDate: dates[i] ?? dates[dates.length - 1] ?? "",
+      amountMinor,
+      label: scheduleLineLabel(kept.length + i + 1),
+    })),
+  ];
+}
+
+/** Dates for "spread the rest over N payments", one per interval from `start`. */
+export const datesFrom = (
+  start: IsoDate,
+  count: number,
+  intervalMonths: number,
+) =>
+  Array.from({ length: Math.max(1, count) }, (_, i) =>
+    addMonths(start, i * intervalMonths),
+  );
+
+/**
+ * Dates of the coming lines not yet covered (for "redistribute the rest over
+ * the schedule"); a month after `asOf` when none is left.
+ */
+export function comingDates(
+  lines: readonly ScheduleLine[],
+  netMinor: number,
+  paidMinor: number,
+  asOf: IsoDate,
+): IsoDate[] {
+  const status = scheduleStatus(
+    lines,
+    Math.max(netMinor, total(lines)),
+    paidMinor,
+    asOf,
+  );
+  const dates = status.lines
+    .filter((l) => l.dueDate > asOf && l.state !== "paid")
+    .map((l) => l.dueDate);
+  return dates.length > 0 ? dates : [addMonths(asOf, 1)];
+}
+
+/* ---------- summaries ---------- */
+
+export type ChargeTotals = {
+  currency: CurrencyCode;
+  grossMinor: number;
+  discountMinor: number;
+  surchargeMinor: number;
+  netMinor: number;
+  paidMinor: number;
+  remainingMinor: number;
+};
+
+const emptyTotals = (currency: CurrencyCode): ChargeTotals => ({
   currency,
   grossMinor: 0,
   discountMinor: 0,
@@ -188,91 +592,176 @@ const emptySummary = (currency: CurrencyCode): AccountSummary => ({
   netMinor: 0,
   paidMinor: 0,
   remainingMinor: 0,
-  overdueMinor: 0,
 });
 
-/* ---------- allocation ---------- */
-
-export type OpenCharge = {
-  chargeId: Id;
-  dueDate: IsoDate;
-  currency: CurrencyCode;
-  balanceMinor: number;
-  cancelled: boolean;
-};
-
-export function openChargesOf(
+/** Per currency (never summed across currencies), cancelled charges left out. */
+export function chargeTotals(
   charges: readonly ChargeLike[],
   adjustments: readonly AdjustmentLike[],
   allocations: readonly AllocationLike[],
-): OpenCharge[] {
-  return charges.map((c) => ({
-    chargeId: c.id,
-    dueDate: c.dueDate,
-    currency: c.currency,
-    balanceMinor: balanceOfCharge(c, adjustments, allocations).amountMinor,
-    cancelled: c.lifecycle === "cancelled",
-  }));
+): ChargeTotals[] {
+  const by = new Map<CurrencyCode, ChargeTotals>();
+  for (const c of charges) {
+    if (c.lifecycle === "cancelled") continue;
+    const t = by.get(c.currency) ?? emptyTotals(c.currency);
+    const adj = forCharge(adjustments, c.id);
+    t.grossMinor += c.amountMinor;
+    t.discountMinor += -total(adj.filter((a) => a.amountMinor < 0));
+    t.surchargeMinor += total(adj.filter((a) => a.amountMinor > 0));
+    t.netMinor += netOfCharge(c, adjustments);
+    t.paidMinor += paidOnCharge(c, allocations);
+    t.remainingMinor += balanceOfCharge(c, adjustments, allocations);
+    by.set(c.currency, t);
+  }
+  return [...by.values()].sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
-export type AllocationSuggestion = {
-  allocations: { chargeId: Id; amountMinor: number }[];
-  /** Left over after every eligible charge is covered. */
-  unallocated: Money;
+export type FamilySummaryInput = {
+  charges: readonly ChargeLike[];
+  adjustments: readonly AdjustmentLike[];
+  allocations: readonly AllocationLike[];
+  schedules: readonly {
+    academicYearId: Id;
+    currency: CurrencyCode;
+    lines: readonly ScheduleLine[];
+  }[];
+  /** Unallocated money of approved payments, per currency. */
+  credit?: ReadonlyMap<CurrencyCode, number>;
 };
 
 /**
- * Oldest due date first (ties by chargeId for determinism). Only charges in
- * the payment's currency with a positive balance; cancelled charges skipped.
- * Never allocates more than `amount`.
+ * The family's figures per currency: total, discounts, net, paid, remaining,
+ * cumulative overdue and the part no schedule covers. Overdue comes from
+ * each year's schedule (paid up to `asOf` against expected up to `asOf`);
+ * a year without a schedule has no overdue, only a remaining balance.
  */
-export function suggestAllocation(
-  amount: Money,
-  charges: readonly OpenCharge[],
-): AllocationSuggestion {
-  if (amount.amountMinor < 0) throw new RangeError("مبلغ الدفعة لا يكون سالباً");
-  let left = amount.amountMinor;
-  const allocations: AllocationSuggestion["allocations"] = [];
-  const eligible = charges
-    .filter(
-      (c) =>
-        !c.cancelled && c.balanceMinor > 0 && c.currency === amount.currency,
-    )
-    .sort((a, b) =>
-      a.dueDate === b.dueDate
-        ? a.chargeId.localeCompare(b.chargeId)
-        : a.dueDate.localeCompare(b.dueDate),
-    );
-  for (const c of eligible) {
-    if (left === 0) break;
-    const take = Math.min(left, c.balanceMinor);
-    allocations.push({ chargeId: c.chargeId, amountMinor: take });
-    left -= take;
+export function familyAccountSummary(
+  input: FamilySummaryInput,
+  asOf: IsoDate,
+  academicYearId?: Id,
+): AccountSummary[] {
+  const charges = input.charges.filter(
+    (c) => academicYearId === undefined || c.academicYearId === academicYearId,
+  );
+  const groups = new Map<string, ChargeLike[]>();
+  for (const c of charges) {
+    const key = `${c.academicYearId ?? ""}|${c.currency}`;
+    groups.set(key, [...(groups.get(key) ?? []), c]);
   }
-  return { allocations, unallocated: money(left, amount.currency) };
+  const by = new Map<CurrencyCode, AccountSummary>();
+  const empty = (currency: CurrencyCode): AccountSummary => ({
+    ...emptyTotals(currency),
+    overdueMinor: 0,
+    scheduledMinor: 0,
+    unscheduledMinor: 0,
+    creditMinor: input.credit?.get(currency) ?? 0,
+    hasSchedule: false,
+  });
+  for (const [key, group] of [...groups.entries()].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    const [yearId = "", currency = ""] = key.split("|");
+    const [t] = chargeTotals(group, input.adjustments, input.allocations);
+    const s = by.get(currency) ?? empty(currency);
+    if (t) {
+      s.grossMinor += t.grossMinor;
+      s.discountMinor += t.discountMinor;
+      s.surchargeMinor += t.surchargeMinor;
+      s.netMinor += t.netMinor;
+      s.paidMinor += t.paidMinor;
+      s.remainingMinor += t.remainingMinor;
+    }
+    const schedule = input.schedules.find(
+      (x) => x.academicYearId === yearId && x.currency === currency,
+    );
+    if (schedule && schedule.lines.length > 0 && t) {
+      const ids = new Set(
+        group.filter((c) => c.lifecycle === "active").map((c) => c.id),
+      );
+      const paidUpTo = total(
+        input.allocations.filter(
+          (a) =>
+            ids.has(a.chargeId) &&
+            (a.receivedOn === undefined || a.receivedOn <= asOf),
+        ),
+      );
+      const st = scheduleStatus(schedule.lines, t.netMinor, paidUpTo, asOf);
+      s.hasSchedule = true;
+      s.overdueMinor += st.overdueMinor;
+      s.scheduledMinor += st.scheduledMinor;
+      s.unscheduledMinor += Math.max(0, t.netMinor - st.scheduledMinor);
+    }
+    by.set(currency, s);
+  }
+  for (const [currency, credit] of input.credit ?? [])
+    if (credit > 0 && !by.has(currency)) by.set(currency, empty(currency));
+  return [...by.values()].sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
-/** Throws if a manual allocation over-applies the payment or a charge. */
-export function validateAllocation(
-  amount: Money,
-  requested: readonly { chargeId: Id; amountMinor: number }[],
-  charges: readonly OpenCharge[],
-): void {
-  let used = 0;
-  const seen = new Set<Id>();
-  for (const r of requested) {
-    if (seen.has(r.chargeId))
-      throw new Error("لا يجوز توزيع الدفعة على القسط نفسه مرتين");
-    seen.add(r.chargeId);
-    const c = charges.find((x) => x.chargeId === r.chargeId);
-    if (!c || c.cancelled) throw new Error("القسط غير موجود أو ملغى");
-    if (c.currency !== amount.currency)
-      throw new CurrencyMismatchError(c.currency, amount.currency);
-    if (r.amountMinor <= 0 || r.amountMinor > c.balanceMinor) {
-      throw new Error("المبلغ الموزع يتجاوز المتبقي على القسط");
-    }
-    used += r.amountMinor;
-  }
-  if (used > amount.amountMinor)
-    throw new Error("مجموع التوزيع يتجاوز مبلغ الدفعة");
+/** متأخر / عليه متبقٍ / مسدد / بلا رسوم, across currencies. */
+export function familyStanding(
+  summaries: readonly Pick<
+    AccountSummary,
+    "netMinor" | "remainingMinor" | "overdueMinor"
+  >[],
+): AccountStanding {
+  if (summaries.some((s) => s.overdueMinor > 0)) return "overdue";
+  if (summaries.some((s) => s.remainingMinor > 0)) return "remaining";
+  if (summaries.some((s) => s.netMinor > 0)) return "paid";
+  return "none";
+}
+
+/* ---------- discount suggestions ---------- */
+
+/** 1 = the eldest enrolled child (by birth date, then id). */
+export function siblingOrder(
+  children: readonly { studentId: Id; birthDate: IsoDate }[],
+  studentId: Id,
+): number {
+  const sorted = [...children].sort(
+    (a, b) =>
+      a.birthDate.localeCompare(b.birthDate) ||
+      a.studentId.localeCompare(b.studentId),
+  );
+  return sorted.findIndex((c) => c.studentId === studentId) + 1;
+}
+
+/**
+ * Presets whose sibling rule the student meets; only the most specific rule
+ * (the highest N reached). Suggestions only: nothing is applied by itself.
+ */
+export function suggestDiscounts(
+  family: { children: readonly { studentId: Id; birthDate: IsoDate }[] },
+  student: { studentId: Id; currency: CurrencyCode },
+  presets: readonly Pick<
+    DiscountPreset,
+    "id" | "type" | "currency" | "siblingOrderAtLeast" | "archivedAt"
+  >[],
+): Id[] {
+  const order = siblingOrder(family.children, student.studentId);
+  if (order < 2) return [];
+  const eligible = presets.filter(
+    (p) =>
+      p.archivedAt === null &&
+      p.siblingOrderAtLeast !== null &&
+      order >= p.siblingOrderAtLeast &&
+      (p.type === "percent" || p.currency === student.currency),
+  );
+  const best = Math.max(0, ...eligible.map((p) => p.siblingOrderAtLeast ?? 0));
+  return eligible
+    .filter((p) => p.siblingOrderAtLeast === best)
+    .map((p) => p.id)
+    .sort();
+}
+
+/** The adjustment amount (negative) a preset gives on a gross amount. */
+export function presetAmount(
+  preset: Pick<DiscountPreset, "type" | "value">,
+  grossMinor: number,
+): number {
+  const raw =
+    preset.type === "percent"
+      ? percentOf(grossMinor, preset.value)
+      : Math.round(preset.value);
+  return -Math.min(raw, grossMinor);
 }

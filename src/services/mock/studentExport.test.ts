@@ -172,7 +172,10 @@ describe("students export: content", () => {
       value: "+966501234567",
       numFmt: "@",
     });
-    expect(row[col("رقم الوثيقة")]).toEqual({ value: "0012345678", numFmt: "@" });
+    expect(row[col("رقم الوثيقة")]).toEqual({
+      value: "0012345678",
+      numFmt: "@",
+    });
     expect(row[col("تاريخ الميلاد")]?.value).toBeInstanceOf(Date);
   });
 
@@ -251,7 +254,7 @@ function sample(): StudentExport {
             overdueMinor: 0,
           },
         ],
-        standing: "due",
+        standing: "remaining",
         sensitive: null,
       },
     ],

@@ -5,6 +5,7 @@
  */
 import type { Id, IsoDateTime } from "@/shared/schemas";
 import { defaultEnabledModules } from "@/shared/modules";
+import { DEFAULT_FINANCE_POLICY } from "@/shared/schemas";
 import { createRng } from "./rng";
 import { demoCurrencies, emptyTables, seedRoles, SEED } from "./seed";
 import type { MockDb } from "./types";
@@ -36,6 +37,7 @@ export function buildEmptySeed(): EmptySeed {
       defaultCountryCode: "966",
       country: "SA",
       enabledModules: defaultEnabledModules(),
+      financePolicy: structuredClone(DEFAULT_FINANCE_POLICY),
       ...audit,
     },
     currencies: demoCurrencies(),

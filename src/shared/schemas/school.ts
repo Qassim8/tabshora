@@ -23,6 +23,43 @@ export const Currency = z.object({
 });
 export type Currency = z.infer<typeof Currency>;
 
+/* ---------- finance policies (DEC-027: settings, not code) ---------- */
+
+export const WithdrawalPolicy = z.enum(["keep_full", "waive_unpaid"]);
+export type WithdrawalPolicy = z.infer<typeof WithdrawalPolicy>;
+export const RefundPolicy = z.enum(["none", "manual", "family_credit"]);
+export type RefundPolicy = z.infer<typeof RefundPolicy>;
+
+export const DefaultSchedule = z.object({
+  mode: z.enum(["single", "installments", "none"]),
+  count: z.int().min(2, "دفعتان على الأقل").max(12, "12 دفعة على الأكثر"),
+  intervalMonths: z.int().min(1).max(6),
+});
+export type DefaultSchedule = z.infer<typeof DefaultSchedule>;
+
+export const FinancePolicy = z.object({
+  /** keep_full: a withdrawn child's remaining stays family debt. */
+  withdrawalPolicy: WithdrawalPolicy,
+  /**
+   * none: no credit balance (DEC-010); manual: an excess waits for a refund
+   * recorded from collection; family_credit: an excess becomes family credit.
+   */
+  refundPolicy: RefundPolicy,
+  /** Role keys allowed to grant discounts (with fees:update). */
+  discountGrantRoles: z.array(z.string().regex(/^[a-z_]+$/)).min(1),
+  allowOpeningBalance: z.boolean(),
+  defaultSchedule: DefaultSchedule,
+});
+export type FinancePolicy = z.infer<typeof FinancePolicy>;
+
+export const DEFAULT_FINANCE_POLICY: FinancePolicy = {
+  withdrawalPolicy: "keep_full",
+  refundPolicy: "none",
+  discountGrantRoles: ["owner", "accountant"],
+  allowOpeningBalance: true,
+  defaultSchedule: { mode: "installments", count: 5, intervalMonths: 1 },
+};
+
 export const SchoolSettings = z.object({
   id: Id,
   name: z.string().min(1),
@@ -50,6 +87,7 @@ export const SchoolSettings = z.object({
   country: CountryCode.default("SA"),
   /** Provider-controlled switch of product modules (DEC-019). */
   enabledModules: z.array(ModuleKey).default(defaultEnabledModules),
+  financePolicy: FinancePolicy.default(DEFAULT_FINANCE_POLICY),
   ...auditFields,
 });
 export type SchoolSettings = z.infer<typeof SchoolSettings>;

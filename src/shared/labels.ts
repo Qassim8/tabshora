@@ -1,7 +1,8 @@
 import type {
   AccountStanding,
-  SettlementKind,
   WithdrawalReason,
+  WithdrawalPolicy,
+  RefundPolicy,
   AdjustmentKind,
   AttendanceStatus,
   ChargeStatus,
@@ -88,13 +89,6 @@ export const withdrawalReasonLabels: Record<WithdrawalReason, string> = {
   other: "سبب آخر",
 };
 
-export const settlementKindLabels: Record<SettlementKind, string> = {
-  settled: "مسدَّد",
-  debt: "يبقى ديناً",
-  future: "قسط مستقبلي",
-  prepaid: "مدفوع مقدماً عن فترة بعد الانسحاب",
-};
-
 export const guardianRelationLabels: Record<GuardianRelation, string> = {
   father: "الأب",
   mother: "الأم",
@@ -127,8 +121,10 @@ export const adjustmentKindLabels: Record<AdjustmentKind, string> = {
   sibling: "خصم إخوة",
   staff_child: "خصم أبناء موظفين",
   scholarship: "منحة",
-  manual: "تعديل يدوي",
+  manual: "خصم يدوي",
   late_fee: "غرامة تأخير",
+  withdrawal_waiver: "إعفاء عند الانسحاب",
+  payer_transfer: "نقل إلى حساب أسرة أخرى",
 };
 
 export const paymentStatusLabels: Record<PaymentStatus, string> = {
@@ -146,18 +142,39 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
 };
 
 export const chargeStatusLabels: Record<ChargeStatus, string> = {
-  paid: "مدفوع",
-  partial: "مدفوع جزئياً",
-  due: "مستحق",
-  overdue: "متأخر",
+  paid: "مغطى",
+  partial: "مغطى جزئياً",
+  unpaid: "غير مغطى",
   cancelled: "ملغى",
 };
 
+/** Payment status of a family and its children (DEC-024). */
 export const accountStandingLabels: Record<AccountStanding, string> = {
-  clear: "مسدّد",
-  due: "مستحق",
-  partial: "مدفوع جزئياً",
   overdue: "متأخر",
+  remaining: "عليه متبقٍ",
+  paid: "مسدد",
+  none: "بلا رسوم",
+};
+
+export const scheduleLineStateLabels: Record<
+  "paid" | "partial" | "upcoming" | "overdue",
+  string
+> = {
+  paid: "مدفوعة",
+  partial: "مدفوعة جزئياً",
+  upcoming: "قادمة",
+  overdue: "متأخرة",
+};
+
+export const withdrawalPolicyLabels: Record<WithdrawalPolicy, string> = {
+  keep_full: "يبقى المتبقي ديناً على الأسرة",
+  waive_unpaid: "إعفاء غير المدفوع عند الانسحاب",
+};
+
+export const refundPolicyLabels: Record<RefundPolicy, string> = {
+  none: "لا رصيد دائن",
+  manual: "استرداد يدوي",
+  family_credit: "رصيد للأسرة",
 };
 
 export const attendanceStatusLabels: Record<AttendanceStatus, string> = {
@@ -225,6 +242,7 @@ export const resourceLabels: Record<Resource, string> = {
   guardians: "أولياء الأمور",
   enrollments: "التسجيلات",
   fees: "الرسوم",
+  finance_settings: "إعدادات المالية",
   payments: "سندات القبض",
   cashboxes: "الصناديق",
   expenses: "المصروفات",
@@ -280,8 +298,24 @@ export const auditActionLabels: Record<string, string> = {
   "student.export": "صدّر سجل الطلاب إلى Excel",
   "student.import": "استورد طلاباً من ملف Excel",
   "enrollment.withdraw": "سجّل انسحاب طالب",
-  "charge.adjust": "أضاف خصماً أو غرامة على قسط",
-  "charge.cancel": "ألغى قسطاً",
+  "charge.adjust": "أضاف خصماً أو غرامة على بند",
+  "charge.cancel": "ألغى بند رسوم",
+  "student.fees": "حدّد رسوم طالب",
+  "student.payer_change": "غيّر الدافع ونقل الرسوم غير المدفوعة",
+  "family.opening_balance": "أضاف رصيداً افتتاحياً لأسرة",
+  "family.schedule": "حدّث جدول دفعات أسرة",
+  "finance.reallocate": "أعاد توزيع المدفوع داخل حساب أسرة",
+  "finance.credit_applied": "استخدم رصيد الأسرة على بنود جديدة",
+  "finance.policy": "عدّل سياسات المالية",
+  "price_list.save": "حدّث قائمة الأسعار",
+  "price_list.copy": "نسخ قائمة الأسعار من عام سابق",
+  "price_list.apply": "طبّق قائمة الأسعار على طلاب بلا رسوم",
+  "discount_preset.create": "أضاف خصماً جاهزاً",
+  "discount_preset.update": "عدّل خصماً جاهزاً",
+  "discount_preset.archive": "أرشف خصماً جاهزاً",
+  "fee_item.create": "أضاف بند رسوم",
+  "fee_item.update": "عدّل بند رسوم",
+  "fee_item.archive": "أرشف بند رسوم",
   "payment.create": "أنشأ سند قبض",
   "payment.approve": "اعتمد سند قبض",
   "payment.cancel": "ألغى سند قبض",

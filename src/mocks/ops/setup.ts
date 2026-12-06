@@ -65,7 +65,7 @@ const firstIssue = (e: { issues: { message: string }[] }) =>
 
 /** Money exists: the school's currency can no longer change. */
 export const schoolCurrencyLocked = (db: MockDb): boolean =>
-  db.studentCharges.length > 0 ||
+  db.charges.length > 0 ||
   db.payments.length > 0 ||
   db.cashMovements.length > 0;
 
@@ -514,7 +514,7 @@ export function structureItems(db: MockDb): StageAdminItem[] {
     grades: gradesOf(db, s.id).map((g) => ({
       ...g,
       sectionCount: db.sections.filter((x) => x.gradeId === g.id).length,
-      feePlanCount: db.feePlans.filter((p) => p.gradeId === g.id).length,
+      priceCount: db.priceListEntries.filter((p) => p.gradeId === g.id).length,
     })),
   }));
 }
@@ -725,10 +725,10 @@ export function deleteGrade(ctx: OpContext, id: Id): void {
   const { db } = ctx;
   const grade = requireGrade(db, id);
   const sections = db.sections.filter((s) => s.gradeId === id).length;
-  const plans = db.feePlans.filter((p) => p.gradeId === id).length;
-  if (sections > 0 || plans > 0)
+  const prices = db.priceListEntries.filter((p) => p.gradeId === id).length;
+  if (sections > 0 || prices > 0)
     throw conflict(
-      "الصف مستخدم في شعب أو خطط رسوم: لا يُحذف. أرشفه بدلاً من ذلك",
+      "الصف مستخدم في شعب أو قائمة الأسعار: لا يُحذف. أرشفه بدلاً من ذلك",
     );
   db.grades = db.grades.filter((g) => g.id !== id);
   renumber(db);
@@ -1072,6 +1072,8 @@ export function setupFacts(db: MockDb): SetupFacts {
         ).length
       : 0,
     students: db.students.length,
-    feePlans: db.feePlans.filter((p) => p.archivedAt === null).length,
+    pricesThisYear: year
+      ? db.priceListEntries.filter((p) => p.academicYearId === year.id).length
+      : 0,
   };
 }

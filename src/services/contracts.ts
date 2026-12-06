@@ -33,11 +33,31 @@ import type {
   AttendanceSheet,
   AuditLogItem,
   Branch,
+  AddDiscountInput,
+  ApplyPriceListInput,
   CancelChargeInput,
   CancelPaymentInput,
   CashboxWithBalance,
+  ChangePayerInput,
+  Charge,
   ChargeAdjustment,
-  CreateChargeAdjustmentInput,
+  CopyPriceListInput,
+  CreateFeeItemInput,
+  DiscountPreset,
+  DiscountPresetInput,
+  FamilyDetail,
+  FamilyFilter,
+  FamilyListItem,
+  FeeItem,
+  FinancePolicy,
+  OpeningBalanceInput,
+  PaymentSchedule,
+  PriceListApplyRow,
+  PriceListEntry,
+  SavePriceListInput,
+  SaveScheduleInput,
+  StudentFeesDraft,
+  StudentFeesInput,
   CashMovement,
   CreatePaymentInput,
   Currency,
@@ -82,7 +102,6 @@ import type {
   ListParams,
   Paginated,
   Payment,
-  StudentCharge,
   PaymentListItem,
   PaymentStatus,
   RegisterStudentInput,
@@ -342,15 +361,14 @@ export type SettlementParams = {
 
 export interface EnrollmentsRepository {
   /**
-   * What happens to the charges of the open enrollment. Needs the fees
-   * module and `fees:view` in its branch. Read only.
+   * The child's net, paid share and remaining, and what the withdrawal
+   * policy would do. Needs the fees module and `fees:view`. Read only.
    */
   previewSettlement(params: SettlementParams): Promise<SettlementPreview>;
   /**
    * Closes the open enrollment and opens one in the target section, in one
-   * transaction, cancelling the chosen future charges. Needs
-   * `enrollments:update` in both branches (and `fees:cancel` to cancel).
-   * Returns the new enrollment.
+   * transaction. The old charges stay on the family account. Needs
+   * `enrollments:update` in both branches. Returns the new enrollment.
    */
   transfer(
     studentId: Id,
@@ -454,25 +472,91 @@ export interface GuardiansRepository {
 export type PaymentListParams = ListParams &
   BranchFilter & {
     status?: PaymentStatus;
-    studentId?: Id;
+    familyAccountId?: Id;
     from?: IsoDate;
     to?: IsoDate;
     sortBy?: "receivedOn" | "number";
   };
 
+export type FamilyListParams = ListParams &
+  BranchFilter &
+  YearFilter & {
+    filter?: FamilyFilter;
+    sortBy?: "guardianName" | "remaining" | "overdue";
+  };
+
+/**
+ * Family accounts (DEC-024): charges per student, balance and payments per
+ * family, allocation automatic. Every write checks the permission, writes
+ * AuditLog and is atomic. The whole repository needs the fees module.
+ */
 export interface FinanceRepository {
-  getStudentAccount(studentId: Id): Promise<StudentAccount>;
+  /** The student's share of the family account (`fees:view`). */
+  getStudentAccount(studentId: Id, academicYearId: Id): Promise<StudentAccount>;
+  /** Families with a child the caller may see (`fees:view`). */
+  listFamilies(params: FamilyListParams): Promise<Paginated<FamilyListItem>>;
+  getFamily(id: Id, academicYearId: Id): Promise<FamilyDetail>;
+  /**
+   * The fees step (registration, re-enrollment, transfer, profile) for the
+   * student's current enrollment in the year: price list, current charges,
+   * suggested discounts.
+   */
+  getStudentFeesDraft(
+    studentId: Id,
+    academicYearId: Id,
+  ): Promise<StudentFeesDraft>;
+  /** `fees:update` (+ a discountGrantRoles role for discounts). */
+  setStudentFees(input: StudentFeesInput): Promise<{ familyAccountId: Id }>;
+  /** `fees:update` and a role listed in discountGrantRoles. */
+  addDiscount(input: AddDiscountInput): Promise<ChargeAdjustment>;
+  /** `fees:cancel`; paid money on it moves to the siblings' charges. */
+  cancelCharge(id: Id, input: CancelChargeInput): Promise<Charge>;
+  /** `fees:update`; lines never exceed the year's net. */
+  saveSchedule(input: SaveScheduleInput): Promise<PaymentSchedule>;
+  /** `fees:update` and allowOpeningBalance. */
+  addOpeningBalance(input: OpeningBalanceInput): Promise<Charge>;
+  /** Explicit payer change moving the unpaid charges (`students:update` + `fees:update`). */
+  changePayer(studentId: Id, input: ChangePayerInput): Promise<void>;
+  /** waive_unpaid applied later by the accountant (`fees:cancel`). */
+  applyWithdrawalWaiver(enrollmentId: Id): Promise<void>;
+  /** Discount presets (to pick from; `fees:view`). */
+  listDiscountPresets(): Promise<DiscountPreset[]>;
+  /** Students with no fees this year and what the price list would add. */
+  previewPriceListApply(
+    params: BranchFilter & YearFilter,
+  ): Promise<PriceListApplyRow[]>;
+  /** `fees:update` in each student's branch. */
+  applyPriceList(input: ApplyPriceListInput): Promise<{ applied: number }>;
   listPayments(params: PaymentListParams): Promise<Paginated<PaymentListItem>>;
-  /** Idempotent on input.idempotencyKey. */
+  /** Idempotent on input.idempotencyKey; allocated automatically on approval. */
   createPayment(input: CreatePaymentInput): Promise<Payment>;
   approvePayment(id: Id): Promise<Payment>;
+  /** Reversal rows; the family's balances return to before. */
   cancelPayment(id: Id, input: CancelPaymentInput): Promise<Payment>;
-  /** Rejected if a discount would take the net below what was paid (DEC-010). */
-  addChargeAdjustment(
-    input: CreateChargeAdjustmentInput,
-  ): Promise<ChargeAdjustment>;
-  /** Rejected while payments are effectively allocated to the charge. */
-  cancelCharge(id: Id, input: CancelChargeInput): Promise<StudentCharge>;
+}
+
+export type FinanceSettings = {
+  feeItems: FeeItem[];
+  presets: DiscountPreset[];
+  policy: FinancePolicy;
+  /** Roles that can be chosen for discountGrantRoles. */
+  roles: { key: string; name: string }[];
+};
+
+/** /settings/finance: owner only (`finance_settings`). */
+export interface FinanceSettingsRepository {
+  get(): Promise<FinanceSettings>;
+  getPriceList(academicYearId: Id, branchId: Id): Promise<PriceListEntry[]>;
+  savePriceList(input: SavePriceListInput): Promise<PriceListEntry[]>;
+  copyPriceList(input: CopyPriceListInput): Promise<{ copied: number }>;
+  saveFeeItem(id: Id | null, input: CreateFeeItemInput): Promise<FeeItem>;
+  archiveFeeItem(id: Id): Promise<FeeItem>;
+  saveDiscountPreset(
+    id: Id | null,
+    input: DiscountPresetInput,
+  ): Promise<DiscountPreset>;
+  archiveDiscountPreset(id: Id): Promise<DiscountPreset>;
+  updatePolicy(policy: FinancePolicy): Promise<FinancePolicy>;
 }
 
 /* ---------- cash & expenses ---------- */
@@ -546,6 +630,7 @@ export interface Services {
   attachments: AttachmentsRepository;
   guardians: GuardiansRepository;
   finance: FinanceRepository;
+  financeSettings: FinanceSettingsRepository;
   cash: CashRepository;
   attendance: AttendanceRepository;
   transport: TransportRepository;

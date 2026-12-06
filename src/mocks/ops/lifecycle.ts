@@ -1,8 +1,9 @@
 /**
  * Transfer, withdrawal and re-enrollment (§4.3, §5.3). An enrollment is
- * closed and another opened; charges are cancelled, never deleted. The caller
- * runs these inside the kernel's transaction, so a failure anywhere leaves
- * nothing half done.
+ * closed and another opened; nothing is deleted. Money follows the family
+ * account (DEC-024): a transfer keeps the old charges, a withdrawal follows
+ * withdrawalPolicy (DEC-027). The caller runs these inside the kernel's
+ * transaction, so a failure anywhere leaves nothing half done.
  */
 import {
   ReenrollStudentInput,
@@ -11,26 +12,27 @@ import {
   type Enrollment,
   type Id,
   type IsoDate,
+  type CurrencyCode,
   type SettlementCharge,
-  type SettlementKind,
   type SettlementPreview,
 } from "@/shared/schemas";
 import { conflict, notFound, validation } from "@/shared/errors";
-import {
-  balanceOfCharge,
-  deriveChargeStatus,
-  netOfCharge,
-  paidOnCharge,
-  studentAccountSummary,
-} from "@/shared/finance";
+import { balanceOfCharge, netOfCharge, paidOnCharge } from "@/shared/finance";
 import { genderPlacementProblem } from "@/shared/placement";
 import { withdrawalReasonLabels } from "@/shared/labels";
 import { addDays } from "@/shared/dates";
 import { faultPoint } from "../faults";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
-import { cancelCharge } from "./charges";
-import { branchCurrency, effectiveAllocations } from "./queries";
+import {
+  applyWithdrawalWaiver,
+  creditOf,
+  familyOfStudent,
+  ledgerOf,
+  settleFamily,
+  studentYearCharges,
+} from "./family";
+import { branchCurrency } from "./queries";
 
 /** The student's open enrollment in the year, or a conflict. */
 export function openEnrollment(
@@ -70,101 +72,82 @@ export function placeableSection(db: MockDb, sectionId: Id, studentId: Id) {
 }
 
 /**
- * Where each active charge of the enrollment ends up if it closes on
- * `endDate`. Read only; also used by the service to re-check what the user
- * chose to cancel.
+ * The child's yearly charges with the share of the family's payments on
+ * each (automatic, for information) and what the withdrawal policy would do.
+ * Read only.
  */
 export function settlementOf(
   db: MockDb,
   enrollment: Enrollment,
   endDate: IsoDate,
-  options: { canCancel: boolean; targetBranchId: Id | null },
+  options: { canWaive: boolean; targetBranchId: Id | null },
 ): SettlementPreview {
-  const charges = db.studentCharges
-    .filter((c) => c.enrollmentId === enrollment.id && c.lifecycle === "active")
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const ids = new Set(charges.map((c) => c.id));
-  const adjustments = db.chargeAdjustments.filter((a) => ids.has(a.chargeId));
-  const allocations = effectiveAllocations(db).filter((a) =>
-    ids.has(a.chargeId),
+  const charges = studentYearCharges(
+    db,
+    enrollment.studentId,
+    enrollment.academicYearId,
   );
-  const drafts = new Set(
-    db.payments.filter((p) => p.status === "draft").map((p) => p.id),
-  );
-  const draftOn = new Set(
-    db.paymentAllocations
-      .filter((a) => drafts.has(a.paymentId))
-      .map((a) => a.chargeId),
-  );
-
   const rows: SettlementCharge[] = charges.map((charge) => {
-    const net = netOfCharge(charge, adjustments).amountMinor;
-    const paid = paidOnCharge(charge, allocations).amountMinor;
-    const remaining = balanceOfCharge(
-      charge,
-      adjustments,
-      allocations,
-    ).amountMinor;
-    const future = charge.dueDate > endDate;
-    const kind: SettlementKind = future
-      ? paid > 0
-        ? "prepaid"
-        : "future"
-      : remaining > 0
-        ? "debt"
-        : "settled";
-    const blockedReason =
-      paid > 0
-        ? "عليه مبلغ مدفوع؛ لا يُلغى (لا استرداد في الإصدار الأول)"
-        : draftOn.has(charge.id)
-          ? "عليه سند مسودة؛ ألغِ السند أولاً"
-          : null;
+    const { adjustments, allocations } = ledgerOf(db, charge.familyAccountId);
     return {
       chargeId: charge.id,
       description: charge.description,
-      dueDate: charge.dueDate,
       currency: charge.currency,
-      netMinor: net,
-      paidMinor: paid,
-      remainingMinor: remaining,
-      status: deriveChargeStatus(charge, adjustments, allocations, endDate),
-      kind,
-      blockedReason,
+      netMinor: netOfCharge(charge, adjustments),
+      paidMinor: paidOnCharge(charge, allocations),
+      remainingMinor: balanceOfCharge(charge, adjustments, allocations),
     };
   });
-
+  const shares = new Map<CurrencyCode, SettlementPreview["shares"][number]>();
+  for (const r of rows) {
+    const s = shares.get(r.currency) ?? {
+      currency: r.currency,
+      netMinor: 0,
+      paidMinor: 0,
+      remainingMinor: 0,
+    };
+    s.netMinor += r.netMinor;
+    s.paidMinor += r.paidMinor;
+    s.remainingMinor += r.remainingMinor;
+    shares.set(r.currency, s);
+  }
+  const policy = db.school.financePolicy;
+  const family = familyOfStudent(db, enrollment.studentId) ?? null;
   const sourceCurrency = branchCurrency(db, enrollment.branchId);
   const target = options.targetBranchId
     ? branchCurrency(db, options.targetBranchId)
     : null;
+  const shareList = [...shares.values()].sort((a, b) =>
+    a.currency.localeCompare(b.currency),
+  );
   return {
     enrollmentId: enrollment.id,
+    familyAccountId: family?.id ?? null,
     endDate,
     charges: rows,
-    summary: studentAccountSummary(charges, adjustments, allocations, addDays(endDate, 1)),
-    canCancel: options.canCancel,
-    targetCurrency: target !== null && target !== sourceCurrency ? target : null,
+    shares: shareList,
+    withdrawalPolicy: policy.withdrawalPolicy,
+    refundPolicy: policy.refundPolicy,
+    waiver:
+      policy.withdrawalPolicy === "waive_unpaid"
+        ? shareList
+            .filter((s) => s.remainingMinor > 0)
+            .map((s) => ({
+              currency: s.currency,
+              amountMinor: s.remainingMinor,
+            }))
+        : [],
+    canWaive: options.canWaive,
+    familyExcess: family
+      ? [...creditOf(db, family.id)].map(([currency, amountMinor]) => ({
+          currency,
+          amountMinor,
+        }))
+      : [],
+    targetCurrency:
+      target !== null && target !== sourceCurrency ? target : null,
     sourceCurrency,
   };
-}
-
-/** Only future charges nothing was paid on, of this enrollment. */
-function cancelChosen(
-  ctx: OpContext,
-  preview: SettlementPreview,
-  chargeIds: readonly Id[],
-  reason: string,
-): void {
-  for (const id of new Set(chargeIds)) {
-    const row = preview.charges.find((c) => c.chargeId === id);
-    if (!row) throw validation("قسط لا يتبع هذا القيد");
-    if (row.kind !== "future")
-      throw validation(
-        `«${row.description}» ليس قسطاً مستقبلياً غير مدفوع؛ لا يُلغى هنا`,
-      );
-    if (row.blockedReason) throw conflict(row.blockedReason);
-    cancelCharge(ctx, id, { reason });
-  }
 }
 
 function closeEnrollment(
@@ -212,15 +195,14 @@ export type LifecycleResult = { closed: Enrollment; opened: Enrollment | null };
 
 /**
  * Closes the open enrollment (transferred, ending the day before `date`) and
- * opens one in the target section from `date`. Fees for the new branch are
- * the fees module's job (not applied here).
+ * opens one in the target section from `date`. The old charges stay on the
+ * family account; the new branch's fees are the fees step's job (onEnrolled).
  */
 export function transferStudent(
   ctx: OpContext,
   studentId: Id,
   academicYearId: Id,
   raw: TransferStudentInput,
-  options: { canCancel: boolean },
 ): LifecycleResult {
   const parsed = TransferStudentInput.safeParse(raw);
   if (!parsed.success)
@@ -235,20 +217,18 @@ export function transferStudent(
     throw validation("الطالب في هذه الشعبة بالفعل");
   if (input.date <= old.startDate)
     throw validation("تاريخ النقل يجب أن يكون بعد بداية القيد الحالي");
-  if (input.date > ctx.today)
-    throw validation("لا يكون تاريخ النقل بعد اليوم");
-  if (input.cancelChargeIds.length > 0 && !options.canCancel)
-    throw validation("ليست لديك صلاحية إلغاء الأقساط");
+  if (input.date > ctx.today) throw validation("لا يكون تاريخ النقل بعد اليوم");
 
   const endDate = addDays(input.date, -1);
-  const preview = settlementOf(db, old, endDate, {
-    canCancel: options.canCancel,
-    targetBranchId: section.branchId,
-  });
-  const before = closeEnrollment(ctx, old, "transferred", endDate, input.reason);
+  const before = closeEnrollment(
+    ctx,
+    old,
+    "transferred",
+    endDate,
+    input.reason,
+  );
   faultPoint("transfer.afterClose");
   const opened = newEnrollment(ctx, studentId, section, input.date);
-  cancelChosen(ctx, preview, input.cancelChargeIds, `نقل الطالب: ${input.reason}`);
   writeAudit(ctx, {
     action: "enrollment.transfer",
     entityType: "enrollment",
@@ -260,7 +240,6 @@ export function transferStudent(
       newEnrollmentId: opened.id,
       toBranchId: opened.branchId,
       toSectionId: opened.sectionId,
-      cancelledChargeIds: input.cancelChargeIds,
     },
     reason: input.reason,
   });
@@ -283,7 +262,7 @@ export function withdrawStudent(
   studentId: Id,
   academicYearId: Id,
   raw: WithdrawStudentInput,
-  options: { canCancel: boolean },
+  options: { canWaive: boolean },
 ): LifecycleResult {
   const parsed = WithdrawStudentInput.safeParse(raw);
   if (!parsed.success)
@@ -297,20 +276,30 @@ export function withdrawStudent(
     throw validation("تاريخ الانسحاب قبل بداية القيد");
   if (input.date > ctx.today)
     throw validation("لا يكون تاريخ الانسحاب بعد اليوم");
-  if (input.cancelChargeIds.length > 0 && !options.canCancel)
-    throw validation("ليست لديك صلاحية إلغاء الأقساط");
 
   const reason = withdrawalReasonText(input.reasonCode, input.reasonText);
-  const preview = settlementOf(db, enr, input.date, {
-    canCancel: options.canCancel,
-    targetBranchId: null,
-  });
   const before = closeEnrollment(ctx, enr, "withdrawn", input.date, reason);
   faultPoint("withdraw.afterClose");
   const studentBefore = { ...student };
   student.status = "withdrawn";
   student.updatedAt = ctx.now;
-  cancelChosen(ctx, preview, input.cancelChargeIds, `انسحاب الطالب: ${reason}`);
+  // keep_full: the remaining stays family debt. waive_unpaid: an automatic
+  // waiver for the unpaid part, by whoever may (otherwise the accountant).
+  const waiveNow =
+    db.school.financePolicy.withdrawalPolicy === "waive_unpaid" &&
+    options.canWaive;
+  const { waived } = waiveNow
+    ? applyWithdrawalWaiver(ctx, enr)
+    : { waived: [] };
+  if (waived.length > 0)
+    for (const key of new Set(
+      studentYearCharges(db, studentId, academicYearId).map(
+        (x) => `${x.familyAccountId}|${x.currency}`,
+      ),
+    )) {
+      const [familyId = "", currency = ""] = key.split("|");
+      settleFamily(ctx, familyId, currency);
+    }
   writeAudit(ctx, {
     action: "enrollment.withdraw",
     entityType: "enrollment",
@@ -320,7 +309,8 @@ export function withdrawStudent(
     after: {
       ...enr,
       studentStatus: student.status,
-      cancelledChargeIds: input.cancelChargeIds,
+      withdrawalPolicy: db.school.financePolicy.withdrawalPolicy,
+      waived,
     },
     reason,
   });
@@ -342,7 +332,8 @@ export function reenrollStudent(
   if (student.status !== "withdrawn")
     throw conflict("إعادة القيد للطالب المنسحب فقط");
   const sameYear = db.enrollments.filter(
-    (e) => e.studentId === studentId && e.academicYearId === section.academicYearId,
+    (e) =>
+      e.studentId === studentId && e.academicYearId === section.academicYearId,
   );
   if (sameYear.some((e) => e.status === "active"))
     throw conflict("للطالب قيد فعّال في هذا العام");

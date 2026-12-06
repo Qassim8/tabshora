@@ -32,12 +32,11 @@ import { useToday } from "@/hooks/useToday";
 import { addDays, formatDateAr } from "@/shared/dates";
 import { can } from "@/shared/permissions";
 import {
-  defaultCancellations,
   IsoDate,
   type EnrollmentHistoryItem,
-  type Id,
   type Student,
 } from "@/shared/schemas";
+import { StudentFeesSheet } from "@/features/families/components/StudentFeesSheet";
 import { SettlementReview } from "../components/SettlementReview";
 import { SectionStatus } from "./RegisterSteps";
 import { SectionPicker } from "./SectionPicker";
@@ -86,8 +85,25 @@ export function TransferSheet(props: TransferSheetProps) {
     setWasOpen(props.open);
     if (props.open) setSession((s) => s + 1);
   }
-  if (!props.open) return null;
-  return <TransferFlow key={session} {...props} />;
+  // After a transfer, the new placement gets its fees step (onEnrolled).
+  const [feesStep, setFeesStep] = useState(false);
+  if (!props.open)
+    return feesStep ? (
+      <StudentFeesSheet
+        studentId={props.student.id}
+        title="رسوم الشعبة الجديدة"
+        onOpenChange={(o) => {
+          if (!o) setFeesStep(false);
+        }}
+      />
+    ) : null;
+  return (
+    <TransferFlow
+      key={session}
+      {...props}
+      onTransferred={(withFees) => setFeesStep(withFees)}
+    />
+  );
 }
 
 function CancelButton() {
@@ -104,7 +120,8 @@ function TransferFlow({
   enrollment,
   open,
   onOpenChange,
-}: TransferSheetProps) {
+  onTransferred,
+}: TransferSheetProps & { onTransferred: (withFees: boolean) => void }) {
   const today = useToday(enrollment.branchId);
   const schema = useMemo(
     () => makeSchema(enrollment.startDate, today),
@@ -144,7 +161,8 @@ function TransferFlow({
 
   const [step, setStep] = useState<"details" | "finance">("details");
   const [confirming, setConfirming] = useState(false);
-  const [chosen, setChosen] = useState<Set<Id> | null>(null);
+  const canSetFees =
+    feesOn && can(grants, "update", "fees", { branchId: branchId || null });
 
   const previewParams =
     step === "finance" && date
@@ -157,16 +175,11 @@ function TransferFlow({
         }
       : null;
   const preview = useSettlementPreview(previewParams, canSeeFees);
-  // Default choice once the preview arrives: every cancellable future charge.
-  const selected =
-    chosen ?? new Set(preview.data ? defaultCancellations(preview.data) : []);
 
   // Valid details: review the money first when there is any to review.
   const next = () => {
-    if (canSeeFees) {
-      setChosen(null);
-      setStep("finance");
-    } else setConfirming(true);
+    if (canSeeFees) setStep("finance");
+    else setConfirming(true);
   };
 
   const confirm = async (reason: string | null) => {
@@ -180,7 +193,6 @@ function TransferFlow({
           toSectionId: v.sectionId,
           date: v.date,
           reason,
-          cancelChargeIds: canSeeFees ? [...selected] : [],
         },
       });
     } catch (e) {
@@ -195,6 +207,7 @@ function TransferFlow({
         : undefined,
     });
     form.reset(v);
+    onTransferred(canSetFees);
     onOpenChange(false);
   };
 
@@ -343,10 +356,10 @@ function TransferFlow({
               )}
             />
             {feesOn && !canSeeFees && (
-              <Notice tone="info" title="الأقساط تبقى كما هي">
+              <Notice tone="info" title="الرسوم تبقى كما هي">
                 <p>
-                  لا تملك صلاحية الاطلاع على الرسوم. تبقى أقساط القيد الحالي
-                  ويراجعها المحاسب.
+                  لا تملك صلاحية الاطلاع على الرسوم. تبقى رسوم القيد الحالي في
+                  حساب الأسرة ويراجعها المحاسب.
                 </p>
               </Notice>
             )}
@@ -358,19 +371,7 @@ function TransferFlow({
           </Form>
         ) : (
           <QueryState query={preview}>
-            {(data) => (
-              <SettlementReview
-                preview={data}
-                mode="transfer"
-                selected={selected}
-                onToggle={(id, cancel) => {
-                  const s = new Set(selected);
-                  if (cancel) s.add(id);
-                  else s.delete(id);
-                  setChosen(s);
-                }}
-              />
-            )}
+            {(data) => <SettlementReview preview={data} mode="transfer" />}
           </QueryState>
         )}
       </SheetPanel>
@@ -381,9 +382,7 @@ function TransferFlow({
         description={
           section
             ? `إلى ${section.branchName} · ${section.gradeName} - ${section.name} اعتباراً من ${date ? formatDateAr(date) : ""}.${
-                canSeeFees && selected.size > 0
-                  ? ` الأقساط المستقبلية التي ستُلغى: ${selected.size}.`
-                  : ""
+                canSetFees ? " بعد النقل تُحدَّد رسوم الشعبة الجديدة." : ""
               }`
             : undefined
         }

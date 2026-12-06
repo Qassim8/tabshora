@@ -61,12 +61,8 @@ import type {
 } from "../contracts";
 import { byNumber, byText, page, type Kernel } from "./kernel";
 import { buildStudentExport } from "./studentExport";
-import {
-  balancesOfStudents,
-  chargeStatusesByStudent,
-  studentListItems,
-} from "./readModels";
-import { accountStanding } from "@/shared/finance";
+import { standingsByStudent, studentListItems } from "./readModels";
+import { familyByGuardian, familySummaries } from "@/mocks/ops/family";
 
 /** Search by name/number/guardian text, or by phone when it looks like one. */
 const textOrPhone = (
@@ -247,9 +243,7 @@ export function filterStudentList(
   const gradeById = new Map(db.grades.map((g) => [g.id, g]));
   const search = params.search ?? "";
 
-  const items = studentListItems(db, params.academicYearId, (branchId) =>
-    k.today(branchId),
-  );
+  const items = studentListItems(db, params.academicYearId, k.today(null));
   // Standing is financial: omitted (not just hidden) without fees:view.
   // A caller with no fees access at all: the standing filter is ignored.
   const anyFees = can(grants, "view", "fees");
@@ -784,7 +778,7 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
         if (!guardianReachable(id, f)) throw forbidden();
         const { grants } = f.actor;
         const kids = childrenOf(id, accessFilter(grants, "view", "students"));
-        const statuses = chargeStatusesByStudent(db, (b) => k.today(b));
+        const standings = standingsByStudent(db, k.today(null));
         const children: GuardianChild[] = kids.map((c) => {
           const link = db.studentGuardians.find(
             (l) => l.studentId === c.id && l.guardianId === id,
@@ -808,9 +802,7 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
             gradeName:
               db.grades.find((g) => g.id === section?.gradeId)?.name ?? null,
             sectionName: section?.name ?? null,
-            standing: canFees
-              ? accountStanding(statuses.get(c.id) ?? [])
-              : null,
+            standing: canFees ? (standings.get(c.id) ?? "none") : null,
           };
         });
         const feeKids = new Set(
@@ -822,13 +814,22 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
             )
             .map((c) => c.id),
         );
+        // The balance is the payer's family account (DEC-024), all years.
+        const family = familyByGuardian(db, id) ?? null;
+        const seesFees = feeKids.size > 0 || kids.length === 0;
         return {
           guardian: shapeGuardian(guardian),
+          familyAccountId: seesFees ? (family?.id ?? null) : null,
           children,
-          balances:
-            feeKids.size === 0 && kids.length > 0
-              ? null
-              : balancesOfStudents(db, feeKids, k.today(null)),
+          balances: !seesFees
+            ? null
+            : family
+              ? familySummaries(db, family.id, k.today(null)).map((x) => ({
+                  currency: x.currency,
+                  remainingMinor: x.remainingMinor,
+                  overdueMinor: x.overdueMinor,
+                }))
+              : [],
         };
       }),
 

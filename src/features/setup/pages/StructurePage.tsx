@@ -214,13 +214,11 @@ export default function StructurePage() {
                           <span className="text-small text-muted-foreground">
                             الشعب:{" "}
                             <span className="tabular">{g.sectionCount}</span>
-                            {g.feePlanCount > 0 && (
+                            {g.priceCount > 0 && (
                               <>
                                 {" "}
-                                · خطط الرسوم:{" "}
-                                <span className="tabular">
-                                  {g.feePlanCount}
-                                </span>
+                                · الأسعار:{" "}
+                                <span className="tabular">{g.priceCount}</span>
                               </>
                             )}
                           </span>
@@ -455,5 +453,5 @@ export default function StructurePage() {
 }
 
 const gradeUnused = (g: GradeAdminItem) =>
-  g.sectionCount === 0 && g.feePlanCount === 0;
+  g.sectionCount === 0 && g.priceCount === 0;
 const stageUnused = (s: StageAdminItem) => s.grades.length === 0;

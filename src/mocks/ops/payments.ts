@@ -9,37 +9,25 @@ import {
   type RateSnapshot,
 } from "@/shared/schemas";
 import { conflict, notFound, validation } from "@/shared/errors";
-import {
-  openChargesOf,
-  suggestAllocation,
-  validateAllocation,
-} from "@/shared/finance";
-import { money } from "@/shared/money";
+import { allocatePayment } from "@/shared/finance";
 import type { OpContext } from "../types";
 import { writeAudit } from "./audit";
-import { activeEnrollment, effectiveAllocations, findRate } from "./queries";
+import {
+  familyOrThrow,
+  openChargesOf,
+  paymentAmountMinor,
+  settleFamily,
+} from "./family";
+import { findRate } from "./queries";
 
 const paymentTotal = (lines: readonly Pick<PaymentLine, "amountMinor">[]) =>
   lines.reduce((s, l) => s + l.amountMinor, 0);
 
-function openChargesForStudent(
-  ctx: OpContext,
-  studentId: Id,
-  excludePaymentId?: Id,
-) {
-  const { db } = ctx;
-  const charges = db.studentCharges.filter((c) => c.studentId === studentId);
-  const ids = new Set(charges.map((c) => c.id));
-  const adjustments = db.chargeAdjustments.filter((a) => ids.has(a.chargeId));
-  const allocations = effectiveAllocations(db).filter(
-    (a) => ids.has(a.chargeId) && a.paymentId !== excludePaymentId,
-  );
-  return openChargesOf(charges, adjustments, allocations);
-}
-
 /**
- * Creates a receipt. A repeated idempotencyKey returns the existing payment
- * instead of creating a second one (double-click / retry safe).
+ * Creates a family receipt (DEC-024). A repeated idempotencyKey returns the
+ * existing payment instead of creating a second one (double-click / retry
+ * safe). Allocation is automatic and happens on approval: a draft holds no
+ * allocation, so it never reserves a sibling's balance.
  */
 export function createPayment(
   ctx: OpContext,
@@ -55,22 +43,16 @@ export function createPayment(
     (p) => p.idempotencyKey === input.idempotencyKey,
   );
   if (existing) {
-    if (existing.studentId !== input.studentId) {
+    if (existing.familyAccountId !== input.familyAccountId) {
       throw conflict("مفتاح منع التكرار مستخدم لسند آخر");
     }
     return existing;
   }
 
-  const student = db.students.find((s) => s.id === input.studentId);
-  if (!student) throw notFound("الطالب");
-  const enrollment = activeEnrollment(db, student.id);
-  if (!enrollment) throw validation("لا يوجد تسجيل نشط للطالب في العام الحالي");
-  const branchId = enrollment.branchId;
-
+  const family = familyOrThrow(db, input.familyAccountId);
   const cashbox = db.cashboxes.find((c) => c.id === input.cashboxId);
-  if (!cashbox || cashbox.branchId !== branchId || cashbox.archivedAt) {
-    throw validation("الصندوق لا يتبع فرع الطالب");
-  }
+  if (!cashbox || cashbox.archivedAt) throw validation("الصندوق غير متاح");
+  const branchId = cashbox.branchId;
   if (cashbox.currency !== input.currency)
     throw validation("عملة السند تختلف عن عملة الصندوق");
   const accepted = db.branchCurrencySettings.some(
@@ -104,32 +86,14 @@ export function createPayment(
     };
   }
 
-  const amount = money(paymentTotal(input.lines), input.currency);
-  const open = openChargesForStudent(ctx, student.id);
-  let plan: { chargeId: Id; amountMinor: number }[];
-  if (input.allocations) {
-    try {
-      validateAllocation(amount, input.allocations, open);
-    } catch (e) {
-      throw validation(e instanceof Error ? e.message : "توزيع غير صالح");
-    }
-    plan = input.allocations;
-  } else {
-    const suggestion = suggestAllocation(amount, open);
-    if (suggestion.unallocated.amountMinor > 0) {
-      throw validation("مبلغ السند يتجاوز إجمالي المستحق على الطالب");
-    }
-    plan = suggestion.allocations;
-  }
-  if (plan.reduce((s, a) => s + a.amountMinor, 0) !== amount.amountMinor) {
-    throw validation("يجب توزيع كامل مبلغ السند على المستحقات");
-  }
+  // Checked now as well, so a surplus is refused before anything is saved.
+  planFor(ctx, family.id, input.currency, paymentTotal(input.lines));
 
   const payment: Payment = {
     id: ctx.newId(),
     number: null,
     branchId,
-    studentId: student.id,
+    familyAccountId: family.id,
     cashboxId: cashbox.id,
     status: "draft",
     currency: input.currency,
@@ -160,17 +124,6 @@ export function createPayment(
       attachmentId: null,
     });
   }
-  for (const a of plan) {
-    db.paymentAllocations.push({
-      id: ctx.newId(),
-      paymentId: payment.id,
-      chargeId: a.chargeId,
-      amountMinor: a.amountMinor,
-      reversesAllocationId: null,
-      createdBy: ctx.actorId,
-      createdAt: ctx.now,
-    });
-  }
   writeAudit(ctx, {
     action: "payment.create",
     entityType: "payment",
@@ -182,6 +135,27 @@ export function createPayment(
   return input.approve ? approvePayment(ctx, payment.id) : payment;
 }
 
+/** The automatic allocation; a surplus only under family_credit. */
+function planFor(
+  ctx: OpContext,
+  familyId: Id,
+  currency: string,
+  amountMinor: number,
+) {
+  try {
+    return allocatePayment(
+      amountMinor,
+      openChargesOf(ctx.db, familyId, currency),
+      {
+        allowCredit:
+          ctx.db.school.financePolicy.refundPolicy === "family_credit",
+      },
+    );
+  } catch (e) {
+    throw validation(e instanceof Error ? e.message : "توزيع غير صالح");
+  }
+}
+
 /** Draft -> approved. Assigns the next number of the branch sequence. */
 export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
   const { db } = ctx;
@@ -190,20 +164,17 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
   if (payment.status !== "draft")
     throw conflict("لا يُعتمد إلا سند في حالة مسودة");
 
-  // Balances may have changed since the draft was saved.
-  const open = openChargesForStudent(ctx, payment.studentId, payment.id);
-  const mine = db.paymentAllocations.filter((a) => a.paymentId === payment.id);
+  // Allocated now, on the balances as they are at approval.
+  let plan: ReturnType<typeof planFor>;
   try {
-    validateAllocation(
-      money(
-        paymentTotal(db.paymentLines.filter((l) => l.paymentId === payment.id)),
-        payment.currency,
-      ),
-      mine,
-      open,
+    plan = planFor(
+      ctx,
+      payment.familyAccountId,
+      payment.currency,
+      paymentAmountMinor(db, payment.id),
     );
   } catch {
-    throw conflict("تغيّرت أرصدة الطالب منذ حفظ المسودة، راجع التوزيع");
+    throw conflict("المبلغ يتجاوز المتبقي على حساب الأسرة الآن؛ راجع السند");
   }
 
   const before = { ...payment };
@@ -217,6 +188,17 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
   payment.approvedBy = ctx.actorId;
   payment.approvedAt = ctx.now;
   payment.updatedAt = ctx.now;
+  for (const a of plan.allocations) {
+    db.paymentAllocations.push({
+      id: ctx.newId(),
+      paymentId: payment.id,
+      chargeId: a.chargeId,
+      amountMinor: a.amountMinor,
+      reversesAllocationId: null,
+      createdBy: ctx.actorId,
+      createdAt: ctx.now,
+    });
+  }
 
   for (const line of db.paymentLines.filter(
     (l) => l.paymentId === payment.id,
@@ -250,8 +232,10 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
 }
 
 /**
- * Cancels without deleting anything: the number stays (never reused),
- * allocations and cash movements get negative/opposite reversal rows.
+ * Cancels without deleting anything: the number stays (never reused), what
+ * is still allocated gets negative reversal rows (an allocation already moved
+ * by a re-allocation is reversed only for what is left of it), and cash
+ * movements get opposite rows. The family's balances return to before.
  */
 export function cancelPayment(
   ctx: OpContext,
@@ -268,15 +252,21 @@ export function cancelPayment(
 
   const before = { ...payment };
   if (payment.status === "approved") {
-    const originals = db.paymentAllocations.filter(
-      (a) => a.paymentId === payment.id && a.reversesAllocationId === null,
+    const mine = db.paymentAllocations.filter(
+      (a) => a.paymentId === payment.id,
     );
-    for (const a of originals) {
+    for (const a of mine.filter((x) => x.reversesAllocationId === null)) {
+      const live =
+        a.amountMinor +
+        mine
+          .filter((x) => x.reversesAllocationId === a.id)
+          .reduce((s, x) => s + x.amountMinor, 0);
+      if (live <= 0) continue;
       const reversal: PaymentAllocation = {
         id: ctx.newId(),
         paymentId: payment.id,
         chargeId: a.chargeId,
-        amountMinor: -a.amountMinor,
+        amountMinor: -live,
         reversesAllocationId: a.id,
         createdBy: ctx.actorId,
         createdAt: ctx.now,
@@ -302,11 +292,14 @@ export function cancelPayment(
       });
     }
   }
+  const wasApproved = payment.status === "approved";
   payment.status = "cancelled";
   payment.cancelReason = parsed.data.reason;
   payment.cancelledBy = ctx.actorId;
   payment.cancelledAt = ctx.now;
   payment.updatedAt = ctx.now;
+  // Under family_credit, other unallocated money fills what reopened.
+  if (wasApproved) settleFamily(ctx, payment.familyAccountId, payment.currency);
 
   writeAudit(ctx, {
     action: "payment.cancel",

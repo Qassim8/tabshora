@@ -49,8 +49,9 @@ import { ShowcaseSection, Specimen, SpecimenGrid } from "../Specimen";
 const kindTitles: Record<StatusKind, string> = {
   student: "الطالب",
   enrollment: "التسجيل",
-  charge: "القسط",
-  standing: "وضع الحساب",
+  charge: "بند الرسوم",
+  scheduleLine: "دفعة الجدول",
+  standing: "حالة الأسرة",
   payment: "السند",
   expense: "المصروف",
   attendance: "الحضور",

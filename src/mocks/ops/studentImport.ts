@@ -282,7 +282,6 @@ export function importStudents(
       {
         canWriteSensitive: false,
         canWriteIdentity: options.identityAllowed,
-        applyFees: false,
         audit: false,
       },
     );

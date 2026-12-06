@@ -130,7 +130,12 @@ export default function StudentProfilePage() {
                 </TabsContent>
                 {canFees && (
                   <TabsContent value="finance">
-                    <FinanceTab studentId={detail.student.id} />
+                    <FinanceTab
+                      studentId={detail.student.id}
+                      enrollment={
+                        inYear.find((e) => e.status === "active") ?? null
+                      }
+                    />
                   </TabsContent>
                 )}
                 {canIdentity && (

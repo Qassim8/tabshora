@@ -1,380 +1,573 @@
 import { describe, expect, it } from "vitest";
 import {
-  ADJUSTMENT_EXCEEDS_REMAINING,
+  ADJUSTMENT_EXCEEDS_FAMILY_PAID,
+  ADJUSTMENT_EXCEEDS_NET,
+  addMonths,
+  allocatePayment,
   balanceOfCharge,
-  CHARGE_HAS_ALLOCATIONS,
-  deriveChargeStatus,
+  CANCEL_EXCEEDS_FAMILY_PAID,
+  chargeStatus,
+  comingDates,
+  familyAccountSummary,
+  familyStanding,
   FinanceInvariantError,
-  openChargesOf,
-  studentAccountSummary,
-  suggestAllocation,
+  PAYMENT_EXCEEDS_BALANCE,
+  percentOf,
+  planRebalance,
+  presetAmount,
+  rescheduleRemaining,
+  scheduleStatus,
+  siblingOrder,
+  suggestDiscounts,
+  suggestSchedule,
   validateAdjustment,
-  validateAllocation,
   validateChargeCancellation,
+  type AllocationRow,
+  type OpenCharge,
 } from "./finance";
-import { money } from "./money";
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-const charge = (
-  n: number,
-  amountMinor: number,
-  dueDate: string,
-  over: Partial<{ currency: string; lifecycle: "active" | "cancelled" }> = {},
-) => ({
+const YEAR = id(900);
+
+type Over = Partial<{
+  currency: string;
+  lifecycle: "active" | "cancelled";
+  kind: "fee" | "opening_balance";
+  chargedOn: string;
+}>;
+const charge = (n: number, amountMinor: number, over: Over = {}) => ({
   id: id(n),
   amountMinor,
-  dueDate,
   currency: over.currency ?? "SAR",
   lifecycle: over.lifecycle ?? "active",
+  kind: over.kind ?? "fee",
+  chargedOn: over.chargedOn ?? "2026-08-25",
+  academicYearId: YEAR,
 });
-
-const alloc = (n: number, amountMinor: number) => ({
+const alloc = (n: number, amountMinor: number, receivedOn = "2026-09-01") => ({
   chargeId: id(n),
   amountMinor,
+  receivedOn,
 });
 const adj = (n: number, amountMinor: number) => ({
   chargeId: id(n),
   amountMinor,
 });
 
-describe("balanceOfCharge", () => {
-  it("is net of adjustments minus allocations", () => {
-    const c = charge(1, 10000, "2026-09-01");
-    expect(
-      balanceOfCharge(c, [adj(1, -2000), adj(1, 500)], [alloc(1, 3000)]),
-    ).toEqual(money(5500, "SAR"));
+/** Open charge for allocation: n = charge, student number, fee kind. */
+const open = (
+  n: number,
+  balanceMinor: number,
+  over: Partial<OpenCharge> = {},
+): OpenCharge => ({
+  chargeId: id(n),
+  kind: "fee",
+  chargedOn: "2026-08-25",
+  studentNumber: `S-${n}`,
+  feeKind: "tuition",
+  currency: "SAR",
+  balanceMinor,
+  ...over,
+});
+
+describe("one charge", () => {
+  it("net = gross + adjustments; balance = net - allocations", () => {
+    const c = charge(1, 10000);
+    expect(balanceOfCharge(c, [adj(1, -1000)], [alloc(1, 4000)])).toBe(5000);
+    expect(chargeStatus(c, [adj(1, -1000)], [alloc(1, 4000)])).toBe("partial");
+    expect(chargeStatus(c, [], [])).toBe("unpaid");
+    expect(chargeStatus(c, [adj(1, -10000)], [])).toBe("paid");
   });
-  it("counts reversal allocations", () => {
-    const c = charge(1, 10000, "2026-09-01");
-    expect(balanceOfCharge(c, [], [alloc(1, 10000), alloc(1, -10000)])).toEqual(
-      money(10000, "SAR"),
+
+  it("throws instead of hiding more paid than the net", () => {
+    expect(() => balanceOfCharge(charge(1, 100), [], [alloc(1, 150)])).toThrow(
+      FinanceInvariantError,
     );
-  });
-  it("is zero for a cancelled charge", () => {
-    expect(
-      balanceOfCharge(
-        charge(1, 10000, "2026-09-01", { lifecycle: "cancelled" }),
-        [],
-        [],
-      ),
-    ).toEqual(money(0, "SAR"));
-  });
-  it("throws instead of clamping when a discount exceeds the amount", () => {
-    expect(() =>
-      balanceOfCharge(charge(1, 1000, "2026-09-01"), [adj(1, -5000)], []),
-    ).toThrow(FinanceInvariantError);
-  });
-  it("throws when a later discount leaves paid above net (no credit)", () => {
-    // Paid 1000 in full, then a 300 discount slipped past the guard.
-    expect(() =>
-      balanceOfCharge(
-        charge(1, 1000, "2026-09-01"),
-        [adj(1, -300)],
-        [alloc(1, 1000)],
-      ),
-    ).toThrow(FinanceInvariantError);
-  });
-  it("the account summary surfaces the same invariant", () => {
-    expect(() =>
-      studentAccountSummary(
-        [charge(1, 1000, "2026-09-01")],
-        [adj(1, -300)],
-        [alloc(1, 1000)],
-        "2026-12-04",
-      ),
-    ).toThrow(FinanceInvariantError);
   });
 });
 
-describe("validateAdjustment", () => {
-  const c = charge(1, 10000, "2026-09-01");
-  it("accepts a discount within the remaining amount", () => {
-    expect(() =>
-      validateAdjustment(c, [], [alloc(1, 6000)], -4000),
-    ).not.toThrow();
-  });
-  it("rejects a discount larger than the remaining amount", () => {
-    expect(() => validateAdjustment(c, [], [alloc(1, 6000)], -4001)).toThrow(
-      ADJUSTMENT_EXCEEDS_REMAINING,
-    );
-  });
-  it("rejects any discount on a fully paid charge", () => {
-    expect(() => validateAdjustment(c, [], [alloc(1, 10000)], -1)).toThrow(
-      ADJUSTMENT_EXCEEDS_REMAINING,
-    );
-  });
-  it("counts earlier adjustments and reversals", () => {
-    // net 10000-2000 = 8000; paid 5000 then reversed 5000, then 3000.
-    const allocs = [alloc(1, 5000), alloc(1, -5000), alloc(1, 3000)];
-    expect(() =>
-      validateAdjustment(c, [adj(1, -2000)], allocs, -5000),
-    ).not.toThrow();
-    expect(() => validateAdjustment(c, [adj(1, -2000)], allocs, -5001)).toThrow(
-      ADJUSTMENT_EXCEEDS_REMAINING,
-    );
-  });
-  it("accepts a late fee on a paid charge", () => {
-    expect(() =>
-      validateAdjustment(c, [], [alloc(1, 10000)], 500),
-    ).not.toThrow();
-  });
-  it("rejects zero and cancelled charges", () => {
-    expect(() => validateAdjustment(c, [], [], 0)).toThrow();
-    expect(() =>
-      validateAdjustment(
-        charge(1, 10000, "2026-09-01", { lifecycle: "cancelled" }),
-        [],
-        [],
-        -100,
-      ),
-    ).toThrow();
-  });
-});
-
-describe("validateChargeCancellation", () => {
-  const c = charge(1, 10000, "2026-09-01");
-  it("allows a charge with no allocations", () => {
-    expect(() => validateChargeCancellation(c, [])).not.toThrow();
-  });
-  it("allows a charge whose payment was cancelled (reversed)", () => {
-    expect(() =>
-      validateChargeCancellation(c, [alloc(1, 4000), alloc(1, -4000)]),
-    ).not.toThrow();
-  });
-  it("rejects a charge with effective allocations", () => {
-    expect(() => validateChargeCancellation(c, [alloc(1, 1)])).toThrow(
-      CHARGE_HAS_ALLOCATIONS,
-    );
-  });
-  it("rejects an already cancelled charge", () => {
-    expect(() =>
-      validateChargeCancellation(
-        charge(1, 10000, "2026-09-01", { lifecycle: "cancelled" }),
-        [],
-      ),
-    ).toThrow();
-  });
-});
-
-describe("deriveChargeStatus", () => {
-  const asOf = "2026-12-04";
-  it("paid", () => {
-    expect(
-      deriveChargeStatus(
-        charge(1, 1000, "2026-09-01"),
-        [],
-        [alloc(1, 1000)],
-        asOf,
-      ),
-    ).toBe("paid");
-  });
-  it("paid when fully discounted (100% scholarship)", () => {
-    expect(
-      deriveChargeStatus(
-        charge(1, 1000, "2026-09-01"),
-        [adj(1, -1000)],
-        [],
-        asOf,
-      ),
-    ).toBe("paid");
-  });
-  it("due before due date with nothing paid", () => {
-    expect(
-      deriveChargeStatus(charge(1, 1000, "2027-01-10"), [], [], asOf),
-    ).toBe("due");
-  });
-  it("due on the due date itself", () => {
-    expect(deriveChargeStatus(charge(1, 1000, asOf), [], [], asOf)).toBe("due");
-  });
-  it("partial before due date", () => {
-    expect(
-      deriveChargeStatus(
-        charge(1, 1000, "2027-01-10"),
-        [],
-        [alloc(1, 400)],
-        asOf,
-      ),
-    ).toBe("partial");
-  });
-  it("overdue wins over partial after due date", () => {
-    expect(
-      deriveChargeStatus(
-        charge(1, 1000, "2026-09-01"),
-        [],
-        [alloc(1, 400)],
-        asOf,
-      ),
-    ).toBe("overdue");
-  });
-  it("cancelled", () => {
-    expect(
-      deriveChargeStatus(
-        charge(1, 1000, "2026-09-01", { lifecycle: "cancelled" }),
-        [],
-        [],
-        asOf,
-      ),
-    ).toBe("cancelled");
-  });
-  it("late fee re-opens a paid charge", () => {
-    expect(
-      deriveChargeStatus(
-        charge(1, 1000, "2026-09-01"),
-        [adj(1, 50)],
-        [alloc(1, 1000)],
-        asOf,
-      ),
-    ).toBe("overdue");
-  });
-});
-
-describe("studentAccountSummary", () => {
-  it("splits by currency and ignores cancelled charges", () => {
-    const charges = [
-      charge(1, 10000, "2026-09-01"),
-      charge(2, 10000, "2027-01-10"),
-      charge(3, 50000, "2026-09-01", { lifecycle: "cancelled" }),
-      charge(4, 2000, "2026-09-01", { currency: "USD" }),
+describe("allocatePayment", () => {
+  it("spreads irregular payments 2000, 1700, 2500 across three children", () => {
+    // Three children, one yearly tuition each (3000 / 2500 / 2000).
+    let charges = [
+      open(1, 3000, { studentNumber: "S-0003" }),
+      open(2, 2500, { studentNumber: "S-0001" }),
+      open(3, 2000, { studentNumber: "S-0002" }),
     ];
-    const res = studentAccountSummary(
-      charges,
-      [adj(1, -1000), adj(2, 200)],
-      [alloc(1, 4000), alloc(4, 2000)],
-      "2026-12-04",
-    );
-    expect(res).toEqual([
-      {
-        currency: "SAR",
-        grossMinor: 20000,
-        discountMinor: 1000,
-        surchargeMinor: 200,
-        netMinor: 19200,
-        paidMinor: 4000,
-        remainingMinor: 15200,
-        overdueMinor: 5000,
-      },
-      {
-        currency: "USD",
-        grossMinor: 2000,
-        discountMinor: 0,
-        surchargeMinor: 0,
-        netMinor: 2000,
-        paidMinor: 2000,
-        remainingMinor: 0,
-        overdueMinor: 0,
-      },
+    const pay = (amount: number) => {
+      const plan = allocatePayment(amount, charges, { allowCredit: false });
+      charges = charges.map((c) => ({
+        ...c,
+        balanceMinor:
+          c.balanceMinor -
+          plan.allocations
+            .filter((a) => a.chargeId === c.chargeId)
+            .reduce((s, a) => s + a.amountMinor, 0),
+      }));
+      return plan;
+    };
+    // Same chargedOn: by student number S-0001 (charge 2), S-0002 (3), S-0003 (1).
+    expect(pay(2000).allocations).toEqual([
+      { chargeId: id(2), amountMinor: 2000 },
     ]);
+    expect(pay(1700).allocations).toEqual([
+      { chargeId: id(2), amountMinor: 500 },
+      { chargeId: id(3), amountMinor: 1200 },
+    ]);
+    expect(pay(2500).allocations).toEqual([
+      { chargeId: id(3), amountMinor: 800 },
+      { chargeId: id(1), amountMinor: 1700 },
+    ]);
+    expect(charges.map((c) => c.balanceMinor)).toEqual([1300, 0, 0]);
   });
-  it("is empty with no charges", () => {
-    expect(studentAccountSummary([], [], [], "2026-12-04")).toEqual([]);
-  });
-});
 
-describe("suggestAllocation", () => {
-  const charges = [
-    charge(3, 5000, "2027-04-01"),
-    charge(1, 5000, "2026-09-01"),
-    charge(2, 5000, "2027-01-10"),
-  ];
-  const open = openChargesOf(charges, [], [alloc(1, 1000)]);
-
-  it("allocates oldest first", () => {
-    expect(suggestAllocation(money(6000, "SAR"), open)).toEqual({
-      allocations: [
-        { chargeId: id(1), amountMinor: 4000 },
-        { chargeId: id(2), amountMinor: 2000 },
-      ],
-      unallocated: money(0, "SAR"),
-    });
-  });
-  it("zero amount allocates nothing", () => {
-    expect(suggestAllocation(money(0, "SAR"), open)).toEqual({
-      allocations: [],
-      unallocated: money(0, "SAR"),
-    });
-  });
-  it("keeps the excess unallocated when amount exceeds the total due", () => {
-    const res = suggestAllocation(money(20000, "SAR"), open);
-    expect(res.allocations.reduce((s, a) => s + a.amountMinor, 0)).toBe(14000);
-    expect(res.unallocated).toEqual(money(6000, "SAR"));
-  });
-  it("skips charges in other currencies", () => {
-    const mixed = openChargesOf(
-      [charge(9, 5000, "2026-01-01", { currency: "USD" }), ...charges],
-      [],
-      [],
-    );
-    const res = suggestAllocation(money(1000, "SAR"), mixed);
-    expect(res.allocations).toEqual([{ chargeId: id(1), amountMinor: 1000 }]);
-  });
-  it("returns everything unallocated when no charge matches the currency", () => {
-    expect(suggestAllocation(money(1000, "USD"), open).unallocated).toEqual(
-      money(1000, "USD"),
-    );
-  });
-  it("skips cancelled and fully paid charges", () => {
-    const list = openChargesOf(
+  it("pays the opening balance first, then the oldest charge", () => {
+    const plan = allocatePayment(
+      1500,
       [
-        charge(1, 5000, "2026-01-01", { lifecycle: "cancelled" }),
-        charge(2, 5000, "2026-02-01"),
-        charge(3, 5000, "2026-03-01"),
+        open(1, 1000, { chargedOn: "2026-08-01" }),
+        open(2, 800, {
+          kind: "opening_balance",
+          chargedOn: "2026-09-01",
+          studentNumber: null,
+          feeKind: null,
+        }),
+        open(3, 1000, { chargedOn: "2026-07-01" }),
       ],
-      [],
-      [alloc(2, 5000)],
+      { allowCredit: false },
     );
-    expect(suggestAllocation(money(100, "SAR"), list).allocations).toEqual([
-      { chargeId: id(3), amountMinor: 100 },
+    expect(plan.allocations).toEqual([
+      { chargeId: id(2), amountMinor: 800 },
+      { chargeId: id(3), amountMinor: 700 },
     ]);
   });
-  it("breaks due-date ties deterministically", () => {
-    const list = openChargesOf(
-      [charge(5, 100, "2026-01-01"), charge(4, 100, "2026-01-01")],
-      [],
-      [],
+
+  it("orders by fee kind for the same child and date", () => {
+    const plan = allocatePayment(
+      600,
+      [
+        open(1, 500, { feeKind: "books", studentNumber: "S-1" }),
+        open(2, 500, { feeKind: "registration", studentNumber: "S-1" }),
+      ],
+      { allowCredit: false },
     );
-    expect(
-      suggestAllocation(money(100, "SAR"), list).allocations[0]?.chargeId,
-    ).toBe(id(4));
+    expect(plan.allocations[0]).toEqual({ chargeId: id(2), amountMinor: 500 });
   });
-  it("rejects negative amounts", () => {
-    expect(() => suggestAllocation(money(-1, "SAR"), open)).toThrow(RangeError);
+
+  it("rejects a surplus or turns it into credit, depending on the policy", () => {
+    const charges = [open(1, 1000)];
+    expect(() =>
+      allocatePayment(1500, charges, { allowCredit: false }),
+    ).toThrow(PAYMENT_EXCEEDS_BALANCE);
+    const plan = allocatePayment(1500, charges, { allowCredit: true });
+    expect(plan.allocations).toEqual([{ chargeId: id(1), amountMinor: 1000 }]);
+    expect(plan.creditMinor).toBe(500);
+  });
+
+  it("never mixes currencies", () => {
+    expect(() =>
+      allocatePayment(100, [open(1, 50), open(2, 50, { currency: "USD" })], {
+        allowCredit: false,
+      }),
+    ).toThrow(FinanceInvariantError);
   });
 });
 
-describe("validateAllocation", () => {
-  const open = openChargesOf(
-    [charge(1, 5000, "2026-09-01"), charge(2, 5000, "2026-10-01")],
-    [],
-    [],
-  );
-  it("accepts a valid manual split", () => {
+describe("cumulative schedule", () => {
+  const lines = [
+    { dueDate: "2026-09-01", amountMinor: 2000, label: "الدفعة 1" },
+    { dueDate: "2026-11-01", amountMinor: 2000, label: "الدفعة 2" },
+    { dueDate: "2027-01-01", amountMinor: 2000, label: "الدفعة 3" },
+  ];
+
+  it("no overdue before the first date", () => {
+    const st = scheduleStatus(lines, 6000, 0, "2026-08-31");
+    expect(st.overdueMinor).toBe(0);
+    expect(st.lines.map((l) => l.state)).toEqual([
+      "upcoming",
+      "upcoming",
+      "upcoming",
+    ]);
+  });
+
+  it("overdue = expected up to today - paid up to today", () => {
+    const st = scheduleStatus(lines, 6000, 2500, "2026-11-15");
+    expect(st.expectedToDateMinor).toBe(4000);
+    expect(st.overdueMinor).toBe(1500);
+    expect(st.lines.map((l) => l.state)).toEqual([
+      "paid",
+      "overdue",
+      "upcoming",
+    ]);
+    expect(st.lines[1]?.coveredMinor).toBe(500);
+  });
+
+  it("a payment ahead of the schedule covers coming lines (partial, not overdue)", () => {
+    const st = scheduleStatus(lines, 6000, 3000, "2026-10-01");
+    expect(st.overdueMinor).toBe(0);
+    expect(st.lines.map((l) => l.state)).toEqual([
+      "paid",
+      "partial",
+      "upcoming",
+    ]);
+  });
+
+  it("a schedule that does not cover the net leaves an unscheduled part", () => {
+    const summary = familyAccountSummary(
+      {
+        charges: [charge(1, 8000)],
+        adjustments: [],
+        allocations: [],
+        schedules: [{ academicYearId: YEAR, currency: "SAR", lines }],
+      },
+      "2026-09-15",
+    );
+    expect(summary[0]).toMatchObject({
+      netMinor: 8000,
+      scheduledMinor: 6000,
+      unscheduledMinor: 2000,
+      overdueMinor: 2000,
+      hasSchedule: true,
+    });
+  });
+
+  it("no schedule: no overdue, only a remaining balance", () => {
+    const [s] = familyAccountSummary(
+      {
+        charges: [charge(1, 8000)],
+        adjustments: [],
+        allocations: [alloc(1, 1000)],
+        schedules: [],
+      },
+      "2027-06-01",
+    );
+    expect(s).toMatchObject({
+      remainingMinor: 7000,
+      overdueMinor: 0,
+      unscheduledMinor: 0,
+      hasSchedule: false,
+    });
+    expect(familyStanding(s ? [s] : [])).toBe("remaining");
+  });
+
+  it("counts only payments received up to the date", () => {
+    const [s] = familyAccountSummary(
+      {
+        charges: [charge(1, 6000)],
+        adjustments: [],
+        allocations: [
+          alloc(1, 2000, "2026-09-01"),
+          alloc(1, 2000, "2026-12-01"),
+        ],
+        schedules: [{ academicYearId: YEAR, currency: "SAR", lines }],
+      },
+      "2026-11-15",
+    );
+    expect(s?.paidMinor).toBe(4000);
+    expect(s?.overdueMinor).toBe(2000);
+  });
+
+  it("lines beyond the net are trimmed (a discount after the schedule)", () => {
+    const st = scheduleStatus(lines, 5000, 0, "2027-02-01");
+    expect(st.lines.map((l) => l.effectiveMinor)).toEqual([2000, 2000, 1000]);
+    expect(st.overdueMinor).toBe(5000);
+  });
+
+  it("standing", () => {
+    const base = { netMinor: 100, remainingMinor: 0, overdueMinor: 0 };
+    expect(familyStanding([])).toBe("none");
+    expect(familyStanding([base])).toBe("paid");
+    expect(
+      familyStanding([{ ...base, remainingMinor: 10, overdueMinor: 10 }]),
+    ).toBe("overdue");
+  });
+});
+
+describe("suggestSchedule / reschedule", () => {
+  it("equal lines, the rounding remainder on the last", () => {
+    const lines = suggestSchedule(10001, "installments", 3, 1, "2026-09-30");
+    expect(lines.map((l) => l.amountMinor)).toEqual([3333, 3333, 3335]);
+    expect(lines.map((l) => l.dueDate)).toEqual([
+      "2026-09-30",
+      "2026-10-30",
+      "2026-11-30",
+    ]);
+    expect(suggestSchedule(500, "single", 5, 1, "2026-09-01")).toHaveLength(1);
+    expect(suggestSchedule(500, "none", 5, 1, "2026-09-01")).toEqual([]);
+  });
+
+  it("addMonths clamps to the month's end", () => {
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
+    expect(addMonths("2026-11-15", 3)).toBe("2027-02-15");
+  });
+
+  it("keeps the covered part and spreads the rest over new dates", () => {
+    const lines = suggestSchedule(6000, "installments", 3, 2, "2026-09-01");
+    const next = rescheduleRemaining(lines, 9000, 2500, [
+      "2026-12-01",
+      "2027-01-01",
+      "2027-02-01",
+    ]);
+    expect(next.map((l) => [l.dueDate, l.amountMinor])).toEqual([
+      ["2026-09-01", 2000],
+      ["2026-11-01", 500],
+      ["2026-12-01", 2166],
+      ["2027-01-01", 2166],
+      ["2027-02-01", 2168],
+    ]);
+    expect(next.reduce((s, l) => s + l.amountMinor, 0)).toBe(9000);
+  });
+
+  it("coming dates are the uncovered future lines", () => {
+    const lines = suggestSchedule(6000, "installments", 3, 2, "2026-09-01");
+    expect(comingDates(lines, 6000, 2000, "2026-10-01")).toEqual([
+      "2026-11-01",
+      "2027-01-01",
+    ]);
+    expect(comingDates([], 0, 0, "2026-10-01")).toEqual(["2026-11-01"]);
+  });
+});
+
+describe("discounts", () => {
+  it("converts a percent with half-up rounding", () => {
+    expect(percentOf(333, 12.5)).toBe(42); // 41.625
+    expect(percentOf(1000, 10)).toBe(100);
+    expect(percentOf(105, 10)).toBe(11); // 10.5 -> 11
+    expect(percentOf(1234567, 33.33)).toBe(411481); // 411480.17...
+    expect(presetAmount({ type: "percent", value: 10 }, 1205)).toBe(-121);
+    expect(presetAmount({ type: "amount", value: 5000 }, 3000)).toBe(-3000);
+  });
+
+  it("a discount may not take the charge below zero", () => {
     expect(() =>
-      validateAllocation(
-        money(6000, "SAR"),
-        [alloc(2, 5000), alloc(1, 1000)],
-        open,
-      ),
+      validateAdjustment({
+        chargeNetMinor: 1000,
+        familyNetMinor: 5000,
+        familyPaidMinor: 0,
+        amountMinor: -1500,
+        refundPolicy: "family_credit",
+      }),
+    ).toThrow(ADJUSTMENT_EXCEEDS_NET);
+  });
+
+  it("is checked on the family: paid money moves to siblings", () => {
+    const base = {
+      chargeNetMinor: 1000,
+      familyNetMinor: 5000,
+      familyPaidMinor: 4500,
+    } as const;
+    // The charge is fully paid, but the family still owes 500: a 500 discount fits.
+    expect(() =>
+      validateAdjustment({ ...base, amountMinor: -500, refundPolicy: "none" }),
+    ).not.toThrow();
+    expect(() =>
+      validateAdjustment({ ...base, amountMinor: -600, refundPolicy: "none" }),
+    ).toThrow(ADJUSTMENT_EXCEEDS_FAMILY_PAID);
+    expect(() =>
+      validateAdjustment({
+        ...base,
+        amountMinor: -600,
+        refundPolicy: "family_credit",
+      }),
     ).not.toThrow();
   });
-  it("rejects over-allocating the payment", () => {
+
+  it("cancellation follows the same family rule", () => {
+    const c = {
+      chargeNetMinor: 1000,
+      familyNetMinor: 3000,
+      familyPaidMinor: 2500,
+      alreadyCancelled: false,
+    };
     expect(() =>
-      validateAllocation(money(1000, "SAR"), [alloc(1, 2000)], open),
-    ).toThrow();
+      validateChargeCancellation({ ...c, refundPolicy: "none" }),
+    ).toThrow(CANCEL_EXCEEDS_FAMILY_PAID);
+    expect(() =>
+      validateChargeCancellation({ ...c, refundPolicy: "manual" }),
+    ).not.toThrow();
   });
-  it("rejects over-allocating a charge", () => {
-    expect(() =>
-      validateAllocation(money(9000, "SAR"), [alloc(1, 6000)], open),
-    ).toThrow();
-  });
-  it("rejects applying to the same charge twice", () => {
-    expect(() =>
-      validateAllocation(
-        money(9000, "SAR"),
-        [alloc(1, 100), alloc(1, 100)],
-        open,
+
+  it("suggests the most specific sibling preset, never for the eldest", () => {
+    const children = [
+      { studentId: id(1), birthDate: "2014-01-01" },
+      { studentId: id(2), birthDate: "2016-01-01" },
+      { studentId: id(3), birthDate: "2018-01-01" },
+    ];
+    const presets = [
+      {
+        id: id(50),
+        type: "percent" as const,
+        currency: null,
+        siblingOrderAtLeast: 2,
+        archivedAt: null,
+      },
+      {
+        id: id(51),
+        type: "percent" as const,
+        currency: null,
+        siblingOrderAtLeast: 3,
+        archivedAt: null,
+      },
+      {
+        id: id(52),
+        type: "amount" as const,
+        currency: "USD",
+        siblingOrderAtLeast: 2,
+        archivedAt: null,
+      },
+      {
+        id: id(53),
+        type: "percent" as const,
+        currency: null,
+        siblingOrderAtLeast: null,
+        archivedAt: null,
+      },
+    ];
+    expect(siblingOrder(children, id(3))).toBe(3);
+    expect(
+      suggestDiscounts(
+        { children },
+        { studentId: id(1), currency: "SAR" },
+        presets,
       ),
-    ).toThrow();
+    ).toEqual([]);
+    expect(
+      suggestDiscounts(
+        { children },
+        { studentId: id(2), currency: "SAR" },
+        presets,
+      ),
+    ).toEqual([id(50)]);
+    expect(
+      suggestDiscounts(
+        { children },
+        { studentId: id(3), currency: "SAR" },
+        presets,
+      ),
+    ).toEqual([id(51)]);
+  });
+});
+
+describe("planRebalance", () => {
+  const at = (n: number) => `2026-09-0${n}T10:00:00+03:00`;
+  const row = (
+    n: number,
+    payment: number,
+    chargeN: number,
+    amount: number,
+    t = 1,
+  ): AllocationRow => ({
+    id: id(100 + n),
+    paymentId: id(200 + payment),
+    chargeId: id(chargeN),
+    amountMinor: amount,
+    reversesAllocationId: null,
+    createdAt: at(t),
+  });
+  const key = (n: number, netMinor: number, studentNumber = `S-${n}`) => ({
+    chargeId: id(n),
+    kind: "fee" as const,
+    chargedOn: "2026-08-25",
+    studentNumber,
+    feeKind: "tuition" as const,
+    netMinor,
+  });
+
+  // Child 1 fully paid (3000 by payment A); child 2 owes 2000 of 3000.
+  const input = {
+    charges: [key(1, 2000), key(2, 3000)],
+    allocations: [row(1, 1, 1, 3000, 1), row(2, 2, 2, 1000, 2)],
+    payments: [
+      { id: id(201), receivedOn: "2026-09-01", amountMinor: 3000 },
+      { id: id(202), receivedOn: "2026-09-02", amountMinor: 1000 },
+    ],
+    consumeCredit: false,
+  };
+
+  it("moves the excess of a discounted charge to a sibling's charge", () => {
+    // Child 1 got a 1000 discount: 1000 of payment A moves to child 2.
+    const plan = planRebalance(input);
+    expect(plan.reversals).toEqual([
+      {
+        allocationId: id(101),
+        paymentId: id(201),
+        chargeId: id(1),
+        amountMinor: 1000,
+      },
+    ]);
+    expect(plan.allocations).toEqual([
+      { paymentId: id(201), chargeId: id(2), amountMinor: 1000 },
+    ]);
+    expect(plan.excessMinor).toBe(0);
+  });
+
+  it("is deterministic: the same state gives the same plan", () => {
+    const shuffled = {
+      ...input,
+      charges: [...input.charges].reverse(),
+      allocations: [...input.allocations].reverse(),
+      payments: [...input.payments].reverse(),
+    };
+    expect(planRebalance(shuffled)).toEqual(planRebalance(input));
+    expect(planRebalance(input)).toEqual(planRebalance(input));
+  });
+
+  it("reports what nothing can absorb", () => {
+    const plan = planRebalance({
+      ...input,
+      charges: [key(1, 0), key(2, 1000)],
+    });
+    expect(plan.excessMinor).toBe(3000);
+    expect(plan.allocations).toEqual([]);
+  });
+
+  it("consumes family credit on new charges when asked", () => {
+    const plan = planRebalance({
+      charges: [key(1, 3000), key(3, 2000, "S-9")],
+      allocations: [row(1, 1, 1, 3000)],
+      payments: [{ id: id(201), receivedOn: "2026-09-01", amountMinor: 4000 }],
+      consumeCredit: true,
+    });
+    expect(plan.allocations).toEqual([
+      { paymentId: id(201), chargeId: id(3), amountMinor: 1000 },
+    ]);
+    const without = planRebalance({
+      charges: [key(1, 3000), key(3, 2000, "S-9")],
+      allocations: [row(1, 1, 1, 3000)],
+      payments: [{ id: id(201), receivedOn: "2026-09-01", amountMinor: 4000 }],
+      consumeCredit: false,
+    });
+    expect(without.allocations).toEqual([]);
+  });
+
+  it("reverses newest allocations first and counts earlier reversals", () => {
+    const rows = [
+      row(1, 1, 1, 1000, 1),
+      row(2, 2, 1, 1000, 2),
+      { ...row(3, 2, 1, -400, 3), reversesAllocationId: id(102) },
+    ];
+    const plan = planRebalance({
+      charges: [key(1, 1000), key(2, 5000)],
+      allocations: rows,
+      payments: [
+        { id: id(201), receivedOn: "2026-09-01", amountMinor: 1000 },
+        { id: id(202), receivedOn: "2026-09-02", amountMinor: 1000 },
+      ],
+      consumeCredit: false,
+    });
+    // Paid 1600 on a 1000 net: 600 reversed from the newest (only 600 left on it).
+    expect(plan.reversals).toEqual([
+      {
+        allocationId: id(102),
+        paymentId: id(202),
+        chargeId: id(1),
+        amountMinor: 600,
+      },
+    ]);
+    expect(plan.allocations).toEqual([
+      { paymentId: id(202), chargeId: id(2), amountMinor: 600 },
+    ]);
   });
 });
