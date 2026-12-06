@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAddDiscount, useDiscountPresets } from "@/hooks/queries";
-import { percentOf, suggestDiscounts } from "@/shared/finance";
+import { percentOf } from "@/shared/finance";
 import { adjustmentKindLabels } from "@/shared/labels";
 import { money } from "@/shared/money";
 import {
@@ -110,19 +110,14 @@ export function AddDiscountSheet({
     (p) =>
       p.archivedAt === null && (p.type === "percent" || p.currency === cur),
   );
-  const suggested =
-    selected?.charge.studentId != null
-      ? suggestDiscounts(
-          {
-            children: family.children.map((c) => ({
-              studentId: c.id,
-              birthDate: c.birthDate,
-            })),
-          },
-          { studentId: selected.charge.studentId, currency: cur },
-          active,
-        )
-      : [];
+  // The family's open sibling alerts for this child (policy order, DEC-027).
+  const suggested = family.discountAlerts
+    .filter(
+      (al) =>
+        al.studentId === selected?.charge.studentId &&
+        active.some((p) => p.id === al.presetId),
+    )
+    .map((al) => al.presetId);
   const amount =
     selected === undefined
       ? 0

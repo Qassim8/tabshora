@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CurrencyCode } from "./schemas";
 import {
   ADJUSTMENT_EXCEEDS_FAMILY_PAID,
   ADJUSTMENT_EXCEEDS_NET,
@@ -18,6 +19,7 @@ import {
   rescheduleRemaining,
   scheduleStatus,
   siblingOrder,
+  siblingDiscountAlerts,
   suggestDiscounts,
   suggestSchedule,
   validateAdjustment,
@@ -400,11 +402,12 @@ describe("discounts", () => {
   });
 
   it("suggests the most specific sibling preset, never for the eldest", () => {
-    const children = [
-      { studentId: id(1), birthDate: "2014-01-01" },
-      { studentId: id(2), birthDate: "2016-01-01" },
-      { studentId: id(3), birthDate: "2018-01-01" },
-    ];
+    const children = [1, 2, 3].map((n) => ({
+      studentId: id(n),
+      studentNumber: `S-${n}`,
+      birthDate: `20${12 + 2 * n}-01-01`,
+      firstEnrolledOn: "2024-09-01",
+    }));
     const presets = [
       {
         id: id(50),
@@ -435,12 +438,13 @@ describe("discounts", () => {
         archivedAt: null,
       },
     ];
-    expect(siblingOrder(children, id(3))).toBe(3);
+    expect(siblingOrder(children, id(3), "age")).toBe(3);
     expect(
       suggestDiscounts(
         { children },
         { studentId: id(1), currency: "SAR" },
         presets,
+        "age",
       ),
     ).toEqual([]);
     expect(
@@ -448,6 +452,7 @@ describe("discounts", () => {
         { children },
         { studentId: id(2), currency: "SAR" },
         presets,
+        "age",
       ),
     ).toEqual([id(50)]);
     expect(
@@ -455,8 +460,91 @@ describe("discounts", () => {
         { children },
         { studentId: id(3), currency: "SAR" },
         presets,
+        "age",
       ),
     ).toEqual([id(51)]);
+  });
+
+  /** Three children enrolled in 2023; the eldest of all enrolled fourth. */
+  const family = [
+    { n: 1, birth: "2014-05-01", since: "2023-09-01", num: "1002" },
+    { n: 2, birth: "2016-05-01", since: "2023-09-01", num: "1010" },
+    { n: 3, birth: "2018-05-01", since: "2024-09-01", num: "1001" },
+    { n: 4, birth: "2012-05-01", since: "2026-09-01", num: "1003" },
+  ].map((c) => ({
+    studentId: id(c.n),
+    studentNumber: c.num,
+    birthDate: c.birth,
+    firstEnrolledOn: c.since,
+  }));
+
+  it("enrollment order: the child enrolled fourth is the fourth, even the eldest", () => {
+    expect(siblingOrder(family, id(4), "enrollment")).toBe(4);
+    expect(siblingOrder(family, id(4), "age")).toBe(1);
+    // Same first enrollment: the student number breaks the tie (numerically).
+    expect(siblingOrder(family, id(1), "enrollment")).toBe(1);
+    expect(siblingOrder(family, id(2), "enrollment")).toBe(2);
+    expect(siblingOrder(family, id(3), "enrollment")).toBe(3);
+  });
+
+  describe("sibling discount alerts", () => {
+    const presets = [
+      {
+        id: id(60),
+        type: "percent" as const,
+        currency: null,
+        siblingOrderAtLeast: 2,
+        archivedAt: null,
+      },
+      {
+        id: id(61),
+        type: "percent" as const,
+        currency: null,
+        siblingOrderAtLeast: 4,
+        archivedAt: null,
+      },
+    ];
+    // Before the fourth: child 2 holds the 2nd-child preset, 3 holds none yet.
+    const withFees = family.map((c) => ({
+      ...c,
+      currency: "SAR" as CurrencyCode | null,
+      appliedPresetIds: c.studentId === id(2) ? [id(60)] : [],
+    }));
+
+    it("age order: an elder child enrolled fourth puts the alert on a younger one", () => {
+      const alerts = siblingDiscountAlerts(withFees, presets, "age", []);
+      // Ages: 4,1,2,3 → child 1 is now 2nd, child 3 is now 4th.
+      expect(alerts).toEqual([
+        { studentId: id(1), presetId: id(60), order: 2 },
+        { studentId: id(3), presetId: id(61), order: 4 },
+      ]);
+    });
+
+    it("enrollment order: no alert for children already enrolled", () => {
+      const alerts = siblingDiscountAlerts(
+        withFees.map((c) =>
+          c.studentId === id(3) ? { ...c, appliedPresetIds: [id(60)] } : c,
+        ),
+        presets,
+        "enrollment",
+        [],
+      );
+      expect(alerts).toEqual([
+        { studentId: id(4), presetId: id(61), order: 4 },
+      ]);
+    });
+
+    it("skips a dismissed suggestion and a child without fees", () => {
+      const alerts = siblingDiscountAlerts(
+        withFees.map((c) =>
+          c.studentId === id(3) ? { ...c, currency: null } : c,
+        ),
+        presets,
+        "age",
+        [{ studentId: id(1), presetId: id(60) }],
+      );
+      expect(alerts).toEqual([]);
+    });
   });
 });
 

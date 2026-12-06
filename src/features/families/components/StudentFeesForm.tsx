@@ -12,6 +12,7 @@ import { Notice } from "@/components/ui/notice";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { presetAmount } from "@/shared/finance";
+import { siblingPositionText } from "@/shared/labels";
 import { money } from "@/shared/money";
 import type { StudentFeesDraft } from "@/shared/schemas";
 import {
@@ -19,6 +20,7 @@ import {
   targetItem,
   type FeesFormValues,
 } from "../hooks/useStudentFeesForm";
+import { DiscountAlerts } from "./DiscountAlerts";
 
 const scheduleText = (d: StudentFeesDraft["defaultSchedule"]) =>
   d.mode === "none"
@@ -124,9 +126,9 @@ export function StudentFeesFields({
             خصومات مقترحة
           </h3>
           <p className="text-small text-muted-foreground">
-            ترتيب الطالب بين أبناء الأسرة المسجلين حسب العمر:{" "}
-            <span className="tabular">{draft.siblingOrder}</span>. الاقتراح لا
-            يُطبَّق إلا إذا اخترته.
+            الترتيب:{" "}
+            {siblingPositionText(draft.siblingOrder, draft.siblingOrderBy)}.
+            الاقتراح لا يُطبَّق إلا إذا اخترته.
           </p>
           {!draft.canGrantDiscount && (
             <Notice tone="info">
@@ -174,6 +176,21 @@ export function StudentFeesFields({
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {draft.familyAccountId !== null && draft.otherAlerts.length > 0 && (
+        <section className="grid gap-3" aria-labelledby={`${formId}-alerts`}>
+          <h3 id={`${formId}-alerts`} className="font-medium">
+            خصومات لأبناء آخرين في الأسرة
+          </h3>
+          <DiscountAlerts
+            alerts={draft.otherAlerts}
+            familyAccountId={draft.familyAccountId}
+            academicYearId={draft.academicYearId}
+            orderBy={draft.siblingOrderBy}
+            canGrant={draft.canGrantDiscount}
+          />
         </section>
       )}
 

@@ -107,4 +107,78 @@ describe("families pages", () => {
     await user.click(await screen.findByRole("button", { name: "تطبيق" }));
     await waitFor(() => expect(ids.every(charged)).toBe(true));
   });
+  it("age order: alerts a younger child after an elder enrolls; «تجاهل» is remembered", async () => {
+    const user = userEvent.setup();
+    const db = seed.db;
+    const familyId = seed.scenarios.families.threeKids;
+    const family = db.familyAccounts.find((f) => f.id === familyId);
+    const kids = db.studentGuardians
+      .filter((l) => l.guardianId === family?.guardianId && l.isPayer)
+      .map((l) => l.studentId);
+    // The first-enrolled child has no sibling discount; make it the eldest…
+    const first = kids.find(
+      (k) =>
+        !db.chargeAdjustments.some(
+          (a) =>
+            a.presetId !== null &&
+            db.charges.some((c) => c.id === a.chargeId && c.studentId === k),
+        ),
+    );
+    const st = db.students.find((s) => s.id === first);
+    const enr = db.enrollments.find(
+      (e) => e.studentId === first && e.status === "active",
+    );
+    const link = db.studentGuardians.find(
+      (l) => l.studentId === first && l.isPayer,
+    );
+    if (!st || !enr || !link) throw new Error("seed: no first child");
+    st.birthDate = "2009-01-01";
+    // …then enroll an even older one under the age order.
+    db.school.financePolicy.siblingOrderBy = "age";
+    const elder = crypto.randomUUID();
+    db.students.push({
+      ...st,
+      id: elder,
+      studentNumber: "S-99999",
+      birthDate: "2008-01-01",
+    });
+    db.enrollments.push({ ...enr, id: crypto.randomUUID(), studentId: elder });
+    db.studentGuardians.push({
+      ...link,
+      id: crypto.randomUUID(),
+      studentId: elder,
+    });
+
+    const view = show(`/families/${familyId}`);
+    const alerts = await screen.findByRole("list", {
+      name: "تنبيهات خصم الإخوة",
+    });
+    expect(
+      within(alerts).getByText(
+        new RegExp(`الأسرة مؤهلة لخصم .* على ${st.fullName}`),
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(alerts).getByText(/الابن الثاني في الأسرة \(حسب العمر\)/),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(alerts).getByRole("button", { name: /^تجاهل/ }),
+      ).toBeEnabled(),
+    );
+    await user.click(within(alerts).getByRole("button", { name: /^تجاهل/ }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("list", { name: "تنبيهات خصم الإخوة" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(db.discountSuggestionDismissals).toHaveLength(1);
+
+    view.unmount();
+    show(`/families/${familyId}`);
+    expect(await screen.findByText("جدول الدفعات")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "تنبيهات خصم الإخوة" }),
+    ).not.toBeInTheDocument();
+  });
 });

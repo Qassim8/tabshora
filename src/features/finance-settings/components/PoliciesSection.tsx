@@ -12,10 +12,15 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Switch } from "@/components/ui/switch";
 import { useUpdateFinancePolicy } from "@/hooks/queries";
-import { refundPolicyLabels, withdrawalPolicyLabels } from "@/shared/labels";
+import {
+  refundPolicyLabels,
+  siblingOrderByLabels,
+  withdrawalPolicyLabels,
+} from "@/shared/labels";
 import {
   FinancePolicy,
   RefundPolicy,
+  SiblingOrderBy,
   WithdrawalPolicy,
 } from "@/shared/schemas";
 
@@ -33,6 +38,12 @@ const refundHelp: Record<RefundPolicy, string> = {
   family_credit:
     "الزائد يصبح رصيداً للأسرة يُستخدم تلقائياً على رسوم أبنائها القادمة.",
 };
+const siblingOrderHelp: Record<SiblingOrderBy, string> = {
+  enrollment:
+    "الابن الرابع هو رابع من سُجِّل من أبناء الأسرة في المدرسة (بأول تسجيل لكل ابن)، وعند التساوي برقم الطالب.",
+  age: "الابن الرابع هو الرابع عمراً من الأكبر؛ تسجيل ابن أكبر لاحقاً قد يجعل الخصم مستحقاً لأخ مسجل من قبل، فيظهر تنبيه في حساب الأسرة.",
+};
+
 const scheduleModes = [
   {
     value: "installments",
@@ -192,6 +203,30 @@ export function PoliciesSection({
                     );
                   })}
                 </ul>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="siblingOrderBy"
+              label="ترتيب الأبناء لخصم الإخوة"
+              render={({ field, a11y }) => (
+                <RadioGroup
+                  {...a11y}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  className="grid gap-2"
+                >
+                  {SiblingOrderBy.options.map((o) => (
+                    <Choice
+                      key={o}
+                      id={`${formId}-o-${o}`}
+                      value={o}
+                      label={siblingOrderByLabels[o]}
+                      help={siblingOrderHelp[o]}
+                    />
+                  ))}
+                </RadioGroup>
               )}
             />
 

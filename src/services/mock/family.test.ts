@@ -641,3 +641,159 @@ describe("fees draft", () => {
     expect(preset?.siblingOrderAtLeast).toBe(3);
   });
 });
+
+describe("sibling order policy and discount alerts (DEC-027)", () => {
+  /** A new child of the family, enrolled today in a sibling's section. */
+  const addChild = (familyId: Id, birthDate: string) => {
+    const kid = childrenOfFamily(db, must(familyId))[0];
+    const st = db.students.find((s) => s.id === kid);
+    const enr = db.enrollments.find(
+      (e) =>
+        e.studentId === kid &&
+        e.academicYearId === year() &&
+        e.status === "active",
+    );
+    const link = db.studentGuardians.find(
+      (l) => l.studentId === kid && l.isPayer,
+    );
+    if (!st || !enr || !link) throw new Error("seed: no sibling to copy");
+    const id = crypto.randomUUID();
+    db.students.push({ ...st, id, studentNumber: "S-99999", birthDate });
+    db.enrollments.push({
+      ...enr,
+      id: crypto.randomUUID(),
+      studentId: id,
+      startDate: SEED_TODAY,
+    });
+    db.studentGuardians.push({
+      ...link,
+      id: crypto.randomUUID(),
+      studentId: id,
+    });
+    return id;
+  };
+  /** Gives the new child its tuition (no discount) through the service. */
+  const chargeTuition = async (studentId: Id) => {
+    const draft = await svc.finance.getStudentFeesDraft(studentId, year());
+    const tuition = draft.items.find((i) => i.kind === "tuition");
+    if (!tuition) throw new Error("no tuition item");
+    await svc.finance.setStudentFees({
+      studentId,
+      enrollmentId: draft.enrollmentId,
+      items: [{ feeItemId: tuition.feeItemId, amountMinor: 1000000 }],
+      discounts: [],
+      schedule: "keep",
+    });
+  };
+
+  it("the seed families have no alert under the default (enrollment) order", async () => {
+    expect(db.school.financePolicy.siblingOrderBy).toBe("enrollment");
+    const detail = await svc.finance.getFamily(fam().threeKids, year());
+    expect(detail.discountAlerts).toEqual([]);
+  });
+
+  it("enrollment order: the child enrolled fourth is the fourth, even the eldest", async () => {
+    const eldest = addChild(fam().threeKids, "2008-01-01");
+    const draft = await svc.finance.getStudentFeesDraft(eldest, year());
+    expect(draft.siblingOrder).toBe(4);
+    expect(draft.siblingOrderBy).toBe("enrollment");
+    expect(draft.suggestedPresetIds).toHaveLength(1);
+    expect(draft.otherAlerts).toEqual([]);
+  });
+
+  it("age order: an elder child enrolled fourth shows the alert on a younger one; dismissing it does not repeat", async () => {
+    db.school.financePolicy.siblingOrderBy = "age";
+    const kids = childrenOfFamily(db, must(fam().threeKids));
+    // Under enrollment the seed gave no sibling preset to the first child.
+    const first = kids.find(
+      (k) =>
+        !db.chargeAdjustments.some(
+          (a) =>
+            a.presetId !== null &&
+            db.charges.some((c) => c.id === a.chargeId && c.studentId === k),
+        ),
+    );
+    if (!first) throw new Error("seed: no child without a sibling discount");
+    // Make it the eldest of the three, then enroll an even older one.
+    const st = db.students.find((s) => s.id === first);
+    if (!st) throw new Error("no student");
+    st.birthDate = "2009-01-01";
+    const elder = addChild(fam().threeKids, "2008-01-01");
+
+    const draft = await svc.finance.getStudentFeesDraft(elder, year());
+    expect(draft.siblingOrder).toBe(1);
+    expect(draft.suggestedPresetIds).toEqual([]);
+    expect(draft.otherAlerts.map((a) => [a.studentId, a.order])).toEqual([
+      [first, 2],
+    ]);
+    await chargeTuition(elder);
+
+    const detail = await svc.finance.getFamily(fam().threeKids, year());
+    const alert = detail.discountAlerts[0];
+    expect(detail.discountAlerts).toHaveLength(1);
+    expect(alert?.studentId).toBe(first);
+    if (!alert) return;
+
+    const input = {
+      familyAccountId: fam().threeKids,
+      academicYearId: year(),
+      studentId: alert.studentId,
+      presetId: alert.presetId,
+    };
+    const audits = db.auditLogs.length;
+    await svc.finance.dismissSuggestedDiscount(input);
+    expect(
+      db.auditLogs
+        .slice(audits)
+        .filter((a) => a.action === "discount_suggestion.dismiss"),
+    ).toHaveLength(1);
+    expect(
+      (await svc.finance.getFamily(fam().threeKids, year())).discountAlerts,
+    ).toEqual([]);
+    expect(
+      (await svc.finance.getStudentFeesDraft(elder, year())).otherAlerts,
+    ).toEqual([]);
+    await expectCode(svc.finance.dismissSuggestedDiscount(input), "conflict");
+  });
+
+  it("applies an alert's preset on the child's tuition, with the discount rights", async () => {
+    db.school.financePolicy.siblingOrderBy = "age";
+    const kids = childrenOfFamily(db, must(fam().threeKids));
+    const first = kids.find(
+      (k) =>
+        !db.chargeAdjustments.some(
+          (a) =>
+            a.presetId !== null &&
+            db.charges.some((c) => c.id === a.chargeId && c.studentId === k),
+        ),
+    );
+    const st = db.students.find((s) => s.id === first);
+    if (!first || !st) throw new Error("seed: no child without a discount");
+    st.birthDate = "2009-01-01";
+    await chargeTuition(addChild(fam().threeKids, "2008-01-01"));
+    const [alert] = (await svc.finance.getFamily(fam().threeKids, year()))
+      .discountAlerts;
+    if (!alert) throw new Error("no alert");
+    const input = {
+      familyAccountId: fam().threeKids,
+      academicYearId: year(),
+      studentId: alert.studentId,
+      presetId: alert.presetId,
+    };
+
+    as("teacher");
+    await expectCode(svc.finance.applySuggestedDiscount(input), "forbidden");
+    as("owner");
+    const row = await svc.finance.applySuggestedDiscount(input);
+    expect(row.presetId).toBe(alert.presetId);
+    expect(row.reason).toContain("الابن الثاني في الأسرة (حسب العمر)");
+    const charge = db.charges.find((c) => c.id === row.chargeId);
+    expect(charge?.studentId).toBe(first);
+    expect(db.feeItems.find((f) => f.id === charge?.feeItemId)?.kind).toBe(
+      "tuition",
+    );
+    expect(
+      (await svc.finance.getFamily(fam().threeKids, year())).discountAlerts,
+    ).toEqual([]);
+  });
+});

@@ -37,6 +37,13 @@ export const DefaultSchedule = z.object({
 });
 export type DefaultSchedule = z.infer<typeof DefaultSchedule>;
 
+/**
+ * Who is "the Nth child" for sibling discounts: enrollment = by each child's
+ * first enrollment in the school (ties by student number); age = eldest first.
+ */
+export const SiblingOrderBy = z.enum(["enrollment", "age"]);
+export type SiblingOrderBy = z.infer<typeof SiblingOrderBy>;
+
 export const FinancePolicy = z.object({
   /** keep_full: a withdrawn child's remaining stays family debt. */
   withdrawalPolicy: WithdrawalPolicy,
@@ -49,6 +56,7 @@ export const FinancePolicy = z.object({
   discountGrantRoles: z.array(z.string().regex(/^[a-z_]+$/)).min(1),
   allowOpeningBalance: z.boolean(),
   defaultSchedule: DefaultSchedule,
+  siblingOrderBy: SiblingOrderBy,
 });
 export type FinancePolicy = z.infer<typeof FinancePolicy>;
 
@@ -58,6 +66,7 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicy = {
   discountGrantRoles: ["owner", "accountant"],
   allowOpeningBalance: true,
   defaultSchedule: { mode: "installments", count: 5, intervalMonths: 1 },
+  siblingOrderBy: "enrollment",
 };
 
 export const SchoolSettings = z.object({

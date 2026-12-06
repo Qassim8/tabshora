@@ -281,6 +281,31 @@ export const DiscountPresetInput = DiscountPreset.pick({
 );
 export type DiscountPresetInput = z.infer<typeof DiscountPresetInput>;
 
+/**
+ * A sibling-discount suggestion the user chose to ignore for a child in a
+ * year (DEC-027), so the family alert does not come back.
+ */
+export const DiscountSuggestionDismissal = z.object({
+  id: Id,
+  familyAccountId: Id,
+  studentId: Id,
+  presetId: Id,
+  academicYearId: Id,
+  ...auditFields,
+});
+export type DiscountSuggestionDismissal = z.infer<
+  typeof DiscountSuggestionDismissal
+>;
+
+/** Apply or ignore one family discount alert. */
+export const DiscountSuggestionInput = DiscountSuggestionDismissal.pick({
+  familyAccountId: true,
+  studentId: true,
+  presetId: true,
+  academicYearId: true,
+});
+export type DiscountSuggestionInput = z.infer<typeof DiscountSuggestionInput>;
+
 /* ---------- student fees agreement ---------- */
 
 /** Yearly fee items of one student (pre-filled from the price list, editable). */

@@ -4,6 +4,7 @@ import type {
   WithdrawalReason,
   WithdrawalPolicy,
   RefundPolicy,
+  SiblingOrderBy,
   AdjustmentKind,
   AttendanceStatus,
   ChargeStatus,
@@ -177,6 +178,30 @@ export const refundPolicyLabels: Record<RefundPolicy, string> = {
   manual: "استرداد يدوي",
   family_credit: "رصيد للأسرة",
 };
+
+export const siblingOrderByLabels: Record<SiblingOrderBy, string> = {
+  enrollment: "حسب ترتيب التسجيل",
+  age: "حسب العمر",
+};
+
+const ORDINALS = [
+  "الأول",
+  "الثاني",
+  "الثالث",
+  "الرابع",
+  "الخامس",
+  "السادس",
+  "السابع",
+  "الثامن",
+  "التاسع",
+  "العاشر",
+];
+
+/** «الابن الرابع في الأسرة (حسب ترتيب التسجيل)» (DEC-027). */
+export function siblingPositionText(order: number, by: SiblingOrderBy): string {
+  const nth = ORDINALS[order - 1] ?? `رقم ${order}`;
+  return `الابن ${nth} في الأسرة (${siblingOrderByLabels[by]})`;
+}
 
 export const attendanceStatusLabels: Record<AttendanceStatus, string> = {
   present: "حاضر",

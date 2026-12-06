@@ -16,6 +16,7 @@ import type {
   CreatePaymentInput,
   DiscountPresetInput,
   FinancePolicy,
+  DiscountSuggestionInput,
   Id,
   OpeningBalanceInput,
   SavePriceListInput,
@@ -128,6 +129,14 @@ export const useSetStudentFees = moneyMutation((input: StudentFeesInput) =>
 );
 export const useAddDiscount = moneyMutation((input: AddDiscountInput) =>
   services.finance.addDiscount(input),
+);
+export const useApplySuggestedDiscount = moneyMutation(
+  (input: DiscountSuggestionInput) =>
+    services.finance.applySuggestedDiscount(input),
+);
+export const useDismissSuggestedDiscount = moneyMutation(
+  (input: DiscountSuggestionInput) =>
+    services.finance.dismissSuggestedDiscount(input),
 );
 export const useCancelCharge = moneyMutation(
   ({ id, input }: { id: Id; input: CancelChargeInput }) =>

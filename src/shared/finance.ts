@@ -19,6 +19,7 @@ import type {
   RefundPolicy,
   ScheduleLine,
   ScheduleMode,
+  SiblingOrderBy,
 } from "./schemas";
 
 /* ---------- inputs ---------- */
@@ -720,32 +721,53 @@ export function familyStanding(
 
 /* ---------- discount suggestions ---------- */
 
-/** 1 = the eldest enrolled child (by birth date, then id). */
+/** What ranks a child among the family's enrolled children. */
+export type SiblingRank = {
+  studentId: Id;
+  studentNumber: string;
+  birthDate: IsoDate;
+  /** Start of the child's first enrollment in the school (any year). */
+  firstEnrolledOn: IsoDate;
+};
+
+/**
+ * 1 = the first child under the policy's order (DEC-027): enrollment = the
+ * earliest first enrollment (ties by student number); age = the eldest.
+ */
 export function siblingOrder(
-  children: readonly { studentId: Id; birthDate: IsoDate }[],
+  children: readonly SiblingRank[],
   studentId: Id,
+  by: SiblingOrderBy,
 ): number {
   const sorted = [...children].sort(
     (a, b) =>
-      a.birthDate.localeCompare(b.birthDate) ||
+      (by === "enrollment"
+        ? a.firstEnrolledOn.localeCompare(b.firstEnrolledOn) ||
+          a.studentNumber.localeCompare(b.studentNumber, "en", {
+            numeric: true,
+          })
+        : a.birthDate.localeCompare(b.birthDate)) ||
       a.studentId.localeCompare(b.studentId),
   );
   return sorted.findIndex((c) => c.studentId === studentId) + 1;
 }
+
+type SuggestablePreset = Pick<
+  DiscountPreset,
+  "id" | "type" | "currency" | "siblingOrderAtLeast" | "archivedAt"
+>;
 
 /**
  * Presets whose sibling rule the student meets; only the most specific rule
  * (the highest N reached). Suggestions only: nothing is applied by itself.
  */
 export function suggestDiscounts(
-  family: { children: readonly { studentId: Id; birthDate: IsoDate }[] },
+  family: { children: readonly SiblingRank[] },
   student: { studentId: Id; currency: CurrencyCode },
-  presets: readonly Pick<
-    DiscountPreset,
-    "id" | "type" | "currency" | "siblingOrderAtLeast" | "archivedAt"
-  >[],
+  presets: readonly SuggestablePreset[],
+  by: SiblingOrderBy,
 ): Id[] {
-  const order = siblingOrder(family.children, student.studentId);
+  const order = siblingOrder(family.children, student.studentId, by);
   if (order < 2) return [];
   const eligible = presets.filter(
     (p) =>
@@ -759,6 +781,47 @@ export function suggestDiscounts(
     .filter((p) => p.siblingOrderAtLeast === best)
     .map((p) => p.id)
     .sort();
+}
+
+/**
+ * Family alerts (DEC-027): children with fees this year who now qualify for a
+ * sibling preset they do not have — e.g. a younger child once an elder one is
+ * enrolled under the age order. None for a child who already has any sibling
+ * preset (no stacking; moving to a higher one is a manual choice), and none
+ * the user dismissed.
+ */
+export function siblingDiscountAlerts(
+  children: readonly (SiblingRank & {
+    /** Currency of the child's fees this year; null = no fees yet. */
+    currency: CurrencyCode | null;
+    appliedPresetIds: readonly Id[];
+  })[],
+  presets: readonly SuggestablePreset[],
+  by: SiblingOrderBy,
+  dismissed: readonly { studentId: Id; presetId: Id }[],
+): { studentId: Id; presetId: Id; order: number }[] {
+  const siblingPresets = new Set(
+    presets.filter((p) => p.siblingOrderAtLeast !== null).map((p) => p.id),
+  );
+  const alerts: { studentId: Id; presetId: Id; order: number }[] = [];
+  for (const child of children) {
+    if (child.currency === null) continue;
+    if (child.appliedPresetIds.some((id) => siblingPresets.has(id))) continue;
+    const order = siblingOrder(children, child.studentId, by);
+    for (const presetId of suggestDiscounts(
+      { children },
+      { studentId: child.studentId, currency: child.currency },
+      presets,
+      by,
+    ))
+      if (
+        !dismissed.some(
+          (d) => d.studentId === child.studentId && d.presetId === presetId,
+        )
+      )
+        alerts.push({ studentId: child.studentId, presetId, order });
+  }
+  return alerts.sort((a, b) => a.order - b.order);
 }
 
 /** The adjustment amount (negative) a preset gives on a gross amount. */

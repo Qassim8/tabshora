@@ -90,6 +90,23 @@ describe("finance settings page", () => {
     );
   });
 
+  it("switches the sibling order to age, with a one-line explanation", async () => {
+    const user = userEvent.setup();
+    show("/settings/finance?tab=policies");
+    const byEnrollment = await screen.findByRole("radio", {
+      name: /حسب ترتيب التسجيل/,
+    });
+    expect(byEnrollment).toBeChecked();
+    expect(
+      screen.getByText(/الابن الرابع هو رابع من سُجِّل من أبناء الأسرة/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /حسب العمر/ }));
+    await user.click(screen.getByRole("button", { name: "حفظ السياسات" }));
+    await waitFor(() =>
+      expect(seed.db.school.financePolicy.siblingOrderBy).toBe("age"),
+    );
+  });
+
   it("lists the ready-made discounts with their suggestion rule", async () => {
     show("/settings/finance?tab=presets");
     const sibling = seed.db.discountPresets.find(

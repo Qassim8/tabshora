@@ -13,7 +13,7 @@ import {
   paginated,
 } from "./common";
 import { Grade, Section, Stage } from "./academic";
-import { Branch, DefaultSchedule } from "./school";
+import { Branch, DefaultSchedule, SiblingOrderBy } from "./school";
 import { Employee } from "./staff";
 import { Enrollment, Guardian, Student, StudentGuardian } from "./students";
 import {
@@ -283,6 +283,17 @@ export const FamilySchedule = z.object({
 });
 export type FamilySchedule = z.infer<typeof FamilySchedule>;
 
+/** A child of the family eligible for a sibling preset they do not have (DEC-027). */
+export const DiscountAlert = z.object({
+  studentId: Id,
+  studentName: z.string(),
+  presetId: Id,
+  presetName: z.string(),
+  /** The child's rank in the family under the policy's order. */
+  order: z.int(),
+});
+export type DiscountAlert = z.infer<typeof DiscountAlert>;
+
 export const FamilyDetail = z.object({
   account: FamilyAccount,
   guardian: Guardian,
@@ -313,6 +324,9 @@ export const FamilyDetail = z.object({
     openingBalance: z.boolean(),
   }),
   refundPolicy: z.enum(["none", "manual", "family_credit"]),
+  siblingOrderBy: SiblingOrderBy,
+  /** Not dismissed; only for children the caller may see. */
+  discountAlerts: z.array(DiscountAlert),
 });
 export type FamilyDetail = z.infer<typeof FamilyDetail>;
 
@@ -339,6 +353,7 @@ export type PriceListApplyRow = z.infer<typeof PriceListApplyRow>;
 export const StudentFeesDraft = z.object({
   studentId: Id,
   enrollmentId: Id,
+  academicYearId: Id,
   currency: CurrencyCode,
   /** Fee items with the price-list amount (null = no price), current amount if already charged. */
   items: z.array(
@@ -359,6 +374,9 @@ export const StudentFeesDraft = z.object({
   /** The policy's default schedule (for a family without one). */
   defaultSchedule: DefaultSchedule,
   siblingOrder: z.int(),
+  siblingOrderBy: SiblingOrderBy,
+  /** Alerts for the family's other children (e.g. a younger one under the age order). */
+  otherAlerts: z.array(DiscountAlert),
   /** The family already has a schedule for this year and currency. */
   hasSchedule: z.boolean(),
   familyAccountId: Id.nullable(),

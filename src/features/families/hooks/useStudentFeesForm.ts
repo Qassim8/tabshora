@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { siblingPositionText } from "@/shared/labels";
 import type {
   DiscountPreset,
   StudentFeesDraft,
@@ -99,7 +100,7 @@ export function useStudentFeesForm(draft: StudentFeesDraft) {
                 amountMinor: p.type === "amount" ? Math.round(p.value) : null,
                 percent: p.type === "percent" ? p.value : null,
                 presetId: p.id,
-                reason: `${p.name} (مقترح للابن رقم ${draft.siblingOrder} في الأسرة)`,
+                reason: `${p.name} (${siblingPositionText(draft.siblingOrder, draft.siblingOrderBy)})`,
               }))
           : [],
       schedule: v.schedule,

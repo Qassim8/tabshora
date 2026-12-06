@@ -35,7 +35,7 @@ import type {
   StudentSensitive,
   User,
 } from "@/shared/schemas";
-import { percentOf, suggestSchedule } from "@/shared/finance";
+import { percentOf, siblingOrder, suggestSchedule } from "@/shared/finance";
 import { SAUDI_STRUCTURE } from "@/shared/academicTemplate";
 import { createRng } from "./rng";
 import { deriveFullName } from "@/shared/names";
@@ -339,6 +339,7 @@ export const emptyTables = (): Omit<MockDb, "school" | "currencies"> => ({
   paymentSchedules: [],
   discountPresets: [],
   chargeAdjustments: [],
+  discountSuggestionDismissals: [],
   payments: [],
   paymentLines: [],
   paymentAllocations: [],
@@ -1233,18 +1234,29 @@ export function buildSeed(): Seed {
     };
     db.chargeAdjustments.push(row);
   };
-  const byAge = (ids: Id[]) =>
-    [...ids].sort((a, b) =>
-      must(
-        db.students.find((s) => s.id === a),
+  /** The default policy's order (DEC-027): first enrollment, then number. */
+  const bySiblingOrder = (ids: Id[]) => {
+    const ranks = ids.map((id) => {
+      const st = must(
+        db.students.find((s) => s.id === id),
         "s",
-      ).birthDate.localeCompare(
-        must(
-          db.students.find((s) => s.id === b),
-          "s",
-        ).birthDate,
-      ),
+      );
+      return {
+        studentId: id,
+        studentNumber: st.studentNumber,
+        birthDate: st.birthDate,
+        firstEnrolledOn:
+          db.enrollments
+            .filter((e) => e.studentId === id)
+            .map((e) => e.startDate)
+            .sort()[0] ?? "",
+      };
+    });
+    const by = db.school.financePolicy.siblingOrderBy;
+    return [...ids].sort(
+      (a, b) => siblingOrder(ranks, a, by) - siblingOrder(ranks, b, by),
     );
+  };
 
   const scholarshipStudent = studentAt(sectionAt(RYD, "G9", "أ"), 3);
   discount(
@@ -1254,7 +1266,7 @@ export function buildSeed(): Seed {
     "2026-08-25",
   );
   for (const fam of [threeKids, fourKids]) {
-    byAge(fam.children).forEach((kid, i) => {
+    bySiblingOrder(fam.children).forEach((kid, i) => {
       if (i === 0) return;
       discount(
         tuitionOf(kid),

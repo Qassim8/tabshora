@@ -16,6 +16,7 @@ import { money } from "@/shared/money";
 import type { ChargeView, FamilyChild, FamilyDetail } from "@/shared/schemas";
 import { AddDiscountSheet } from "../components/AddDiscountSheet";
 import { ChargesTable } from "../components/ChargesTable";
+import { DiscountAlerts } from "../components/DiscountAlerts";
 import { FamilyFigures } from "../components/FamilyFigures";
 import { FamilyLog } from "../components/FamilyLog";
 import { OpeningBalanceSheet } from "../components/OpeningBalanceSheet";
@@ -93,6 +94,14 @@ function FamilyView({ family }: { family: FamilyDetail }) {
       </section>
 
       <FamilyFigures summaries={summaries} showCurrency={showCurrency} />
+
+      <DiscountAlerts
+        alerts={family.discountAlerts}
+        familyAccountId={family.account.id}
+        academicYearId={family.academicYearId}
+        orderBy={family.siblingOrderBy}
+        canGrant={can.grantDiscount}
+      />
 
       {schedules.map((s) => (
         <ScheduleSection

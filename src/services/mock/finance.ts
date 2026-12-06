@@ -1,4 +1,5 @@
 import type {
+  DiscountAlert,
   CashMovement,
   Charge,
   ChargeView,
@@ -69,6 +70,13 @@ import {
   savePriceList,
   updateFinancePolicy,
 } from "@/mocks/ops/financeSettings";
+import {
+  alertTargetCharge,
+  applySuggestedDiscount,
+  dismissSuggestedDiscount,
+  familyDiscountAlerts,
+  siblingRanks,
+} from "@/mocks/ops/discountAlerts";
 import { branchCurrency } from "@/mocks/ops/queries";
 import type { MockDb } from "@/mocks/types";
 import type {
@@ -79,6 +87,17 @@ import type {
 import { byNumber, byText, page, type Kernel } from "./kernel";
 
 /* ---------- read-model builders ---------- */
+
+function discountAlertViews(
+  db: MockDb,
+  alerts: { studentId: Id; presetId: Id; order: number }[],
+): DiscountAlert[] {
+  return alerts.map((a) => ({
+    ...a,
+    studentName: db.students.find((s) => s.id === a.studentId)?.fullName ?? "",
+    presetName: db.discountPresets.find((p) => p.id === a.presetId)?.name ?? "",
+  }));
+}
 
 function chargeView(db: MockDb, charge: Charge): ChargeView {
   const { adjustments, allocations } = ledgerOf(db, charge.familyAccountId);
@@ -506,6 +525,13 @@ export function mockFinance(k: Kernel): FinanceRepository {
               may("update") && db.school.financePolicy.allowOpeningBalance,
           },
           refundPolicy: db.school.financePolicy.refundPolicy,
+          siblingOrderBy: db.school.financePolicy.siblingOrderBy,
+          discountAlerts: discountAlertViews(
+            db,
+            familyDiscountAlerts(db, family, academicYearId).filter((a) =>
+              children.some((c) => c.id === a.studentId),
+            ),
+          ),
         };
       }),
 
@@ -542,24 +568,18 @@ export function mockFinance(k: Kernel): FinanceRepository {
         const guardian = db.guardians.find(
           (g) => g.id === payerGuardianId(db, enr.studentId),
         );
-        // Siblings: the payer's children enrolled this year (active), plus this one.
+        const orderBy = db.school.financePolicy.siblingOrderBy;
+        // Siblings: the payer's children enrolled this year (active).
         const siblings = family
-          ? childrenOfFamily(db, family)
-              .filter(
-                (sid) =>
-                  sid === enr.studentId ||
-                  db.enrollments.some(
-                    (e) =>
-                      e.studentId === sid &&
-                      e.academicYearId === enr.academicYearId &&
-                      e.status === "active",
-                  ),
-              )
-              .map((sid) => ({
-                studentId: sid,
-                birthDate:
-                  db.students.find((s) => s.id === sid)?.birthDate ?? "",
-              }))
+          ? siblingRanks(db, family, enr.academicYearId)
+          : [];
+        const otherAlerts = family
+          ? discountAlertViews(
+              db,
+              familyDiscountAlerts(db, family, enr.academicYearId).filter(
+                (a) => a.studentId !== enr.studentId,
+              ),
+            )
           : [];
         const items = db.feeItems
           .filter(
@@ -579,12 +599,14 @@ export function mockFinance(k: Kernel): FinanceRepository {
         return {
           studentId: enr.studentId,
           enrollmentId: enr.id,
+          academicYearId: enr.academicYearId,
           currency,
           items,
           suggestedPresetIds: suggestDiscounts(
             { children: siblings },
             { studentId: enr.studentId, currency },
             db.discountPresets,
+            orderBy,
           ),
           appliedPresetIds: [
             ...new Set(
@@ -599,7 +621,9 @@ export function mockFinance(k: Kernel): FinanceRepository {
           ],
           presets: db.discountPresets.filter((p) => p.archivedAt === null),
           defaultSchedule: db.school.financePolicy.defaultSchedule,
-          siblingOrder: siblingOrder(siblings, enr.studentId),
+          siblingOrder: siblingOrder(siblings, enr.studentId, orderBy),
+          siblingOrderBy: orderBy,
+          otherAlerts,
           hasSchedule:
             family !== null &&
             (scheduleOf(db, family.id, enr.academicYearId, currency)?.lines
@@ -629,6 +653,24 @@ export function mockFinance(k: Kernel): FinanceRepository {
         const { branchId } = chargeOrThrow(k.db(), input.chargeId);
         k.require("update", "fees", { branchId });
         return k.transaction(() => addDiscount(k.opContext(branchId), input));
+      }),
+
+    applySuggestedDiscount: (input) =>
+      k.run(() => {
+        const { branchId } = alertTargetCharge(k.db(), input);
+        k.require("update", "fees", { branchId });
+        return k.transaction(() =>
+          applySuggestedDiscount(k.opContext(branchId), input),
+        );
+      }),
+
+    dismissSuggestedDiscount: (input) =>
+      k.run(() => {
+        const { branchId } = alertTargetCharge(k.db(), input);
+        k.require("update", "fees", { branchId });
+        k.transaction(() =>
+          dismissSuggestedDiscount(k.opContext(branchId), input),
+        );
       }),
 
     cancelCharge: (id, input) =>

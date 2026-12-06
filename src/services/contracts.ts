@@ -50,6 +50,7 @@ import type {
   FamilyListItem,
   FeeItem,
   FinancePolicy,
+  DiscountSuggestionInput,
   OpeningBalanceInput,
   PaymentSchedule,
   PriceListApplyRow,
@@ -509,6 +510,12 @@ export interface FinanceRepository {
   setStudentFees(input: StudentFeesInput): Promise<{ familyAccountId: Id }>;
   /** `fees:update` and a role listed in discountGrantRoles. */
   addDiscount(input: AddDiscountInput): Promise<ChargeAdjustment>;
+  /** A family alert's preset on the child's tuition (same rights as addDiscount). */
+  applySuggestedDiscount(
+    input: DiscountSuggestionInput,
+  ): Promise<ChargeAdjustment>;
+  /** Ignore a family alert for good (same rights as addDiscount). */
+  dismissSuggestedDiscount(input: DiscountSuggestionInput): Promise<void>;
   /** `fees:cancel`; paid money on it moves to the siblings' charges. */
   cancelCharge(id: Id, input: CancelChargeInput): Promise<Charge>;
   /** `fees:update`; lines never exceed the year's net. */

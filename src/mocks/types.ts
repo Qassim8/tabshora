@@ -18,6 +18,7 @@ import type {
   FeeItem,
   Charge,
   DiscountPreset,
+  DiscountSuggestionDismissal,
   FamilyAccount,
   PaymentSchedule,
   PriceListEntry,
@@ -76,6 +77,7 @@ export type MockDb = {
   paymentSchedules: PaymentSchedule[];
   discountPresets: DiscountPreset[];
   chargeAdjustments: ChargeAdjustment[];
+  discountSuggestionDismissals: DiscountSuggestionDismissal[];
   payments: Payment[];
   paymentLines: PaymentLine[];
   paymentAllocations: PaymentAllocation[];
