@@ -1,5 +1,7 @@
 import {
   encodeWithinLimit,
+  LOGO_MAX_BYTES,
+  LOGO_SIZE,
   PHOTO_HEIGHT,
   PHOTO_MAX_BYTES,
   PHOTO_WIDTH,
@@ -26,20 +28,23 @@ const toBlob = (canvas: HTMLCanvasElement, quality: number) =>
   });
 
 /**
- * Crops the picture to `area`, draws it at 4:5 and encodes a JPEG no larger
- * than `maxBytes` (quality first, then size). A PNG with transparency gets a
- * white background, since JPEG has none.
+ * Crops the picture to `area`, draws it at `width` x `height` (scaled down
+ * while the file is too big) and encodes a JPEG no larger than `maxBytes`
+ * (quality first, then size). A PNG with transparency gets a white
+ * background, since JPEG has none.
  */
-export async function cropToPhoto(
+async function cropAndEncode(
   sourceUrl: string,
   area: PixelCrop,
-  maxBytes: number = PHOTO_MAX_BYTES,
+  width: number,
+  height: number,
+  maxBytes: number,
 ): Promise<Blob> {
   const img = await loadImage(sourceUrl);
   return encodeWithinLimit((scale, quality) => {
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(PHOTO_WIDTH * scale);
-    canvas.height = Math.round(PHOTO_HEIGHT * scale);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
     const ctx = canvas.getContext("2d");
     if (!ctx) return Promise.reject(new Error("المتصفح لا يدعم معالجة الصور"));
     ctx.fillStyle = "#fff";
@@ -58,6 +63,17 @@ export async function cropToPhoto(
     return toBlob(canvas, quality);
   }, maxBytes);
 }
+
+/** A student photo: 4:5. */
+export const cropToPhoto = (
+  sourceUrl: string,
+  area: PixelCrop,
+  maxBytes: number = PHOTO_MAX_BYTES,
+) => cropAndEncode(sourceUrl, area, PHOTO_WIDTH, PHOTO_HEIGHT, maxBytes);
+
+/** The school logo: a square. */
+export const cropToLogo = (sourceUrl: string, area: PixelCrop) =>
+  cropAndEncode(sourceUrl, area, LOGO_SIZE, LOGO_SIZE, LOGO_MAX_BYTES);
 
 export const blobToDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {

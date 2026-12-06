@@ -11,6 +11,10 @@ export const PHOTO_WIDTH = 600;
 export const PHOTO_HEIGHT = 750;
 /** The compressed photo must not exceed this. */
 export const PHOTO_MAX_BYTES = 300_000;
+/** The school logo: a square, compressed to about 150 KB. */
+export const LOGO_ASPECT = 1;
+export const LOGO_SIZE = 400;
+export const LOGO_MAX_BYTES = 150_000;
 /** The picked file may be this large before cropping (phone cameras). */
 export const PHOTO_MAX_SOURCE_BYTES = 15_000_000;
 export const PHOTO_SOURCE_TYPES = ["image/jpeg", "image/png"] as const;

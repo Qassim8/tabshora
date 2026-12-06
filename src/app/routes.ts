@@ -7,6 +7,7 @@ import {
   BadgeCheckIcon,
   BadgeDollarSignIcon,
   BookOpenIcon,
+  Building2Icon,
   BusIcon,
   CalendarCheckIcon,
   CalendarRangeIcon,
@@ -19,6 +20,7 @@ import {
   HandCoinsIcon,
   HistoryIcon,
   LandmarkIcon,
+  LayersIcon,
   LayoutDashboardIcon,
   MapIcon,
   ReceiptIcon,
@@ -72,6 +74,8 @@ export type AppRoute = {
   /** Absolute path, no trailing slash. */
   path: string;
   title: string;
+  /** One line for the settings index card (setup pages only). */
+  description?: string;
   icon: LucideIcon;
   group: NavGroupId;
   /** null = any signed-in user. */
@@ -82,6 +86,11 @@ export type AppRoute = {
   inNav?: boolean;
   /** The product module this page belongs to (default: core). Off = hidden everywhere. */
   module?: ModuleKey;
+  /**
+   * Works before the school has an academic year (setup pages, dashboard).
+   * Every other page shows "create the academic year first" until one exists.
+   */
+  contextFree?: boolean;
   /** Ready pages only. */
   page?: LazyPage;
 };
@@ -101,6 +110,7 @@ export const appRoutes: readonly AppRoute[] = [
     group: "home",
     permission: null,
     status: "ready",
+    contextFree: true,
     page: () => import("@/pages/Dashboard"),
   },
 
@@ -192,23 +202,39 @@ export const appRoutes: readonly AppRoute[] = [
 
   // الشؤون الأكاديمية
   {
-    id: "classes",
-    path: "/classes",
-    title: "الصفوف والشعب",
+    id: "academic-years",
+    path: "/academic/years",
+    title: "الأعوام الدراسية",
+    description: "إنشاء الأعوام الدراسية وفتراتها وتعيين العام الحالي.",
+    icon: CalendarRangeIcon,
+    group: "academic",
+    permission: view("academic"),
+    status: "ready",
+    contextFree: true,
+    page: () => import("@/features/setup/pages/AcademicYearsPage"),
+  },
+  {
+    id: "academic-structure",
+    path: "/academic/structure",
+    title: "المراحل والصفوف",
+    description: "المراحل والصفوف وترتيبها، أو الهيكل السعودي الجاهز.",
+    icon: LayersIcon,
+    group: "academic",
+    permission: view("academic"),
+    status: "ready",
+    contextFree: true,
+    page: () => import("@/features/setup/pages/StructurePage"),
+  },
+  {
+    id: "academic-sections",
+    path: "/academic/sections",
+    title: "الشعب",
+    description: "شعب كل صف في الفرع والعام: السعة والجنس والقاعة.",
     icon: SchoolIcon,
     group: "academic",
     permission: view("academic"),
     status: "ready",
-    page: () => import("@/pages/Classes"),
-  },
-  {
-    id: "academic-years",
-    path: "/academic/years",
-    title: "الأعوام الدراسية",
-    icon: CalendarRangeIcon,
-    group: "academic",
-    permission: view("academic"),
-    status: "planned",
+    page: () => import("@/features/setup/pages/SectionsPage"),
   },
   {
     id: "subjects",
@@ -376,35 +402,67 @@ export const appRoutes: readonly AppRoute[] = [
     group: "settings",
     permission: null,
     status: "ready",
-    page: () => import("@/pages/Settings"),
+    inNav: false,
+    contextFree: true,
+    page: () => import("@/features/setup/pages/SettingsIndexPage"),
+  },
+  {
+    id: "school-settings",
+    path: "/settings/school",
+    title: "بيانات المدرسة",
+    description: "الاسم والشعار والعنوان والهاتف، وتظهر في الإيصالات.",
+    icon: SchoolIcon,
+    group: "settings",
+    permission: view("school_settings"),
+    status: "ready",
+    contextFree: true,
+    page: () => import("@/features/setup/pages/SchoolSettingsPage"),
+  },
+  {
+    id: "branches",
+    path: "/settings/branches",
+    title: "الفروع",
+    description: "إضافة الفروع وسياساتها ورموزها وأرشفتها.",
+    icon: Building2Icon,
+    group: "settings",
+    permission: view("branches"),
+    status: "ready",
+    contextFree: true,
+    page: () => import("@/features/setup/pages/BranchesPage"),
   },
   {
     id: "external-platforms",
     module: "platforms",
     path: "/settings/platforms",
     title: "المنصات الخارجية",
+    description: "المنصات الحكومية وترتيب حقولها لمساعد الإدخال.",
     icon: ClipboardPasteIcon,
     group: "settings",
     permission: view("external_platform"),
     status: "ready",
+    contextFree: true,
     page: () => import("@/features/students/pages/PlatformsAdminPage"),
   },
   {
     id: "users",
     path: "/settings/users",
     title: "المستخدمون والأدوار",
+    description: "المستخدمون وأدوارهم ونطاق كل منهم.",
     icon: ShieldCheckIcon,
     group: "settings",
     permission: view("users"),
     status: "planned",
+    contextFree: true,
   },
   {
     id: "audit-log",
     path: "/settings/audit-log",
     title: "سجل التدقيق",
+    description: "سجل كل تعديل: من فعل ماذا ومتى.",
     icon: HistoryIcon,
     group: "settings",
     permission: view("audit_log"),
     status: "planned",
+    contextFree: true,
   },
 ];

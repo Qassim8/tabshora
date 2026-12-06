@@ -6,6 +6,9 @@ type UiState = {
   /** Desktop sidebar shows icons only. */
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
+  /** Users who dismissed the finished setup card (per browser). */
+  setupHiddenFor: string[];
+  hideSetup: (userId: string) => void;
 };
 
 export const useUiStore = create<UiState>()(
@@ -14,6 +17,11 @@ export const useUiStore = create<UiState>()(
       sidebarCollapsed: false,
       toggleSidebar: () =>
         set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+      setupHiddenFor: [],
+      hideSetup: (userId) =>
+        set((s) => ({
+          setupHiddenFor: [...new Set([...s.setupHiddenFor, userId])],
+        })),
     }),
     {
       name: "tabshora.ui",

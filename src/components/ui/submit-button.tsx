@@ -8,6 +8,8 @@ type SubmitButtonProps = Omit<ButtonProps, "type" | "loading" | "asChild"> & {
   writes?: boolean;
   /** The form creates branch-owned data: blocked while on "all branches". */
   needsBranch?: boolean;
+  /** Setup that is not tied to the selected year (see useContextWriteAccess). */
+  schoolWide?: boolean;
 };
 
 /**
@@ -17,12 +19,13 @@ type SubmitButtonProps = Omit<ButtonProps, "type" | "loading" | "asChild"> & {
 function SubmitButton({
   writes = true,
   needsBranch,
+  schoolWide,
   disabled,
   children = "حفظ",
   ...props
 }: SubmitButtonProps) {
   const { isSubmitting } = useFormState();
-  const { canWrite, reason } = useContextWriteAccess({ needsBranch });
+  const { canWrite, reason } = useContextWriteAccess({ needsBranch, schoolWide });
   const blocked = writes && !canWrite;
 
   return (

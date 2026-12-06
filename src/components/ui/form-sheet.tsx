@@ -30,6 +30,8 @@ type FormSheetProps<T extends FieldValues, TOut = T> = {
   submitLabel?: string;
   /** The save creates branch-owned data (blocked on "all branches"). */
   needsBranch?: boolean;
+  /** Setup that is not tied to the selected year. */
+  schoolWide?: boolean;
   children: ReactNode;
 };
 
@@ -48,6 +50,7 @@ function FormSheet<T extends FieldValues, TOut = T>({
   onSubmit,
   submitLabel = "حفظ",
   needsBranch,
+  schoolWide,
   children,
 }: FormSheetProps<T, TOut>) {
   const formId = useId();
@@ -63,7 +66,11 @@ function FormSheet<T extends FieldValues, TOut = T>({
         footer={
           <>
             <CancelButton />
-            <SubmitButton form={formId} needsBranch={needsBranch}>
+            <SubmitButton
+              form={formId}
+              needsBranch={needsBranch}
+              schoolWide={schoolWide}
+            >
               {submitLabel}
             </SubmitButton>
           </>

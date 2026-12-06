@@ -14,9 +14,10 @@ import {
 function WriteButton({
   disabled,
   needsBranch,
+  schoolWide,
   ...props
 }: ButtonProps & WriteAccessOptions) {
-  const { canWrite, reason } = useContextWriteAccess({ needsBranch });
+  const { canWrite, reason } = useContextWriteAccess({ needsBranch, schoolWide });
   return (
     <DisabledReason reason={canWrite ? null : reason}>
       <Button disabled={disabled || !canWrite} {...props} />

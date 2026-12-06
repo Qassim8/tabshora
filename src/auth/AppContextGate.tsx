@@ -77,17 +77,19 @@ export function AppContextGate({ children }: { children: ReactNode }) {
 
   return (
     <QueryState query={me} loading={<Shell>جارٍ تحميل بيانات المستخدم…</Shell>}>
-      {() => (
+      {(user) => (
         <QueryState query={branches} loading={<Shell>جارٍ تحميل الفروع…</Shell>}>
-          {(list) =>
-            list.length === 0 ? (
-              <Shell>لا يوجد فرع مسموح لك بالوصول إليه.</Shell>
-            ) : branch === null || academicYearId === null ? (
-              <Shell>جارٍ تهيئة السياق…</Shell>
-            ) : (
-              children
-            )
-          }
+          {(list) => {
+            // A school still being set up has no branch and no year yet: whoever
+            // sees the whole school gets in to create them (the setup screens).
+            const schoolWide = hasSchoolScope(user.grants);
+            const noYearsYet = years.data?.length === 0;
+            if (list.length === 0 && !schoolWide)
+              return <Shell>لا يوجد فرع مسموح لك بالوصول إليه.</Shell>;
+            if (branch === null || (academicYearId === null && !noYearsYet))
+              return <Shell>جارٍ تهيئة السياق…</Shell>;
+            return children;
+          }}
         </QueryState>
       )}
     </QueryState>

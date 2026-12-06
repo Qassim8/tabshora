@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Notice } from "@/components/ui/notice";
-import { cropToPhoto } from "@/lib/image";
+import { cropToPhoto, type PixelCrop } from "@/lib/image";
 import { PHOTO_ASPECT } from "@/shared/photo";
 
 type PhotoCropDialogProps = {
@@ -19,6 +19,13 @@ type PhotoCropDialogProps = {
   onCancel: () => void;
   /** The cropped, compressed JPEG. */
   onDone: (photo: Blob) => void | Promise<void>;
+  /** Width / height of the frame (default: a 4:5 student photo). */
+  aspect?: number;
+  /** Produces the file from the crop (default: a 4:5 student photo). */
+  encode?: (source: string, area: PixelCrop) => Promise<Blob>;
+  title?: string;
+  description?: string;
+  confirmLabel?: string;
 };
 
 /**
@@ -29,20 +36,28 @@ export default function PhotoCropDialog({
   source,
   onCancel,
   onDone,
+  aspect = PHOTO_ASPECT,
+  encode = cropToPhoto,
+  title = "قصّ الصورة",
+  description = "حرّك الصورة وكبّرها لتظهر الوجه كاملاً داخل الإطار.",
+  confirmLabel = "اعتماد الصورة",
 }: PhotoCropDialogProps) {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [area, setArea] = useState<Area | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const onComplete = useCallback((_: Area, pixels: Area) => setArea(pixels), []);
+  const onComplete = useCallback(
+    (_: Area, pixels: Area) => setArea(pixels),
+    [],
+  );
 
   const confirm = async () => {
     if (!area || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await onDone(await cropToPhoto(source, area));
+      await onDone(await encode(source, area));
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذّر معالجة الصورة");
       setBusy(false);
@@ -53,17 +68,18 @@ export default function PhotoCropDialog({
     <Dialog open onOpenChange={(open) => !open && !busy && onCancel()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>قصّ الصورة</DialogTitle>
-          <DialogDescription>
-            حرّك الصورة وكبّرها لتظهر الوجه كاملاً داخل الإطار.
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <div className="relative h-80 overflow-hidden rounded-lg bg-muted" dir="ltr">
+        <div
+          className="relative h-80 overflow-hidden rounded-lg bg-muted"
+          dir="ltr"
+        >
           <Cropper
             image={source}
             crop={crop}
             zoom={zoom}
-            aspect={PHOTO_ASPECT}
+            aspect={aspect}
             onCropChange={setCrop}
             onZoomChange={setZoom}
             onCropComplete={onComplete}
@@ -83,7 +99,12 @@ export default function PhotoCropDialog({
         </label>
         {error && <Notice tone="danger" title={error} />}
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onCancel}
+            disabled={busy}
+          >
             إلغاء
           </Button>
           <Button
@@ -91,7 +112,7 @@ export default function PhotoCropDialog({
             onClick={() => void confirm()}
             disabled={!area || busy}
           >
-            {busy ? "جارٍ المعالجة…" : "اعتماد الصورة"}
+            {busy ? "جارٍ المعالجة…" : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

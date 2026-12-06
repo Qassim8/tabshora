@@ -21,6 +21,8 @@ type PageHeaderProps = {
     icon?: ReactNode;
     /** Creates branch-owned data: disabled while "all branches" is selected. */
     needsBranch?: boolean;
+    /** Setup that is not tied to the selected year. */
+    schoolWide?: boolean;
   };
   /** Other actions (export, filters…), placed before the create action. */
   actions?: ReactNode;
@@ -86,6 +88,7 @@ function PageHeader({
             <WriteButton
               onClick={createAction.onClick}
               needsBranch={createAction.needsBranch}
+              schoolWide={createAction.schoolWide}
             >
               {createAction.icon ?? <PlusIcon />}
               {createAction.label}

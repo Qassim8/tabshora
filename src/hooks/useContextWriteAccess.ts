@@ -10,6 +10,11 @@ export type WriteAccessOptions = {
    * need this, since the record already has its branch.
    */
   needsBranch?: boolean;
+  /**
+   * School-wide setup (profile, branches, years, structure): not tied to the
+   * selected year, so it works before any year exists and in an archived one.
+   */
+  schoolWide?: boolean;
 };
 
 /**
@@ -24,6 +29,7 @@ export function useContextWriteAccess(
   const academicYearId = useAppContext((s) => s.academicYearId);
   const years = useAcademicYears();
 
+  if (options.schoolWide) return { canWrite: true, reason: null };
   if (academicYearId === null)
     return { canWrite: false, reason: "اختر العام الدراسي أولاً" };
   if (years.isPending)

@@ -12,6 +12,7 @@ import type {
   FeeItemKind,
   DocumentType,
   Gender,
+  GenderPolicy,
   GuardianRelation,
   IdentityField,
   PaymentMethod,
@@ -20,6 +21,7 @@ import type {
   PreferredContact,
   Resource,
   ScopeType,
+  SectionGender,
   StudentStatus,
   SubscriptionStatus,
   RegistrationStatus,
@@ -28,6 +30,19 @@ import type {
 export const genderLabels: Record<Gender, string> = {
   male: "ذكر",
   female: "أنثى",
+};
+
+export const genderPolicyLabels: Record<GenderPolicy, string> = {
+  mixed: "مختلط",
+  separated: "فصل البنين عن البنات",
+  boys: "بنين فقط",
+  girls: "بنات فقط",
+};
+
+export const sectionGenderLabels: Record<SectionGender, string> = {
+  mixed: "مختلطة",
+  boys: "بنين",
+  girls: "بنات",
 };
 
 export const documentTypeLabels: Record<DocumentType, string> = {
@@ -224,6 +239,31 @@ export const resourceLabels: Record<Resource, string> = {
 
 /** Audit actions written by the services. Unknown actions show as-is. */
 export const auditActionLabels: Record<string, string> = {
+  "school.update": "عدّل بيانات المدرسة",
+  "branch.create": "أضاف فرعاً",
+  "branch.update": "عدّل بيانات فرع",
+  "branch.archive": "أرشف فرعاً",
+  "branch.restore": "استعاد فرعاً",
+  "year.create": "أنشأ عاماً دراسياً",
+  "year.update": "عدّل عاماً دراسياً",
+  "year.set_current": "عيّن العام الدراسي الحالي",
+  "year.archive": "أرشف عاماً دراسياً",
+  "structure.template": "أنشأ الهيكل الدراسي الجاهز",
+  "stage.create": "أضاف مرحلة دراسية",
+  "stage.rename": "غيّر اسم مرحلة",
+  "stage.reorder": "غيّر ترتيب مرحلة",
+  "stage.delete": "حذف مرحلة",
+  "stage.archive": "أرشف مرحلة",
+  "grade.create": "أضاف صفاً",
+  "grade.rename": "غيّر اسم صف",
+  "grade.reorder": "غيّر ترتيب صف",
+  "grade.delete": "حذف صفاً",
+  "grade.archive": "أرشف صفاً",
+  "section.create": "أضاف شعبة",
+  "section.update": "عدّل شعبة",
+  "section.copy": "نسخ هيكل الشعب إلى عام آخر",
+  "section.archive": "أرشف شعبة",
+  "section.delete": "حذف شعبة",
   "student.register": "سجّل طالباً جديداً",
   "student.update": "عدّل بيانات طالب",
   "student.identity.update": "عدّل بيانات هوية طالب",
@@ -232,7 +272,8 @@ export const auditActionLabels: Record<string, string> = {
   "platform.update": "عدّل منصة خارجية",
   "platform.assign": "وزّع شعبة على موظف لإدخالها",
   "platform.registration.entered": "سجّل إدخال طالب في منصة خارجية",
-  "platform.registration.needs_fix": "علّم طالباً بأنه يحتاج تصحيحاً في منصة خارجية",
+  "platform.registration.needs_fix":
+    "علّم طالباً بأنه يحتاج تصحيحاً في منصة خارجية",
   "platform.registration.pending": "أعاد طالباً إلى «لم يُدخل» في منصة خارجية",
   "enrollment.transfer": "نقل طالباً إلى شعبة أو فرع آخر",
   "enrollment.reenroll": "أعاد قيد طالب منسحب",

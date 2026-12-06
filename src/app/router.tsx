@@ -1,8 +1,13 @@
-import { createBrowserRouter, type RouteObject } from "react-router";
+import {
+  createBrowserRouter,
+  Navigate,
+  type RouteObject,
+} from "react-router";
 import { AppContextGate } from "@/auth/AppContextGate";
 import { activeRoutes } from "./navigation";
 import { RequireModule } from "./guards/RequireModule";
 import { RequirePermission } from "./guards/RequirePermission";
+import { RequireYear } from "./guards/RequireYear";
 import { AppShell, type RouteHandle } from "./shell/AppShell";
 import RouteError from "./pages/RouteError";
 import { LegacyRedirect, PageFallback } from "./pages/RouteParts";
@@ -43,7 +48,9 @@ function toRouteObject(route: AppRoute): RouteObject {
         Component: () => (
           <RequireModule route={route}>
             <RequirePermission route={route}>
-              <Page />
+              <RequireYear route={route}>
+                <Page />
+              </RequireYear>
             </RequirePermission>
           </RequireModule>
         ),
@@ -74,6 +81,7 @@ export const routes: RouteObject[] = [
     }),
   },
   { path: "/dashboard/*", element: <LegacyRedirect /> },
+  { path: "/classes", element: <Navigate to="/academic/sections" replace /> },
   {
     path: "/",
     element: (
