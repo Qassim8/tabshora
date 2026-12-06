@@ -8,6 +8,7 @@ import type {
 } from "../contracts";
 import { byNumber, byText, page, type Kernel } from "./kernel";
 import { sectionListItems } from "./readModels";
+import { academicAdmin, schoolAdmin } from "./setup";
 
 export function mockSession(k: Kernel): SessionRepository {
   return {
@@ -49,6 +50,7 @@ export function mockSession(k: Kernel): SessionRepository {
 
 export function mockSchool(k: Kernel): SchoolRepository {
   return {
+    ...schoolAdmin(k),
     getSettings: () =>
       k.run(() => {
         k.actor();
@@ -92,6 +94,16 @@ export function mockSchool(k: Kernel): SchoolRepository {
 
 export function mockAcademic(k: Kernel): AcademicRepository {
   return {
+    ...academicAdmin(k),
+    listTerms: () =>
+      k.run(() => {
+        k.actor();
+        return [...k.db().terms].sort(
+          (a, b) =>
+            a.academicYearId.localeCompare(b.academicYearId) ||
+            a.order - b.order,
+        );
+      }),
     listYears: () =>
       k.run(() => {
         k.actor();
@@ -114,6 +126,7 @@ export function mockAcademic(k: Kernel): AcademicRepository {
         const f = k.access("view", "academic");
         const rows = sectionListItems(k.db(), params.academicYearId).filter(
           (s) =>
+            s.archivedAt === null &&
             allows(f, { branchId: s.branchId, sectionId: s.id }) &&
             (params.branchId === null || s.branchId === params.branchId) &&
             (!params.gradeId || s.gradeId === params.gradeId) &&

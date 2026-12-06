@@ -30,7 +30,7 @@ export function AppShell() {
   useDocumentTitle();
 
   return (
-    <div className="flex min-h-dvh bg-background">
+    <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] bg-background lg:grid-cols-[auto_minmax(0,1fr)]">
       <a
         href="#main"
         className="sr-only z-50 rounded-md bg-card px-3 py-2 focus:not-sr-only focus:fixed focus:start-3 focus:top-3"
@@ -38,9 +38,13 @@ export function AppShell() {
         انتقل إلى المحتوى
       </a>
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-col">
         <ContextBar onOpenSearch={() => setSearchOpen(true)} />
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="max-w-full min-w-0 flex-1 outline-none"
+        >
           <Outlet />
         </main>
       </div>

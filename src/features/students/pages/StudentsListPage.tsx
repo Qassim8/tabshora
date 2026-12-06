@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
@@ -169,7 +170,7 @@ export default function StudentsListPage() {
   );
 
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title="الطلاب"
         description="طلاب الفرع والعام الدراسي المحددين."
@@ -332,6 +333,6 @@ export default function StudentsListPage() {
         studentId={editingId}
         onOpenChange={(open) => !open && setEditingId(null)}
       />
-    </div>
+    </PageContainer>
   );
 }

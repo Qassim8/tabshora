@@ -10,7 +10,6 @@ import {
   Id,
   IsoDate,
   IsoDateTime,
-  systemKeys,
   Timezone,
 } from "./common";
 import { CountryCode } from "./identity";
@@ -27,10 +26,17 @@ export type Currency = z.infer<typeof Currency>;
 export const SchoolSettings = z.object({
   id: Id,
   name: z.string().min(1),
-  logoUrl: z.string().nullable(),
+  /** The logo: an uploaded square image (attachment). */
+  logoAttachmentId: Id.nullable(),
+  /** E.164 (DEC-013). */
   phone: z.string().nullable(),
   email: z.email().nullable(),
   address: z.string().nullable(),
+  /** Printed in the receipt header when set. */
+  taxNumber: z.string().nullable(),
+  commercialRegister: z.string().nullable(),
+  /** A line under the receipt (thanks, refund terms...). */
+  receiptFooter: z.string().nullable(),
   /** Currency used for school-wide consolidated reports. */
   referenceCurrency: CurrencyCode,
   /** IANA zone for "today" (due dates, attendance). Branches may override. */
@@ -78,13 +84,53 @@ export const Branch = z.object({
 });
 export type Branch = z.infer<typeof Branch>;
 
-export const CreateBranchInput = Branch.omit({
-  ...systemKeys,
-  archivedAt: true,
+const optionalText = (max: number) =>
+  z.string().trim().max(max, `الحد الأقصى ${max} حرفاً`).nullable();
+
+/** The school profile form. Phone is normalised by the service. */
+export const UpdateSchoolInput = z.object({
+  name: z.string().trim().min(2, "اكتب اسم المدرسة").max(120),
+  logoAttachmentId: Id.nullable(),
+  phone: optionalText(30),
+  email: z.email("بريد إلكتروني غير صالح").nullable(),
+  address: optionalText(200),
+  taxNumber: optionalText(30),
+  commercialRegister: optionalText(30),
+  receiptFooter: optionalText(200),
+  timezone: Timezone,
+  defaultCountryCode: z
+    .string()
+    .regex(COUNTRY_CODE_PATTERN, "رمز الدولة أرقام فقط، مثل 966"),
+  /** The school's currency; locked once a financial record exists. */
+  referenceCurrency: CurrencyCode,
 });
-export type CreateBranchInput = z.infer<typeof CreateBranchInput>;
-export const UpdateBranchInput = CreateBranchInput.partial();
-export type UpdateBranchInput = z.infer<typeof UpdateBranchInput>;
+export type UpdateSchoolInput = z.infer<typeof UpdateSchoolInput>;
+
+/** Branch code: printed in receipt numbers, so short, Latin and upper case. */
+export const BRANCH_CODE_PATTERN = /^[A-Z0-9]{2,6}$/;
+
+/** Create or edit a branch. */
+export const BranchInput = z.object({
+  name: z.string().trim().min(2, "اكتب اسم الفرع").max(80),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(BRANCH_CODE_PATTERN, "الرمز من 2 إلى 6 أحرف لاتينية كبيرة أو أرقام"),
+  address: optionalText(200),
+  phone: optionalText(30),
+  managerEmployeeId: Id.nullable(),
+  genderPolicy: GenderPolicy,
+  /** null = the school's. */
+  timezone: Timezone.nullable(),
+  defaultCountryCode: z
+    .string()
+    .regex(COUNTRY_CODE_PATTERN, "رمز الدولة أرقام فقط، مثل 966")
+    .nullable(),
+  /** null = the school's currency (only offered with multi_currency). */
+  operatingCurrency: CurrencyCode.nullable(),
+});
+export type BranchInput = z.infer<typeof BranchInput>;
 
 /** Currencies a branch accepts (one row per branch + currency). */
 export const BranchCurrencySetting = z.object({

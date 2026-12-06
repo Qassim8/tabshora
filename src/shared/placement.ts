@@ -27,6 +27,31 @@ export function genderPlacementProblem(
   return null;
 }
 
+/** The section genders a branch policy allows when creating a section. */
+export function sectionGendersFor(policy: GenderPolicy): SectionGender[] {
+  switch (policy) {
+    case "boys":
+      return ["boys"];
+    case "girls":
+      return ["girls"];
+    case "separated":
+      return ["boys", "girls"];
+    case "mixed":
+      return ["mixed", "boys", "girls"];
+  }
+}
+
+/** Why a section of `gender` cannot exist in a branch of `policy`, or null. */
+export function sectionGenderProblem(
+  policy: GenderPolicy,
+  gender: SectionGender,
+): string | null {
+  if (sectionGendersFor(policy).includes(gender)) return null;
+  if (policy === "boys") return "هذا الفرع للبنين فقط";
+  if (policy === "girls") return "هذا الفرع للبنات فقط";
+  return "سياسة الفرع فصل البنين عن البنات: الشعبة المختلطة غير مسموحة";
+}
+
 export type CapacityState = {
   capacity: number | null;
   activeCount: number;

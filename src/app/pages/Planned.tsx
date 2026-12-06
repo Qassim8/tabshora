@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { Link } from "react-router";
 import { ConstructionIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { navGroups, type AppRoute } from "../routes";
 export default function Planned({ route }: { route: AppRoute }) {
   const group = navGroups.find((g) => g.id === route.group)?.label;
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title={route.title}
         breadcrumb={group ? [{ label: group }] : undefined}
@@ -24,6 +25,6 @@ export default function Planned({ route }: { route: AppRoute }) {
           </Link>
         }
       />
-    </div>
+    </PageContainer>
   );
 }

@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { usePermission } from "@/auth/usePermission";
@@ -53,7 +54,7 @@ export default function StudentProfilePage() {
     ) ?? "overview";
 
   return (
-    <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title="ملف الطالب"
         breadcrumb={[
@@ -155,6 +156,6 @@ export default function StudentProfilePage() {
         studentId={editing ? studentId : null}
         onOpenChange={setEditing}
       />
-    </div>
+    </PageContainer>
   );
 }

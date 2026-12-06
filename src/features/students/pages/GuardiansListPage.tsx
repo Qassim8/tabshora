@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
@@ -107,7 +108,7 @@ export default function GuardiansListPage() {
   );
 
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title="أولياء الأمور"
         description="ابحث برقم الهاتف أو الاسم لتصل إلى ولي الأمر وكل أبنائه."
@@ -189,6 +190,6 @@ export default function GuardiansListPage() {
           )}
         </QueryState>
       </div>
-    </div>
+    </PageContainer>
   );
 }

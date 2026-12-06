@@ -1,10 +1,11 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import AttendanceCalendar from "../components/AttendanceCalendar";
 import AttendanceProgress from "../components/AttendanceProgress";
 
 const Attendance = () => {
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title="الحضور"
         description="نسبة حضور الطلاب في كل صف، يوماً بيوم."
@@ -17,7 +18,7 @@ const Attendance = () => {
           <AttendanceProgress />
         </div>
       </div>
-    </div>
+    </PageContainer>
   );
 };
 

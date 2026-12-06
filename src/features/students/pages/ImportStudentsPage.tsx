@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -264,7 +265,7 @@ export default function ImportStudentsPage() {
   const step = result ? 4 : rows ? 3 : file ? 2 : 1;
 
   return (
-    <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title="استيراد طلاب من Excel"
         description={`إلى ${branchName ?? "فرع محدد"} للعام المحدد. صف لكل طالب مع ولي أمره وشعبته.`}
@@ -589,7 +590,7 @@ export default function ImportStudentsPage() {
           </div>
         </section>
       )}
-    </div>
+    </PageContainer>
   );
 }
 

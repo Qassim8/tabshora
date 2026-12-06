@@ -237,7 +237,11 @@ export function filterStudentList(
   const guardiansOf = new Map<Id, Guardian[]>();
   for (const l of db.studentGuardians) {
     const g = guardianById.get(l.guardianId);
-    if (g) guardiansOf.set(l.studentId, [...(guardiansOf.get(l.studentId) ?? []), g]);
+    if (g)
+      guardiansOf.set(l.studentId, [
+        ...(guardiansOf.get(l.studentId) ?? []),
+        g,
+      ]);
   }
   const sectionById = new Map(db.sections.map((x) => [x.id, x]));
   const gradeById = new Map(db.grades.map((g) => [g.id, g]));
@@ -855,7 +859,8 @@ export function mockAttachments(k: Kernel): AttachmentsRepository {
         const allowed =
           can(grants, "create", "students") ||
           can(grants, "update", "students") ||
-          can(grants, "update", "student_identity");
+          can(grants, "update", "student_identity") ||
+          can(grants, "update", "school_settings");
         if (!allowed) throw forbidden();
         return { id: uploadAttachment(k.opContext(null), input).id };
       }),
@@ -866,7 +871,10 @@ export function mockAttachments(k: Kernel): AttachmentsRepository {
         const row = db.attachments.find((a) => a.id === id);
         if (!row) throw notFound("الملف");
         const owners = db.students.filter((s) => s.photoAttachmentId === id);
-        if (owners.length === 0) {
+        // The school logo is part of every receipt: any signed-in user may read it.
+        if (db.school.logoAttachmentId === id) {
+          k.actor();
+        } else if (owners.length === 0) {
           // Not attached yet: only the uploader sees it.
           if (row.createdBy !== k.actor().user.id) throw forbidden();
         } else {

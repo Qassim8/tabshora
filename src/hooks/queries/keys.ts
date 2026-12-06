@@ -42,10 +42,17 @@ export const queryKeys = {
     branches: (s: QueryScope) => ["school", "branches", s.userId] as const,
     exchangeRates: (s: QueryScope) =>
       ["school", "exchange-rates", s.userId] as const,
+    allBranches: (s: QueryScope) =>
+      ["school", "all-branches", s.userId] as const,
+    setupFacts: (s: QueryScope) => ["school", "setup-facts", s.userId] as const,
+    currencyLocked: (s: QueryScope) =>
+      ["school", "currency-locked", s.userId] as const,
   },
   academic: {
     all: ["academic"] as const,
     years: (s: QueryScope) => ["academic", "years", s.userId] as const,
+    terms: (s: QueryScope) => ["academic", "terms", s.userId] as const,
+    structure: (s: QueryScope) => ["academic", "structure", s.userId] as const,
     stages: (s: QueryScope) => ["academic", "stages", s.userId] as const,
     grades: (s: QueryScope) => ["academic", "grades", s.userId] as const,
     sections: (s: QueryScope, p: Scoped<SectionListParams>) =>
@@ -84,8 +91,10 @@ export const queryKeys = {
   platforms: {
     all: ["platforms"] as const,
     list: (s: QueryScope) => ["platforms", "list", s.userId] as const,
-    queue: (s: QueryScope, p: Omit2<PlatformQueueParams, "branchId" | "academicYearId">) =>
-      ["platforms", "queue", s, p] as const,
+    queue: (
+      s: QueryScope,
+      p: Omit2<PlatformQueueParams, "branchId" | "academicYearId">,
+    ) => ["platforms", "queue", s, p] as const,
     entry: (s: QueryScope, platformId: Id, studentId: Id) =>
       ["platforms", "entry", s, platformId, studentId] as const,
     assignees: (s: QueryScope) => ["platforms", "assignees", s.userId] as const,
@@ -94,8 +103,7 @@ export const queryKeys = {
   },
   attachments: {
     all: ["attachments"] as const,
-    one: (s: QueryScope, id: Id) =>
-      ["attachments", s.userId, id] as const,
+    one: (s: QueryScope, id: Id) => ["attachments", s.userId, id] as const,
   },
   guardians: {
     all: ["guardians"] as const,

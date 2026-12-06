@@ -3,15 +3,9 @@
  * Not tables: they combine rows the UI would otherwise fetch separately.
  */
 import { z } from "zod";
-import {
-  CurrencyCode,
-  Gender,
-  Id,
-  IsoDate,
-  Money,
-  paginated,
-} from "./common";
-import { Section } from "./academic";
+import { CurrencyCode, Gender, Id, IsoDate, Money, paginated } from "./common";
+import { Grade, Section, Stage } from "./academic";
+import { Branch } from "./school";
 import { Employee } from "./staff";
 import { Enrollment, Guardian, Student, StudentGuardian } from "./students";
 import {
@@ -365,3 +359,47 @@ export const IdentityExportRow = z.object({
   hasPhoto: z.boolean(),
 });
 export type IdentityExportRow = z.infer<typeof IdentityExportRow>;
+
+/* ---------- school setup ---------- */
+
+/** A branch with what the admin screen needs to explain what is allowed. */
+export const BranchAdminItem = Branch.extend({
+  /** Receipts were numbered with the code: it can no longer change. */
+  codeLocked: z.boolean(),
+  /** Active enrollments in the current year (archiving needs 0). */
+  activeEnrollments: z.int().nonnegative(),
+  sectionCount: z.int().nonnegative(),
+});
+export type BranchAdminItem = z.infer<typeof BranchAdminItem>;
+
+export const GradeAdminItem = Grade.extend({
+  /** Sections (any year, any branch) built on this grade. */
+  sectionCount: z.int().nonnegative(),
+  /** Fee plans that target it. */
+  feePlanCount: z.int().nonnegative(),
+});
+export type GradeAdminItem = z.infer<typeof GradeAdminItem>;
+
+export const StageAdminItem = Stage.extend({
+  grades: z.array(GradeAdminItem),
+});
+export type StageAdminItem = z.infer<typeof StageAdminItem>;
+
+/**
+ * What the first-time checklist looks at. Facts only: which steps exist and
+ * what completes them is the UI's registry (app/setupSteps.ts), so later
+ * modules add steps without touching the service.
+ */
+export const SetupFacts = z.object({
+  schoolProfileDone: z.boolean(),
+  activeBranches: z.int().nonnegative(),
+  currentYearId: Id.nullable(),
+  grades: z.int().nonnegative(),
+  /** Sections in the current year (any branch). */
+  sections: z.int().nonnegative(),
+  /** Students ever registered (setup is "ready for students" before this). */
+  students: z.int().nonnegative(),
+  /** Fee plans (a step of the fees module). */
+  feePlans: z.int().nonnegative(),
+});
+export type SetupFacts = z.infer<typeof SetupFacts>;

@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -272,7 +273,7 @@ export default function IdentityCompletenessPage() {
   };
 
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title="اكتمال بيانات الهوية"
         description="أي الطلاب ينقصهم شيء من بيانات الهوية، وأي وثائق انتهت أو قاربت على الانتهاء."
@@ -452,6 +453,6 @@ export default function IdentityCompletenessPage() {
           onSaved={(id) => setEditing(nextAfter(id))}
         />
       )}
-    </div>
+    </PageContainer>
   );
 }

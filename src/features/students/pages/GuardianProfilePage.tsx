@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { PencilIcon } from "lucide-react";
@@ -35,7 +36,7 @@ export default function GuardianProfilePage() {
   const [editing, setEditing] = useState(false);
 
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title="ولي الأمر"
         breadcrumb={[
@@ -220,6 +221,6 @@ export default function GuardianProfilePage() {
           </>
         )}
       </QueryState>
-    </div>
+    </PageContainer>
   );
 }

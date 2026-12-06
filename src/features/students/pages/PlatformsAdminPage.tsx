@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { useState } from "react";
 import { PencilIcon, PlusIcon } from "lucide-react";
 import { usePermission } from "@/auth/usePermission";
@@ -19,7 +20,7 @@ export default function PlatformsAdminPage() {
   );
 
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title="المنصات الخارجية"
         description="المنصات الحكومية أو منصات الاختبارات التي تُدخل المدرسة بيانات الطلاب فيها يدوياً، وحقولها بترتيبها."
@@ -108,6 +109,6 @@ export default function PlatformsAdminPage() {
           onOpenChange={(open) => !open && setEditing(undefined)}
         />
       )}
-    </div>
+    </PageContainer>
   );
 }

@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { useMemo, useState } from "react";
 import type { TeacherFormValues } from "../components/TeacherForms";
 import TeachersFilter from "../components/TeachersFilter";
@@ -69,7 +70,7 @@ const Teachers = () => {
   );
 
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title="المعلمون"
         description="معلمو الفرع المحدد وتخصصاتهم والشعب المسندة إليهم."
@@ -171,7 +172,7 @@ const Teachers = () => {
           }}
         />
       )}
-    </div>
+    </PageContainer>
   );
 };
 

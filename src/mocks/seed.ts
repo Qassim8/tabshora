@@ -33,6 +33,7 @@ import type {
   User,
 } from "@/shared/schemas";
 import { openChargesOf } from "@/shared/finance";
+import { SAUDI_STRUCTURE } from "@/shared/academicTemplate";
 import { createRng } from "./rng";
 import { deriveFullName } from "@/shared/names";
 import { familyNames, femaleNames, maleNames, specialties } from "./names";
@@ -250,35 +251,11 @@ const ROLE_DEFS: RoleDef[] = [
   },
 ];
 
-const STAGES = [
-  {
-    key: "KG",
-    name: "رياض الأطفال",
-    grades: ["الروضة الأولى", "الروضة الثانية"],
-  },
-  {
-    key: "P",
-    name: "الابتدائية",
-    grades: [
-      "الأول الابتدائي",
-      "الثاني الابتدائي",
-      "الثالث الابتدائي",
-      "الرابع الابتدائي",
-      "الخامس الابتدائي",
-      "السادس الابتدائي",
-    ],
-  },
-  {
-    key: "M",
-    name: "المتوسطة",
-    grades: ["الأول المتوسط", "الثاني المتوسط", "الثالث المتوسط"],
-  },
-  {
-    key: "S",
-    name: "الثانوية",
-    grades: ["الأول الثانوي", "الثاني الثانوي", "الثالث الثانوي"],
-  },
-] as const;
+const STAGE_KEYS = ["KG", "P", "M", "S"] as const;
+const STAGES = SAUDI_STRUCTURE.map((s, i) => ({
+  key: STAGE_KEYS[i] ?? `S${i}`,
+  ...s,
+}));
 
 /** Yearly tuition per stage in major units, by currency. */
 const TUITION: Record<string, Record<string, number>> = {
@@ -290,6 +267,106 @@ const TUITION: Record<string, Record<string, number>> = {
 const REGISTRATION: Record<string, number> = { SAR: 1000, USD: 300 };
 const DUE_DATES = ["2026-09-01", "2027-01-10", "2027-04-01"] as const;
 const ORDINALS = ["الأول", "الثاني", "الثالث"] as const;
+
+/** The currency catalog of a new or demo school. */
+export const demoCurrencies = (): MockDb["currencies"] => [
+  {
+    code: "SAR",
+    nameAr: "ريال سعودي",
+    symbol: "ر.س",
+    decimals: 2,
+    isActive: true,
+  },
+  {
+    code: "USD",
+    nameAr: "دولار أمريكي",
+    symbol: "$",
+    decimals: 2,
+    isActive: true,
+  },
+  {
+    code: "AED",
+    nameAr: "درهم إماراتي",
+    symbol: "د.إ",
+    decimals: 2,
+    isActive: false,
+  },
+];
+
+/** Every table that starts empty (a new school, and the demo before seeding). */
+export const emptyTables = (): Omit<MockDb, "school" | "currencies"> => ({
+  branches: [],
+  branchCurrencySettings: [],
+  exchangeRates: [],
+  academicYears: [],
+  terms: [],
+  stages: [],
+  grades: [],
+  sections: [],
+  students: [],
+  guardians: [],
+  studentGuardians: [],
+  enrollments: [],
+  feeItems: [],
+  feePlans: [],
+  feePlanInstallments: [],
+  studentCharges: [],
+  chargeAdjustments: [],
+  payments: [],
+  paymentLines: [],
+  paymentAllocations: [],
+  cashboxes: [],
+  cashMovements: [],
+  expenseCategories: [],
+  expenses: [],
+  cashClosings: [],
+  attendanceSessions: [],
+  attendanceRecords: [],
+  transportRoutes: [],
+  routeStops: [],
+  transportSubscriptions: [],
+  employees: [],
+  teacherAssignments: [],
+  users: [],
+  roles: [],
+  permissions: [],
+  userRoles: [],
+  auditLogs: [],
+  paymentSequences: {},
+  studentSequence: 0,
+  studentSensitive: [],
+  studentIdentity: [],
+  attachments: [],
+  externalPlatforms: [],
+  externalRegistrations: [],
+  platformAssignments: [],
+});
+
+/** The system roles and their permissions (shared by the demo and a new school). */
+export function seedRoles(
+  db: Pick<MockDb, "roles" | "permissions">,
+  newId: () => Id,
+  audit: { createdAt: IsoDateTime; updatedAt: IsoDateTime; createdBy: Id },
+): Map<string, Role> {
+  const roleByKey = new Map<string, Role>();
+  for (const r of ROLE_DEFS) {
+    const role: Role = {
+      id: newId(),
+      key: r.key,
+      name: r.name,
+      isSystem: true,
+      ...audit,
+    };
+    db.roles.push(role);
+    roleByKey.set(r.key, role);
+    for (const [resource, actions] of r.grants) {
+      for (const action of actions) {
+        db.permissions.push({ id: newId(), roleId: role.id, resource, action });
+      }
+    }
+  }
+  return roleByKey;
+}
 
 export function buildSeed(): Seed {
   const rng = createRng(SEED);
@@ -306,10 +383,13 @@ export function buildSeed(): Seed {
     school: {
       id: newId(),
       name: "مدارس طبشورة الأهلية",
-      logoUrl: null,
-      phone: "0112345678",
+      logoAttachmentId: null,
+      phone: "+966112345678",
       email: "info@tabshora.example",
       address: "الرياض، حي النرجس",
+      taxNumber: "300123456700003",
+      commercialRegister: null,
+      receiptFooter: "شكراً لثقتكم بنا",
       referenceCurrency: "SAR",
       timezone: "Asia/Riyadh",
       defaultCountryCode: "966",
@@ -317,74 +397,8 @@ export function buildSeed(): Seed {
       enabledModules: defaultEnabledModules(),
       ...base("2025-06-01"),
     },
-    currencies: [
-      {
-        code: "SAR",
-        nameAr: "ريال سعودي",
-        symbol: "ر.س",
-        decimals: 2,
-        isActive: true,
-      },
-      {
-        code: "USD",
-        nameAr: "دولار أمريكي",
-        symbol: "$",
-        decimals: 2,
-        isActive: true,
-      },
-      {
-        code: "AED",
-        nameAr: "درهم إماراتي",
-        symbol: "د.إ",
-        decimals: 2,
-        isActive: false,
-      },
-    ],
-    branches: [],
-    branchCurrencySettings: [],
-    exchangeRates: [],
-    academicYears: [],
-    terms: [],
-    stages: [],
-    grades: [],
-    sections: [],
-    students: [],
-    guardians: [],
-    studentGuardians: [],
-    enrollments: [],
-    feeItems: [],
-    feePlans: [],
-    feePlanInstallments: [],
-    studentCharges: [],
-    chargeAdjustments: [],
-    payments: [],
-    paymentLines: [],
-    paymentAllocations: [],
-    cashboxes: [],
-    cashMovements: [],
-    expenseCategories: [],
-    expenses: [],
-    cashClosings: [],
-    attendanceSessions: [],
-    attendanceRecords: [],
-    transportRoutes: [],
-    routeStops: [],
-    transportSubscriptions: [],
-    employees: [],
-    teacherAssignments: [],
-    users: [],
-    roles: [],
-    permissions: [],
-    userRoles: [],
-    auditLogs: [],
-    paymentSequences: {},
-    studentSequence: 0,
-    studentSensitive: [],
-    studentIdentity: [],
-    attachments: [],
-    externalPlatforms: [],
-    externalRegistrations: [],
-    platformAssignments: [],
+    currencies: demoCurrencies(),
+    ...emptyTables(),
   };
 
   const opCtx = (actorId: Id, date: IsoDate, h = 10, m = 0): OpContext => ({
@@ -708,23 +722,7 @@ export function buildSeed(): Seed {
 
   /* ---------- roles, permissions, users ---------- */
 
-  const roleByKey = new Map<string, Role>();
-  for (const r of ROLE_DEFS) {
-    const role: Role = {
-      id: newId(),
-      key: r.key,
-      name: r.name,
-      isSystem: true,
-      ...base("2025-06-01"),
-    };
-    db.roles.push(role);
-    roleByKey.set(r.key, role);
-    for (const [resource, actions] of r.grants) {
-      for (const action of actions) {
-        db.permissions.push({ id: newId(), roleId: role.id, resource, action });
-      }
-    }
-  }
+  const roleByKey = seedRoles(db, newId, base("2025-06-01"));
   const mkUser = (
     id: Id,
     fullName: string,

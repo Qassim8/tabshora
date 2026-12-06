@@ -4,6 +4,20 @@
  * Every method is async and enforces the caller's permissions and scope.
  */
 import type {
+  AcademicYearInput,
+  AddSectionsInput,
+  BranchAdminItem,
+  BranchInput,
+  CopySectionsInput,
+  GradeInput,
+  SectionInput,
+  SetupFacts,
+  StageAdminItem,
+  StageInput,
+  Term,
+  UpdateSchoolInput,
+  UpdateSectionInput,
+  Section,
   ImportBatchInput,
   ImportResult,
   ImportRowResult,
@@ -104,9 +118,27 @@ export interface SessionRepository {
 export interface SchoolRepository {
   getSettings(): Promise<SchoolSettings>;
   listCurrencies(): Promise<Currency[]>;
-  /** Only branches the caller can access. */
+  /** Only branches the caller can access (archived ones excluded). */
   listBranches(): Promise<Branch[]>;
   listExchangeRates(): Promise<ExchangeRate[]>;
+
+  /* --- setup (school_settings / branches) --- */
+
+  /** What the first-time checklist reads. Any signed-in user. */
+  getSetupFacts(): Promise<SetupFacts>;
+  /** `school_settings:update`. The currency cannot change once money exists. */
+  updateSettings(input: UpdateSchoolInput): Promise<SchoolSettings>;
+  /** Whether the school's currency is already locked by financial records. */
+  isCurrencyLocked(): Promise<boolean>;
+  /** Every branch the caller can see, archived included (`branches:view`). */
+  listAllBranches(): Promise<BranchAdminItem[]>;
+  /** `branches:create`, school scope. Code unique; upper-case Latin. */
+  createBranch(input: BranchInput): Promise<Branch>;
+  /** `branches:update`. The code is fixed after the first numbered receipt. */
+  updateBranch(id: Id, input: BranchInput): Promise<Branch>;
+  /** Refused while the branch has active enrollments, or is the last branch. */
+  archiveBranch(id: Id): Promise<Branch>;
+  restoreBranch(id: Id): Promise<Branch>;
 }
 
 /* ---------- academic ---------- */
@@ -117,9 +149,51 @@ export type SectionListParams = ListParams &
 
 export interface AcademicRepository {
   listYears(): Promise<AcademicYear[]>;
+  listTerms(): Promise<Term[]>;
   listStages(): Promise<Stage[]>;
   listGrades(): Promise<Grade[]>;
   listSections(params: SectionListParams): Promise<Paginated<SectionListItem>>;
+
+  /* --- years (`academic:create/update`, school scope) --- */
+
+  createYear(input: AcademicYearInput): Promise<AcademicYear>;
+  updateYear(id: Id, input: AcademicYearInput): Promise<AcademicYear>;
+  /** Exactly one current year: the previous one is cleared in the same step. */
+  setCurrentYear(id: Id): Promise<AcademicYear>;
+  archiveYear(id: Id): Promise<AcademicYear>;
+
+  /* --- stages and grades (school scope) --- */
+
+  structure(): Promise<StageAdminItem[]>;
+  /** Fills an empty structure with the usual Saudi stages and grades. */
+  applyStructureTemplate(): Promise<StageAdminItem[]>;
+  createStage(input: StageInput): Promise<Stage>;
+  renameStage(id: Id, input: StageInput): Promise<Stage>;
+  moveStage(id: Id, direction: "up" | "down"): Promise<void>;
+  /** Only a stage with no grades; otherwise archive. */
+  deleteStage(id: Id): Promise<void>;
+  archiveStage(id: Id): Promise<void>;
+  createGrade(input: GradeInput): Promise<Grade>;
+  renameGrade(id: Id, input: { name: string }): Promise<Grade>;
+  moveGrade(id: Id, direction: "up" | "down"): Promise<void>;
+  /** Only a grade never used by a section or fee plan; otherwise archive. */
+  deleteGrade(id: Id): Promise<void>;
+  archiveGrade(id: Id): Promise<void>;
+
+  /* --- sections (`academic:create/update` in the branch) --- */
+
+  createSection(input: SectionInput): Promise<Section>;
+  updateSection(id: Id, input: UpdateSectionInput): Promise<Section>;
+  /** "Add N sections": consecutive names after the ones in use. */
+  addSections(input: AddSectionsInput): Promise<Section[]>;
+  /** Section structure only, into an empty year of the same branch. */
+  copySections(
+    input: CopySectionsInput,
+  ): Promise<{ created: number; skipped: number }>;
+  /** Refused while students are enrolled. */
+  archiveSection(id: Id): Promise<Section>;
+  /** Only a section that never had enrollments. */
+  deleteSection(id: Id): Promise<void>;
 }
 
 /* ---------- students ---------- */

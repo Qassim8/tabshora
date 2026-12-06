@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { LockIcon, PlayIcon } from "lucide-react";
@@ -173,7 +174,7 @@ export default function PlatformEntryPage() {
   );
 
   return (
-    <div className="grid gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       {header}
       <QueryState
         query={platforms}
@@ -384,6 +385,6 @@ export default function PlatformEntryPage() {
           }}
         />
       )}
-    </div>
+    </PageContainer>
   );
 }

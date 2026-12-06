@@ -1,0 +1,66 @@
+/**
+ * A school with nothing in it yet: the settings, the system roles and the
+ * owner who will set everything up. Used to try the first-time setup from
+ * zero (development switch) and by tests of the setup checklist.
+ */
+import type { Id, IsoDateTime } from "@/shared/schemas";
+import { defaultEnabledModules } from "@/shared/modules";
+import { createRng } from "./rng";
+import { demoCurrencies, emptyTables, seedRoles, SEED } from "./seed";
+import type { MockDb } from "./types";
+
+export type EmptySeed = { db: MockDb; ownerId: Id };
+
+const WHEN: IsoDateTime = "2026-12-04T09:00:00+03:00";
+
+export function buildEmptySeed(): EmptySeed {
+  const rng = createRng(SEED + 1);
+  const newId = () => rng.uuid();
+  const ownerId = newId();
+  const audit = { createdAt: WHEN, updatedAt: WHEN, createdBy: ownerId };
+
+  const db: MockDb = {
+    school: {
+      id: newId(),
+      name: "مدرستي",
+      logoAttachmentId: null,
+      phone: null,
+      email: null,
+      address: null,
+      taxNumber: null,
+      commercialRegister: null,
+      receiptFooter: null,
+      // Suggested; the owner picks the school's currency once, in the school page.
+      referenceCurrency: "SAR",
+      timezone: "Asia/Riyadh",
+      defaultCountryCode: "966",
+      country: "SA",
+      enabledModules: defaultEnabledModules(),
+      ...audit,
+    },
+    currencies: demoCurrencies(),
+    ...emptyTables(),
+  };
+  const roles = seedRoles(db, newId, audit);
+  const ownerRole = roles.get("owner");
+  if (!ownerRole) throw new Error("seed: missing owner role");
+  db.users.push({
+    id: ownerId,
+    fullName: "مالك المدرسة",
+    email: "owner@school.example",
+    phone: null,
+    employeeId: null,
+    isActive: true,
+    lastLoginAt: null,
+    ...audit,
+  });
+  db.userRoles.push({
+    id: newId(),
+    userId: ownerId,
+    roleId: ownerRole.id,
+    scopeType: "school",
+    scopeId: null,
+    ...audit,
+  });
+  return { db, ownerId };
+}

@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/ui/page-container";
 import { FaArrowTrendDown, FaArrowTrendUp, FaMinus } from "react-icons/fa6";
 import { LuBookOpen, LuGraduationCap, LuWallet } from "react-icons/lu";
 import { PageHeader } from "@/components/ui/page-header";
@@ -92,7 +93,7 @@ const Dashboard = () => {
   ];
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6 lg:p-8">
+    <PageContainer>
       <PageHeader
         title={`مرحباً بك من جديد${name ? `، ${name}` : ""}`}
         description="آخر المستجدات في مدرستك للفرع والعام المحددين."
@@ -129,7 +130,7 @@ const Dashboard = () => {
           );
         }}
       </QueryState>
-    </div>
+    </PageContainer>
   );
 };
 
