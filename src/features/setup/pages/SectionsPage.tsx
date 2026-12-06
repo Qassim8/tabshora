@@ -54,7 +54,7 @@ type Dialog =
   | null;
 
 export default function SectionsPage() {
-  const sections = useSections({ pageSize: 500 });
+  const sections = useSections({ pageSize: 200 });
   const structure = useStructure();
   const branches = useBranches();
   const branchSel = useAppContext((s) => s.branch);

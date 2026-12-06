@@ -106,7 +106,7 @@ describe("<SetupChecklistCard>", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "تسجيل أول طالب" }),
-    ).toHaveAttribute("href", "/students");
+    ).toHaveAttribute("href", "/students?register=1");
   });
 
   it("is absent once the school is set up and has students", async () => {

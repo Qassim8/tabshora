@@ -51,7 +51,7 @@ export function SetupChecklistCard() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
-            <Link to="/students">تسجيل أول طالب</Link>
+            <Link to="/students?register=1">تسجيل أول طالب</Link>
           </Button>
           <Button variant="ghost" onClick={() => hide(userId)}>
             إخفاء

@@ -1,4 +1,4 @@
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { FormField } from "@/components/ui/form-field";
@@ -55,7 +55,7 @@ export function BranchSheet({ branch, open, onOpenChange }: Props) {
     defaultValues: branchFormDefaults(branch),
   });
   const codeLocked = branch?.codeLocked ?? false;
-  const typedCode = form.watch("code");
+  const typedCode = useWatch({ control: form.control, name: "code" });
 
   return (
     <FormSheet
