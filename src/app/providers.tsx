@@ -27,7 +27,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
       </DirectionProvider>
       {Devtools && (
         <Suspense fallback={null}>
-          <Devtools initialIsOpen={false} buttonPosition="bottom-left" />
+          <Devtools initialIsOpen={false} buttonPosition="top-left" />
         </Suspense>
       )}
     </QueryClientProvider>
