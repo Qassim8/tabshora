@@ -34,13 +34,9 @@ describe("navSections", () => {
     const sections = navSections([grant("students"), grant("fees")], {
       includePlanned: false,
     });
-    expect(sections.map((s) => s.id)).toEqual([
-      "home",
-      "students",
-      "finance",
-    ]);
+    expect(sections.map((s) => s.id)).toEqual(["home", "students", "finance"]);
     expect(ids(sections)).toContain("students");
-    expect(ids(sections)).toContain("fees");
+    expect(ids(sections)).toContain("families");
     expect(ids(sections)).not.toContain("teachers");
   });
 
@@ -119,7 +115,7 @@ describe("<SidebarNav> per user", () => {
       within(nav).getByRole("link", { name: /الحضور/ }),
     ).toBeInTheDocument();
     expect(
-      within(nav).queryByRole("link", { name: /^الرسوم$/ }),
+      within(nav).queryByRole("link", { name: /^حسابات الأسر$/ }),
     ).not.toBeInTheDocument();
     expect(
       within(nav).queryByRole("link", { name: /المعلمون/ }),
@@ -132,7 +128,7 @@ describe("<SidebarNav> per user", () => {
     await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
     const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
     expect(
-      within(nav).getByRole("link", { name: /^الرسوم$/ }),
+      within(nav).getByRole("link", { name: /^حسابات الأسر$/ }),
     ).toBeInTheDocument();
     expect(
       within(nav).getByRole("link", { name: /المعلمون/ }),

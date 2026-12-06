@@ -1,5 +1,6 @@
 import type {
   AccountStanding,
+  FamilyFilter,
   WithdrawalReason,
   WithdrawalPolicy,
   RefundPolicy,
@@ -321,4 +322,12 @@ export const auditActionLabels: Record<string, string> = {
   "payment.cancel": "ألغى سند قبض",
   "attendance.create": "سجّل الحضور",
   "attendance.update": "عدّل سجل الحضور",
+};
+
+/** Filters of the families list. */
+export const familyFilterLabels: Record<FamilyFilter, string> = {
+  overdue: "متأخرة",
+  remaining: "عليها متبقٍ",
+  paid: "مسددة",
+  no_schedule: "بلا جدول",
 };

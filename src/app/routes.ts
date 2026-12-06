@@ -258,15 +258,27 @@ export const appRoutes: readonly AppRoute[] = [
 
   // الرسوم والتحصيل
   {
-    id: "fees",
+    id: "families",
     module: "fees",
-    path: "/fees",
-    title: "الرسوم",
+    path: "/families",
+    title: "حسابات الأسر",
     icon: WalletIcon,
     group: "finance",
     permission: view("fees"),
     status: "ready",
-    page: () => import("@/pages/Fees"),
+    page: () => import("@/features/families/pages/FamiliesListPage"),
+  },
+  {
+    id: "family",
+    module: "fees",
+    path: "/families/:familyId",
+    title: "حساب الأسرة",
+    icon: UsersIcon,
+    group: "finance",
+    permission: view("fees"),
+    status: "ready",
+    inNav: false,
+    page: () => import("@/features/families/pages/FamilyPage"),
   },
   {
     id: "payments",

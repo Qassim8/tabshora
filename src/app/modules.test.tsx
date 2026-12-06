@@ -44,7 +44,7 @@ describe("navigation and modules", () => {
       navSections(grants, { includePlanned: true, modules: DEFAULT }),
     );
     expect(list).toContain("students");
-    expect(list).toContain("fees");
+    expect(list).toContain("families");
     for (const hidden of [
       "identity-completeness",
       "platform-entry",

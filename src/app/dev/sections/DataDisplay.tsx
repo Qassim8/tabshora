@@ -388,7 +388,7 @@ export function LayoutParts() {
           title="سندات القبض"
           description="السندات المسجلة في الفرع والعام المحددين."
           breadcrumb={[
-            { label: "الرسوم والتحصيل", to: "/fees" },
+            { label: "حسابات الأسر", to: "/families" },
             { label: "سندات القبض" },
           ]}
           actions={
