@@ -320,6 +320,16 @@ describe("suggestSchedule / reschedule", () => {
     expect(next.reduce((s, l) => s + l.amountMinor, 0)).toBe(9000);
   });
 
+  it("adds the new part to a partly paid line due the same day", () => {
+    const lines = suggestSchedule(6000, "installments", 3, 2, "2026-09-01");
+    // 3500 paid: the 2026-11-01 line is half covered and still coming.
+    const next = rescheduleRemaining(lines, 9000, 3500, ["2026-11-01"]);
+    expect(next.map((l) => [l.dueDate, l.amountMinor, l.label])).toEqual([
+      ["2026-09-01", 2000, "الدفعة 1"],
+      ["2026-11-01", 7000, "الدفعة 2"],
+    ]);
+  });
+
   it("coming dates are the uncovered future lines", () => {
     const lines = suggestSchedule(6000, "installments", 3, 2, "2026-09-01");
     expect(comingDates(lines, 6000, 2000, "2026-10-01")).toEqual([

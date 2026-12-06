@@ -212,8 +212,8 @@ export function ApplyPriceListSheet({
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`تطبيق قائمة الأسعار على ${selected.length} من الطلاب؟`}
-        description="تُسجَّل الرسوم على حسابات أسرهم وتظهر في جداولها. يمكن تعديل رسوم أي طالب بعدها من ملفه."
+        title="تطبيق قائمة الأسعار على الطلاب المحددين؟"
+        description={`الطلاب المحددون: ${selected.length}. تُسجَّل الرسوم على حسابات أسرهم وتظهر في جداولها، ويمكن تعديل رسوم أي طالب بعدها من ملفه.`}
         confirmLabel="تطبيق"
         onConfirm={async () => {
           if (!academicYearId) return;

@@ -49,7 +49,7 @@ export function FamilyFigures({
                 danger={s.overdueMinor > 0}
               />
             ) : (
-              <div className="grid gap-1">
+              <div className="col-span-2 grid gap-1 sm:col-span-1">
                 <dt className="text-small text-muted-foreground">المتأخر</dt>
                 <dd className="text-small text-muted-foreground">
                   لا جدول، فلا يُحسب متأخر
@@ -99,7 +99,10 @@ function Figure({
   danger?: boolean;
 }) {
   return (
-    <div className="grid min-w-0 gap-1">
+    // On a phone a large figure takes the whole row, so two never collide.
+    <div
+      className={cn("grid min-w-0 gap-1", large && "col-span-2 sm:col-span-1")}
+    >
       <dt
         className={cn(
           "text-small text-muted-foreground",

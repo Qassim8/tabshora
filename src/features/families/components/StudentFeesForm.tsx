@@ -124,8 +124,9 @@ export function StudentFeesFields({
             خصومات مقترحة
           </h3>
           <p className="text-small text-muted-foreground">
-            الطالب هو الابن رقم {draft.siblingOrder} المسجّل في الأسرة. الاقتراح
-            لا يُطبَّق إلا إذا اخترته.
+            ترتيب الطالب بين أبناء الأسرة المسجلين حسب العمر:{" "}
+            <span className="tabular">{draft.siblingOrder}</span>. الاقتراح لا
+            يُطبَّق إلا إذا اخترته.
           </p>
           {!draft.canGrantDiscount && (
             <Notice tone="info">

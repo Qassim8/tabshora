@@ -507,7 +507,8 @@ export function suggestSchedule(
 
 /**
  * Keep what is already covered by payments (a partly paid line shrinks to
- * its paid part) and spread the rest of the net over `dates`, equally.
+ * its paid part) and spread the rest of the net over `dates`, equally. A
+ * part due on the same day as the partly paid line is added to that line.
  */
 export function rescheduleRemaining(
   lines: readonly ScheduleLine[],
@@ -530,14 +531,20 @@ export function rescheduleRemaining(
   const keptTotal = kept.reduce((s, l) => s + l.amountMinor, 0);
   const rest = netMinor - keptTotal;
   const parts = splitEqually(rest, dates.length);
-  return [
-    ...kept,
-    ...parts.map((amountMinor, i) => ({
-      dueDate: dates[i] ?? dates[dates.length - 1] ?? "",
-      amountMinor,
-      label: scheduleLineLabel(kept.length + i + 1),
-    })),
-  ];
+  const out = [...kept];
+  parts.forEach((amountMinor, i) => {
+    const dueDate = dates[i] ?? dates[dates.length - 1] ?? "";
+    const last = out[out.length - 1];
+    // A partly paid line due that day takes the new part: one payment a day.
+    if (last && last.dueDate === dueDate) last.amountMinor += amountMinor;
+    else
+      out.push({
+        dueDate,
+        amountMinor,
+        label: scheduleLineLabel(out.length + 1),
+      });
+  });
+  return out;
 }
 
 /** Dates for "spread the rest over N payments", one per interval from `start`. */

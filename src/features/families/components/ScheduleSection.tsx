@@ -34,6 +34,9 @@ export function ScheduleSection({
   const [open, setOpen] = useState<"edit" | "redistribute" | null>(null);
   const cur = data.currency;
   const remaining = Math.max(0, data.netMinor - data.paidMinor);
+  // Lines a discount or waiver left without an amount are not counted.
+  const shown = data.lines.filter((l) => l.effectiveMinor > 0);
+  const trimmed = data.lines.length - shown.length;
   const sheetProps = {
     familyAccountId,
     academicYearId,
@@ -73,7 +76,7 @@ export function ScheduleSection({
       }
     >
       <div className="grid gap-3">
-        {data.lines.length > 0 && (
+        {shown.length > 0 && (
           <div className="overflow-x-auto rounded-lg border">
             <Table>
               <TableHeader>
@@ -87,7 +90,7 @@ export function ScheduleSection({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.lines.map((l, i) => (
+                {shown.map((l, i) => (
                   <TableRow key={`${l.dueDate}-${i}`}>
                     <TableCell className="font-medium">{l.label}</TableCell>
                     <TableCell>{formatDateAr(l.dueDate)}</TableCell>
@@ -108,6 +111,13 @@ export function ScheduleSection({
               </TableBody>
             </Table>
           </div>
+        )}
+        {trimmed > 0 && (
+          <p className="text-small text-muted-foreground">
+            دفعات لم يبقَ لها مبلغ بعد خصم أو إعفاء:{" "}
+            <span className="tabular">{trimmed}</span>. لا تُحتسب، ويمكن حذفها من
+            «تعديل الجدول».
+          </p>
         )}
         {data.unscheduledMinor > 0 && data.schedule && (
           <Notice tone="warning" title="جزء غير مجدول">
