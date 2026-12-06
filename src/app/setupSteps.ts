@@ -9,7 +9,7 @@ import type {
 
 /**
  * The first-time checklist ("تجهيز المدرسة"). One registry: each module adds
- * its step here when it is built (fee plans, users…), and the card, the
+ * its step here when it is built (price list, users…), and the card, the
  * progress bar and the welcome line follow. Steps are in the order they
  * should be done.
  */
@@ -71,6 +71,16 @@ export const setupSteps: readonly SetupStep[] = [
     permission: { resource: "academic", action: "create" },
     module: "core",
     isDone: (f) => f.sections > 0,
+  },
+  {
+    id: "price-list",
+    title: "قائمة الأسعار",
+    description:
+      "أسعار البنود لكل صف في العام الحالي؛ تملأ رسوم الطالب عند تسجيله.",
+    href: "/settings/finance?tab=prices",
+    permission: { resource: "finance_settings", action: "update" },
+    module: "fees",
+    isDone: (f) => f.pricesThisYear > 0,
   },
 ];
 

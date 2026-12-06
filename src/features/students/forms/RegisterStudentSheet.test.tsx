@@ -135,6 +135,14 @@ describe("<RegisterStudentSheet>", () => {
     await user.click(
       await screen.findByRole("button", { name: "تسجيل الطالب" }),
     );
+    // The fees step follows; skipping it opens the profile.
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: "تخطي الآن" },
+        { timeout: 5000 },
+      ),
+    );
 
     await waitFor(
       () => expect(router.state.location.pathname).toMatch(/^\/students\//),
@@ -145,6 +153,58 @@ describe("<RegisterStudentSheet>", () => {
     ).not.toBeInTheDocument();
     expect(await screen.findByText("صفحة الملف")).toBeInTheDocument();
   }, 30000);
+
+  it("the fees step pre-fills prices and suggests the sibling discount", async () => {
+    const place = femaleSection();
+    const family = seed.db.familyAccounts.find(
+      (f) => f.id === seed.scenarios.families.threeKids,
+    );
+    const guardian = seed.db.guardians.find((g) => g.id === family?.guardianId);
+    if (!guardian) throw new Error("no guardian");
+    const { user, router } = renderSheet();
+    await fillStudent(user, "ليان راكان البقمي");
+    await user.click(await screen.findByRole("tab", { name: /ولي أمر جديد/ }));
+    await user.type(screen.getByLabelText(/اسم ولي الأمر/), guardian.fullName);
+    await user.type(
+      screen.getByLabelText(/^رقم الهاتف/),
+      `0${guardian.phone.slice(4)}`,
+    );
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: new RegExp(`ربط ${guardian.fullName}`) },
+        { timeout: 4000 },
+      ),
+    );
+    await placeIn(user, place);
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+    await user.click(
+      await screen.findByRole("button", { name: "تسجيل الطالب" }),
+    );
+
+    expect(
+      await screen.findByText("خصومات مقترحة", undefined, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    const suggestion = screen.getByRole("checkbox", { name: /خصم الأخ/ });
+    expect(suggestion).not.toBeChecked();
+    expect(screen.getByLabelText(/^مبلغ الرسوم الدراسية/)).not.toHaveValue("");
+
+    await user.click(suggestion);
+    await user.click(screen.getByRole("button", { name: "حفظ الرسوم" }));
+    await waitFor(
+      () => expect(router.state.location.pathname).toMatch(/^\/students\//),
+      { timeout: 5000 },
+    );
+    const studentId = router.state.location.pathname.split("/")[2];
+    const charges = seed.db.charges.filter((c) => c.studentId === studentId);
+    expect(charges.length).toBeGreaterThan(0);
+    expect(charges.every((c) => c.familyAccountId === family?.id)).toBe(true);
+    expect(
+      seed.db.chargeAdjustments.some(
+        (a) => a.kind === "sibling" && charges.some((c) => c.id === a.chargeId),
+      ),
+    ).toBe(true);
+  }, 40000);
 
   it("asks before closing with unsaved edits", async () => {
     const { user } = renderSheet();

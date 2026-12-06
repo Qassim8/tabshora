@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { usePermission } from "@/auth/usePermission";
 import { useModule } from "@/hooks/useModule";
+import { StudentFeesStep } from "@/features/families/components/StudentFeesStep";
 import { Button } from "@/components/ui/button";
 import { Form, FormRootError } from "@/components/ui/form";
 import { SheetPanel, useRequestSheetClose } from "@/components/ui/sheet";
@@ -42,6 +43,8 @@ const STEPS = [
   { title: "الصف والشعبة" },
   { title: "المراجعة" },
 ] as const;
+/** After saving, for who may set fees (module fees): prices, discounts, schedule. */
+const FEES_STEP = { title: "الرسوم" } as const;
 const LAST = STEPS.length - 1;
 const FORM_ID = "register-student-form";
 
@@ -50,10 +53,7 @@ export type OnEnrolled = (student: Student) => void | Promise<void>;
 type RegisterStudentSheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /**
-   * Runs after the student is saved, before the profile opens. This is where
-   * the fees module will apply the fee plan (not part of this prompt).
-   */
+  /** Runs after the student is saved, before the fees step and the profile. */
   onEnrolled?: OnEnrolled;
 };
 
@@ -68,10 +68,17 @@ export function RegisterStudentSheet(props: RegisterStudentSheetProps) {
   return <RegisterFlow key={session} {...props} />;
 }
 
-function StepIndicator({ step }: { step: number }) {
+function StepIndicator({
+  step,
+  withFees,
+}: {
+  step: number;
+  withFees: boolean;
+}) {
+  const steps = withFees ? [...STEPS, FEES_STEP] : STEPS;
   return (
     <ol className="flex flex-wrap gap-x-4 gap-y-2" aria-label="خطوات التسجيل">
-      {STEPS.map((s, i) => (
+      {steps.map((s, i) => (
         <li
           key={s.title}
           aria-current={i === step ? "step" : undefined}
@@ -125,6 +132,10 @@ function RegisterFlow({
   );
   const [step, setStep] = useState(0);
   const [enrolled, setEnrolled] = useState<Student | null>(null);
+  const [feesFor, setFeesFor] = useState<Student | null>(null);
+  const feesOn = useModule("fees");
+  const canFees =
+    usePermission("update", "fees", { branchId: scope.branchId }) && feesOn;
 
   const branch = branches.data?.find((b) => b.id === scope.branchId);
   const yearName =
@@ -203,7 +214,8 @@ function RegisterFlow({
     // below, once that has been published (navigating here would be blocked
     // by the unsaved-changes guard).
     form.reset(form.getValues());
-    setEnrolled(student);
+    if (canFees) setFeesFor(student);
+    else setEnrolled(student);
   };
 
   useEffect(() => {
@@ -213,6 +225,17 @@ function RegisterFlow({
     // Once per saved student.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enrolled]);
+
+  if (feesFor)
+    return (
+      <StudentFeesStep
+        studentId={feesFor.id}
+        title="تسجيل طالب جديد"
+        description={`${feesFor.fullName} — ${branch?.name ?? ""} — ${yearName}`}
+        header={<StepIndicator step={STEPS.length} withFees />}
+        onDone={() => setEnrolled(feesFor)}
+      />
+    );
 
   // The footer sits outside the <form>, so the provider wraps the whole panel.
   return (
@@ -265,7 +288,7 @@ function RegisterFlow({
           }}
           className="gap-6"
         >
-          <StepIndicator step={step} />
+          <StepIndicator step={step} withFees={canFees} />
           {step === 0 && (
             <StepStudent
               canSensitive={canSensitive}

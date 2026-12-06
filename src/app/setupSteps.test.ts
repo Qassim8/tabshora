@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Grant, SetupFacts } from "@/shared/schemas";
-import {
-  canHelpSetup,
-  setupProgress,
-  setupSteps,
-  stepsInWords,
-  type SetupStep,
-} from "./setupSteps";
+import { canHelpSetup, setupProgress, stepsInWords } from "./setupSteps";
 
 const none: SetupFacts = {
   schoolProfileDone: false,
@@ -75,18 +69,15 @@ describe("setupProgress", () => {
   });
 
   it("follows the modules: a step of an off module is not counted", () => {
-    const extra: SetupStep = {
-      id: "fees",
-      title: "خطة الرسوم",
-      description: "",
-      href: "/fees",
-      permission: { resource: "fees", action: "create" },
-      module: "fees",
-      isDone: (f) => f.pricesThisYear > 0,
-    };
-    const steps = [...setupSteps, extra];
-    expect(setupProgress(none, owner, ["core"], steps).total).toBe(5);
-    expect(setupProgress(none, owner, ["core", "fees"], steps).total).toBe(6);
+    expect(setupProgress(none, owner, ["core"]).total).toBe(5);
+    const withFees = setupProgress(none, owner, ["core", "fees"]);
+    expect(withFees.total).toBe(6);
+    expect(withFees.items.at(-1)?.step.id).toBe("price-list");
+    const priced = setupProgress({ ...none, pricesThisYear: 3 }, owner, [
+      "core",
+      "fees",
+    ]);
+    expect(priced.items.at(-1)?.state).toBe("done");
   });
 });
 

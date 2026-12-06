@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -14,6 +14,9 @@ import {
   useSectionsIn,
 } from "@/hooks/queries";
 import { useToday } from "@/hooks/useToday";
+import { useModule } from "@/hooks/useModule";
+import { usePermission } from "@/auth/usePermission";
+import { StudentFeesStep } from "@/features/families/components/StudentFeesStep";
 import { formatDateAr } from "@/shared/dates";
 import { IsoDate, type Id, type Student } from "@/shared/schemas";
 import { SectionStatus } from "./RegisterSteps";
@@ -48,15 +51,26 @@ type ReenrollSheetProps = {
  * and guardians; a new enrollment, the old one stays closed.
  */
 export function ReenrollSheet(props: ReenrollSheetProps) {
-  if (!props.open) return null;
-  return <ReenrollForm {...props} />;
+  // After re-enrolling, the new enrollment gets its fees step.
+  const [feesStep, setFeesStep] = useState(false);
+  if (!props.open)
+    return feesStep ? (
+      <StudentFeesStep
+        studentId={props.student.id}
+        title="رسوم القيد الجديد"
+        description={props.student.fullName}
+        onDone={() => setFeesStep(false)}
+      />
+    ) : null;
+  return <ReenrollForm {...props} onReenrolled={setFeesStep} />;
 }
 
 function ReenrollForm({
   student,
   withdrawnOn,
   onOpenChange,
-}: ReenrollSheetProps) {
+  onReenrolled,
+}: ReenrollSheetProps & { onReenrolled: (withFees: boolean) => void }) {
   const scope = useQueryScope();
   const today = useToday();
   const schema = useMemo(() => makeSchema(withdrawnOn), [withdrawnOn]);
@@ -64,6 +78,9 @@ function ReenrollForm({
   const branch = branches.data?.find((b) => b.id === scope.branchId);
   const sections = useSectionsIn(scope.branchId, scope.academicYearId);
   const reenroll = useReenrollStudent();
+  const feesOn = useModule("fees");
+  const canFees =
+    usePermission("update", "fees", { branchId: scope.branchId }) && feesOn;
   const form = useForm<Input, unknown, Values>({
     resolver: zodResolver(schema),
     defaultValues: { sectionId: "", startDate: today, reason: "" },
@@ -91,6 +108,7 @@ function ReenrollForm({
           },
         });
         toast.success(`أُعيد قيد ${student.fullName}`);
+        onReenrolled(canFees);
         onOpenChange(false);
       }}
     >

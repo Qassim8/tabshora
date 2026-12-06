@@ -56,7 +56,7 @@ describe("<SetupChecklistCard>", () => {
     renderAs(seed.users.owner);
     expect(
       await screen.findByText(
-        /مرحباً بك\. خمس خطوات وتصبح مدرستك جاهزة لتسجيل الطلاب/,
+        /مرحباً بك\. ست خطوات وتصبح مدرستك جاهزة لتسجيل الطلاب/,
       ),
     ).toBeInTheDocument();
     const next = screen.getByRole("listitem", { current: "step" });
@@ -66,7 +66,11 @@ describe("<SetupChecklistCard>", () => {
     ).toHaveAttribute("href", "/academic/sections");
     expect(screen.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
-      "4",
+      "5",
+    );
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuemax",
+      "6",
     );
   });
 

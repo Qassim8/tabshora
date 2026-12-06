@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
-import { EyeIcon } from "lucide-react";
+import { EyeIcon, ListChecksIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -12,6 +12,8 @@ import { QueryState } from "@/components/ui/query-state";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { SearchField, Toolbar } from "@/components/ui/toolbar";
+import { usePermission } from "@/auth/usePermission";
+import { WriteButton } from "@/components/ui/write-button";
 import { useFamilies } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { familyFilterLabels } from "@/shared/labels";
@@ -20,6 +22,7 @@ import {
   type AccountSummary,
   type FamilyListItem,
 } from "@/shared/schemas";
+import { ApplyPriceListSheet } from "../components/ApplyPriceListSheet";
 import { MoneyStack } from "../components/MoneyStack";
 
 const pick =
@@ -47,6 +50,8 @@ const filterOptions = FamilyFilter.options.map((v) => ({
  */
 export default function FamiliesListPage() {
   const navigate = useNavigate();
+  const canApply = usePermission("update", "fees");
+  const [applying, setApplying] = useState(false);
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const filterParam = FamilyFilter.safeParse(params.get("filter"));
@@ -153,7 +158,18 @@ export default function FamiliesListPage() {
       <PageHeader
         title="حسابات الأسر"
         description="الرسوم على أبناء كل أسرة ودفعاتها في العام المحدد. الدفعة تُسجَّل على الأسرة وتُوزَّع تلقائياً."
+        actions={
+          canApply && (
+            <WriteButton variant="outline" onClick={() => setApplying(true)}>
+              <ListChecksIcon />
+              تطبيق قائمة الأسعار
+            </WriteButton>
+          )
+        }
       />
+      {applying && (
+        <ApplyPriceListSheet onOpenChange={(o) => !o && setApplying(false)} />
+      )}
       <div className="grid gap-3">
         <Toolbar>
           <SearchField

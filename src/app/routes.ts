@@ -14,6 +14,7 @@ import {
   ChartColumnIcon,
   ClipboardListIcon,
   ClipboardPasteIcon,
+  CoinsIcon,
   FileClockIcon,
   FileUpIcon,
   GraduationCapIcon,
@@ -441,6 +442,19 @@ export const appRoutes: readonly AppRoute[] = [
     status: "ready",
     contextFree: true,
     page: () => import("@/features/setup/pages/BranchesPage"),
+  },
+  {
+    id: "finance-settings",
+    module: "fees",
+    path: "/settings/finance",
+    title: "إعدادات المالية",
+    description:
+      "بنود الرسوم وقائمة الأسعار والخصومات الجاهزة وسياسات الانسحاب والاسترداد.",
+    icon: CoinsIcon,
+    group: "settings",
+    permission: view("finance_settings"),
+    status: "ready",
+    page: () => import("@/features/finance-settings/pages/FinanceSettingsPage"),
   },
   {
     id: "external-platforms",

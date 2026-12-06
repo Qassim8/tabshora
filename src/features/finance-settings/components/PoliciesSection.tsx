@@ -1,0 +1,295 @@
+import { useId } from "react";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Form, FormRootError } from "@/components/ui/form";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageSection } from "@/components/ui/page-section";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { Switch } from "@/components/ui/switch";
+import { useUpdateFinancePolicy } from "@/hooks/queries";
+import { refundPolicyLabels, withdrawalPolicyLabels } from "@/shared/labels";
+import {
+  FinancePolicy,
+  RefundPolicy,
+  WithdrawalPolicy,
+} from "@/shared/schemas";
+
+/** One line each: what the choice does to a family's account. */
+const withdrawalHelp: Record<WithdrawalPolicy, string> = {
+  keep_full:
+    "رسوم الطالب المنسحب تبقى كاملة، والمتبقي منها دين على الأسرة يظهر في المتأخرات.",
+  waive_unpaid:
+    "عند الانسحاب يُضاف خصم «إعفاء عند الانسحاب» بقيمة غير المدفوع من رسومه، فلا يبقى عليه شيء.",
+};
+const refundHelp: Record<RefundPolicy, string> = {
+  none: "لا رصيد دائن: يُرفض الدفع الزائد والخصم أو الإلغاء الذي يجعل المدفوع أكبر من الرسوم.",
+  manual:
+    "يُسمح بالزائد بعد خصم أو إلغاء، ويبقى معلقاً حتى يُسجَّل الاسترداد من وحدة التحصيل.",
+  family_credit:
+    "الزائد يصبح رصيداً للأسرة يُستخدم تلقائياً على رسوم أبنائها القادمة.",
+};
+const scheduleModes = [
+  {
+    value: "installments",
+    label: "دفعات",
+    help: "يُنشأ للأسرة جدول بعدد الدفعات أدناه عند تحديد أول رسوم في العام.",
+  },
+  {
+    value: "single",
+    label: "دفعة واحدة",
+    help: "تستحق الرسوم كلها في أول العام.",
+  },
+  {
+    value: "none",
+    label: "بلا جدول",
+    help: "لا متأخرات تُحسب؛ يظهر على الأسرة المتبقي فقط حتى يُنشأ لها جدول.",
+  },
+] as const;
+
+function Choice({
+  id,
+  value,
+  label,
+  help,
+}: {
+  id: string;
+  value: string;
+  label: string;
+  help: string;
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-lg border p-3">
+      <RadioGroupItem value={value} id={id} className="mt-0.5" />
+      <Label htmlFor={id} className="grid gap-1">
+        {label}
+        <span className="text-small font-normal text-muted-foreground">
+          {help}
+        </span>
+      </Label>
+    </div>
+  );
+}
+
+/** The school's finance policies (DEC-027): settings, not code. */
+export function PoliciesSection({
+  policy,
+  roles,
+  canEdit,
+}: {
+  policy: FinancePolicy;
+  roles: { key: string; name: string }[];
+  canEdit: boolean;
+}) {
+  const formId = useId();
+  const update = useUpdateFinancePolicy();
+  const form = useForm<FinancePolicy>({
+    resolver: zodResolver(FinancePolicy),
+    defaultValues: policy,
+  });
+  const [mode, grantRoles] = useWatch({
+    control: form.control,
+    name: ["defaultSchedule.mode", "discountGrantRoles"],
+  });
+
+  return (
+    <FormProvider {...form}>
+      <PageSection
+        title="سياسات المالية"
+        description="تطبَّق على كل الفروع، وتُقرأ عند كل عملية فلا يتغير بها ما سُجِّل سابقاً."
+      >
+        <Form
+          id={formId}
+          form={form}
+          onSubmit={async (v) => {
+            await update.mutateAsync(v);
+            toast.success("تم حفظ السياسات");
+            form.reset(v);
+          }}
+          className="gap-6"
+        >
+          <fieldset disabled={!canEdit} className="grid gap-6">
+            <FormField
+              control={form.control}
+              name="withdrawalPolicy"
+              label="عند انسحاب طالب"
+              render={({ field, a11y }) => (
+                <RadioGroup
+                  {...a11y}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  className="grid gap-2"
+                >
+                  {WithdrawalPolicy.options.map((o) => (
+                    <Choice
+                      key={o}
+                      id={`${formId}-w-${o}`}
+                      value={o}
+                      label={withdrawalPolicyLabels[o]}
+                      help={withdrawalHelp[o]}
+                    />
+                  ))}
+                </RadioGroup>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="refundPolicy"
+              label="المدفوع الزائد"
+              render={({ field, a11y }) => (
+                <RadioGroup
+                  {...a11y}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  className="grid gap-2"
+                >
+                  {RefundPolicy.options.map((o) => (
+                    <Choice
+                      key={o}
+                      id={`${formId}-r-${o}`}
+                      value={o}
+                      label={refundPolicyLabels[o]}
+                      help={refundHelp[o]}
+                    />
+                  ))}
+                </RadioGroup>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="discountGrantRoles"
+              label="من يمنح الخصومات"
+              hint="مع صلاحية تعديل الرسوم. غيرهم يرى الاقتراح ولا يطبقه."
+              render={({ field }) => (
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {roles.map((r) => {
+                    const id = `${formId}-role-${r.key}`;
+                    const checked = grantRoles.includes(r.key);
+                    return (
+                      <li
+                        key={r.key}
+                        className="flex items-center gap-3 rounded-lg border p-3"
+                      >
+                        <Checkbox
+                          id={id}
+                          checked={checked}
+                          onCheckedChange={(c) =>
+                            field.onChange(
+                              c === true
+                                ? [...grantRoles, r.key]
+                                : grantRoles.filter((k) => k !== r.key),
+                            )
+                          }
+                        />
+                        <Label htmlFor={id}>{r.name}</Label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="allowOpeningBalance"
+              label="الرصيد الافتتاحي"
+              render={({ field, a11y }) => (
+                <div className="flex items-start gap-3 rounded-lg border p-3">
+                  <Switch
+                    {...a11y}
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    aria-describedby={`${formId}-ob-help`}
+                  />
+                  <span
+                    id={`${formId}-ob-help`}
+                    className="text-small text-muted-foreground"
+                  >
+                    يسمح بتسجيل دين سابق على الأسرة من قبل النظام، ويُغطّى أولاً من
+                    أي دفعة.
+                  </span>
+                </div>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="defaultSchedule.mode"
+              label="الجدول الافتراضي للأسرة"
+              render={({ field, a11y }) => (
+                <RadioGroup
+                  {...a11y}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  className="grid gap-2"
+                >
+                  {scheduleModes.map((m) => (
+                    <Choice
+                      key={m.value}
+                      id={`${formId}-s-${m.value}`}
+                      value={m.value}
+                      label={m.label}
+                      help={m.help}
+                    />
+                  ))}
+                </RadioGroup>
+              )}
+            />
+            {mode === "installments" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="defaultSchedule.count"
+                  label="عدد الدفعات"
+                  render={({ field, a11y }) => (
+                    <Input
+                      {...a11y}
+                      type="number"
+                      inputMode="numeric"
+                      min={2}
+                      max={12}
+                      value={Number.isNaN(field.value) ? "" : field.value}
+                      onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                      onBlur={field.onBlur}
+                      className="sm:max-w-32"
+                    />
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="defaultSchedule.intervalMonths"
+                  label="كل كم شهر"
+                  render={({ field, a11y }) => (
+                    <Input
+                      {...a11y}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={6}
+                      value={Number.isNaN(field.value) ? "" : field.value}
+                      onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                      onBlur={field.onBlur}
+                      className="sm:max-w-32"
+                    />
+                  )}
+                />
+              </div>
+            )}
+          </fieldset>
+          <FormRootError />
+          {canEdit && (
+            <div className="flex justify-end">
+              <SubmitButton schoolWide>حفظ السياسات</SubmitButton>
+            </div>
+          )}
+        </Form>
+      </PageSection>
+    </FormProvider>
+  );
+}

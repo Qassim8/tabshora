@@ -36,7 +36,7 @@ import {
   type EnrollmentHistoryItem,
   type Student,
 } from "@/shared/schemas";
-import { StudentFeesSheet } from "@/features/families/components/StudentFeesSheet";
+import { StudentFeesStep } from "@/features/families/components/StudentFeesStep";
 import { SettlementReview } from "../components/SettlementReview";
 import { SectionStatus } from "./RegisterSteps";
 import { SectionPicker } from "./SectionPicker";
@@ -89,12 +89,11 @@ export function TransferSheet(props: TransferSheetProps) {
   const [feesStep, setFeesStep] = useState(false);
   if (!props.open)
     return feesStep ? (
-      <StudentFeesSheet
+      <StudentFeesStep
         studentId={props.student.id}
         title="رسوم الشعبة الجديدة"
-        onOpenChange={(o) => {
-          if (!o) setFeesStep(false);
-        }}
+        description={props.student.fullName}
+        onDone={() => setFeesStep(false)}
       />
     ) : null;
   return (
