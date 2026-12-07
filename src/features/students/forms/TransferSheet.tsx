@@ -55,7 +55,7 @@ const makeSchema = (start: IsoDate, today: IsoDate) =>
         ctx.addIssue({
           code: "custom",
           path: ["date"],
-          message: `يجب أن يكون بعد بداية القيد الحالي (${formatDateAr(start)})`,
+          message: `يجب أن يكون بعد بداية التسجيل الحالي (${formatDateAr(start)})`,
         });
       if (v.date > today)
         ctx.addIssue({
@@ -339,9 +339,9 @@ function TransferFlow({
               name="date"
               label="تاريخ النقل"
               required
-              hint={`أول يوم في الشعبة الجديدة؛ ينتهي القيد الحالي في اليوم السابق.${
+              hint={`أول يوم في الشعبة الجديدة؛ ينتهي التسجيل الحالي في اليوم السابق.${
                 date
-                  ? ` (آخر يوم في القيد الحالي: ${formatDateAr(addDays(date, -1))})`
+                  ? ` (آخر يوم في التسجيل الحالي: ${formatDateAr(addDays(date, -1))})`
                   : ""
               }`}
               render={({ field, a11y }) => (
@@ -357,14 +357,14 @@ function TransferFlow({
             {feesOn && !canSeeFees && (
               <Notice tone="info" title="الرسوم تبقى كما هي">
                 <p>
-                  لا تملك صلاحية الاطلاع على الرسوم. تبقى رسوم القيد الحالي في
-                  حساب الأسرة ويراجعها المحاسب.
+                  لا تملك صلاحية الاطلاع على الرسوم. تبقى رسوم التسجيل الحالي
+                  على ولي الأمر ويراجعها المحاسب.
                 </p>
               </Notice>
             )}
             <p className="text-caption text-muted-foreground">
-              لا يُحذف شيء: يُغلق القيد الحالي بحالة «منقول» ويُفتح قيد جديد، ويبقى
-              السجل السابق ظاهراً في «سجل التسجيل».
+              لا يُحذف شيء: يُغلق التسجيل الحالي بحالة «منقول» ويُفتح تسجيل جديد،
+              ويبقى السجل السابق ظاهراً في «سجل التسجيل».
             </p>
             <FormRootError />
           </Form>

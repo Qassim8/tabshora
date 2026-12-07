@@ -17,7 +17,7 @@ import { feeItemKindLabels } from "@/shared/labels";
 import { FeeItemKind, type FeeItem } from "@/shared/schemas";
 
 const Schema = z.object({
-  name: z.string().trim().min(2, "اكتب اسم البند").max(60),
+  name: z.string().trim().min(2, "اكتب اسم نوع الرسوم").max(60),
   kind: FeeItemKind,
 });
 type Values = z.infer<typeof Schema>;
@@ -42,20 +42,20 @@ export function FeeItemSheet({
       open
       onOpenChange={onOpenChange}
       size="sm"
-      title={item ? "تعديل البند" : "بند رسوم جديد"}
+      title={item ? "تعديل نوع الرسوم" : "نوع رسوم جديد"}
       form={form}
       schoolWide
-      submitLabel={item ? "حفظ البند" : "إضافة البند"}
+      submitLabel={item ? "حفظ نوع الرسوم" : "إضافة نوع الرسوم"}
       onSubmit={async (v) => {
         await save.mutateAsync({ id: item?.id ?? null, input: v });
-        toast.success(item ? "تم حفظ البند" : "تمت إضافة البند");
+        toast.success(item ? "تم حفظ نوع الرسوم" : "تمت إضافة نوع الرسوم");
         onOpenChange(false);
       }}
     >
       <FormField
         control={form.control}
         name="name"
-        label="اسم البند"
+        label="اسم نوع الرسوم"
         required
         hint="يظهر في رسوم الطالب وكشف الحساب."
         render={({ field, a11y }) => <Input {...field} {...a11y} />}
@@ -64,7 +64,7 @@ export function FeeItemSheet({
         control={form.control}
         name="kind"
         label="النوع"
-        hint="الرسوم الدراسية هي البند الذي تُحسب عليه خصومات الإخوة."
+        hint="خصومات الإخوة تُحسب على الرسوم الدراسية."
         render={({ field, a11y }) => (
           <Select value={field.value} onValueChange={field.onChange}>
             <SelectTrigger {...a11y} className="w-full">

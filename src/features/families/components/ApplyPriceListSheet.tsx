@@ -15,7 +15,7 @@ import type { Id, PriceListApplyRow } from "@/shared/schemas";
 import { useAppContext } from "@/stores/appContext";
 
 const errorText = (e: unknown) =>
-  e instanceof Error ? e.message : "تعذّر تطبيق قائمة الأسعار";
+  e instanceof Error ? e.message : "تعذّر تطبيق أسعار الصفوف؛ حاول مرة أخرى";
 
 /** Sum of the chosen rows, one figure per currency. */
 function totalsOf(rows: PriceListApplyRow[]) {
@@ -64,7 +64,7 @@ export function ApplyPriceListSheet({
       open
       onOpenChange={onOpenChange}
       size="lg"
-      title="تطبيق قائمة الأسعار"
+      title="تطبيق أسعار الصفوف"
       description="على الطلاب المقيدين هذا العام ولا رسوم عليهم بعد."
       footer={
         <>
@@ -97,7 +97,7 @@ export function ApplyPriceListSheet({
               <p className="text-small text-muted-foreground">
                 يُسجَّل على كل طالب سعر صفه من القائمة على حساب أسرته، ويُنشأ للأسرة
                 الجدول الافتراضي إن لم يكن لها جدول. الخصومات المقترحة لا تُطبَّق
-                هنا؛ تُمنح من حساب الأسرة.
+                هنا؛ تُمنح من صفحة ولي الأمر.
               </p>
 
               {ready.length > 0 && (
@@ -212,7 +212,7 @@ export function ApplyPriceListSheet({
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="تطبيق قائمة الأسعار على الطلاب المحددين؟"
+        title="تطبيق أسعار الصفوف على الطلاب المحددين؟"
         description={`الطلاب المحددون: ${selected.length}. تُسجَّل الرسوم على حسابات أسرهم وتظهر في جداولها، ويمكن تعديل رسوم أي طالب بعدها من ملفه.`}
         confirmLabel="تطبيق"
         onConfirm={async () => {
@@ -222,7 +222,7 @@ export function ApplyPriceListSheet({
               academicYearId,
               studentIds: selected.map((r) => r.studentId),
             });
-            toast.success(`طُبّقت قائمة الأسعار على الطلاب: ${applied}`);
+            toast.success(`طُبّقت أسعار الصفوف على الطلاب: ${applied}`);
             setConfirming(false);
             onOpenChange(false);
           } catch (e) {

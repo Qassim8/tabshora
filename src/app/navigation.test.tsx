@@ -115,7 +115,7 @@ describe("<SidebarNav> per user", () => {
       within(nav).getByRole("link", { name: /الحضور/ }),
     ).toBeInTheDocument();
     expect(
-      within(nav).queryByRole("link", { name: /^حسابات الأسر$/ }),
+      within(nav).queryByRole("link", { name: /^تحصيل الرسوم$/ }),
     ).not.toBeInTheDocument();
     expect(
       within(nav).queryByRole("link", { name: /المعلمون/ }),
@@ -128,7 +128,7 @@ describe("<SidebarNav> per user", () => {
     await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
     const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
     expect(
-      within(nav).getByRole("link", { name: /^حسابات الأسر$/ }),
+      within(nav).getByRole("link", { name: /^تحصيل الرسوم$/ }),
     ).toBeInTheDocument();
     expect(
       within(nav).getByRole("link", { name: /المعلمون/ }),

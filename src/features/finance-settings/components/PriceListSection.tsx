@@ -98,10 +98,10 @@ export function PriceListSection({
 
   return (
     <PageSection
-      title="قائمة الأسعار"
+      title="أسعار الصفوف"
       description={
         <>
-          سعر كل بند لكل صف في {branch ? `فرع ${branch.name}` : "الفرع"}
+          سعر كل نوع رسوم لكل صف في {branch ? `فرع ${branch.name}` : "الفرع"}
           {year ? ` للعام ${year.name}` : ""}. تملأ رسوم الطالب عند تسجيله وتبقى
           قابلة للتعديل؛ الخانة الفارغة تعني لا سعر.
         </>
@@ -127,8 +127,8 @@ export function PriceListSection({
       )}
       {feeItems.length === 0 ? (
         <EmptyState
-          title="أضف بنود الرسوم أولاً"
-          description="قائمة الأسعار سعر لكل بند في كل صف."
+          title="أضف أنواع الرسوم أولاً"
+          description="أسعار الصفوف: سعر كل نوع رسوم في كل صف."
         />
       ) : (
         <QueryState query={list}>
@@ -206,7 +206,7 @@ function PriceGrid({
           return { gradeId, feeItemId, amountMinor: draft[k] ?? null };
         }),
       });
-      toast.success("تم حفظ قائمة الأسعار");
+      toast.success("تم حفظ أسعار الصفوف");
     } catch (e) {
       toast.error(errorText(e));
     }
@@ -230,7 +230,7 @@ function PriceGrid({
       <div className="overflow-x-auto rounded-xl border">
         <table className="w-full min-w-max text-small">
           <caption className="sr-only">
-            أسعار البنود لكل صف بعملة <bdi>{currency}</bdi>
+            أسعار أنواع الرسوم لكل صف بعملة <bdi>{currency}</bdi>
           </caption>
           <thead className="bg-muted/50">
             <tr>
@@ -342,7 +342,7 @@ function PriceGrid({
               loading={save.isPending}
               onClick={() => void onSave()}
             >
-              حفظ قائمة الأسعار
+              حفظ أسعار الصفوف
             </WriteButton>
           </div>
         </div>

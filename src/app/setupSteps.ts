@@ -74,9 +74,9 @@ export const setupSteps: readonly SetupStep[] = [
   },
   {
     id: "price-list",
-    title: "قائمة الأسعار",
+    title: "أسعار الصفوف",
     description:
-      "أسعار البنود لكل صف في العام الحالي؛ تملأ رسوم الطالب عند تسجيله.",
+      "سعر كل نوع رسوم لكل صف في العام الحالي؛ تملأ رسوم الطالب عند تسجيله.",
     href: "/settings/finance?tab=prices",
     permission: { resource: "finance_settings", action: "update" },
     module: "fees",

@@ -203,7 +203,7 @@ function familyLog(db: MockDb, familyId: Id): FamilyLogEntry[] {
       at: p.approvedAt ?? p.createdAt,
       date: p.receivedOn,
       kind: "payment",
-      description: "سند قبض",
+      description: "إيصال",
       amountMinor: -amount,
       currency: p.currency,
       studentName: null,
@@ -231,7 +231,7 @@ function familyLog(db: MockDb, familyId: Id): FamilyLogEntry[] {
 export function mockFinance(k: Kernel): FinanceRepository {
   const paymentOrThrow = (id: Id) => {
     const p = k.db().payments.find((x) => x.id === id);
-    if (!p) throw notFound("السند");
+    if (!p) throw notFound("الإيصال");
     return p;
   };
 
@@ -640,7 +640,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
     setStudentFees: (input) =>
       k.run(() => {
         const enr = k.db().enrollments.find((e) => e.id === input.enrollmentId);
-        if (!enr) throw notFound("القيد");
+        if (!enr) throw notFound("تسجيل الطالب");
         k.require("update", "fees", { branchId: enr.branchId });
         const { familyAccountId } = k.transaction(() =>
           setStudentFees(k.opContext(enr.branchId), input),
@@ -719,8 +719,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
       k.run(() => {
         const db = k.db();
         const enr = db.enrollments.find((e) => e.id === enrollmentId);
-        if (!enr) throw notFound("القيد");
-        if (enr.status !== "withdrawn") throw validation("القيد ليس منسحباً");
+        if (!enr) throw notFound("تسجيل الطالب");
+        if (enr.status !== "withdrawn") throw validation("الطالب ليس منسحباً");
         if (db.school.financePolicy.withdrawalPolicy !== "waive_unpaid")
           throw validation(
             "سياسة الانسحاب الحالية تُبقي المتبقي ديناً على الأسرة",

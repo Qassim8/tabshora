@@ -46,7 +46,7 @@ function ConfirmDialog({
   tone = "primary",
   requireReason = false,
   reasonLabel = "السبب",
-  reasonPlaceholder = "اكتب سبباً واضحاً يظهر في سجل التدقيق",
+  reasonPlaceholder = "اكتب سبباً واضحاً يظهر في سجل العمليات",
   reasonMinLength = 3,
   onConfirm,
 }: ConfirmDialogProps) {

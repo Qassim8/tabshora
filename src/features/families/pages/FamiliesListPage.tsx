@@ -110,7 +110,7 @@ export default function FamiliesListPage() {
       },
       {
         id: "net",
-        header: () => <span className="block text-end">الصافي</span>,
+        header: () => <span className="block text-end">المطلوب</span>,
         cell: ({ row }) => <MoneyStack rows={net(row.original)} />,
       },
       {
@@ -156,13 +156,13 @@ export default function FamiliesListPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="حسابات الأسر"
+        title="تحصيل الرسوم"
         description="الرسوم على أبناء كل أسرة ودفعاتها في العام المحدد. الدفعة تُسجَّل على الأسرة وتُوزَّع تلقائياً."
         actions={
           canApply && (
             <WriteButton variant="outline" onClick={() => setApplying(true)}>
               <ListChecksIcon />
-              تطبيق قائمة الأسعار
+              تطبيق أسعار الصفوف
             </WriteButton>
           )
         }
@@ -198,7 +198,7 @@ export default function FamiliesListPage() {
         <QueryState query={families}>
           {(data) => (
             <DataTable
-              caption="حسابات الأسر"
+              caption="تحصيل الرسوم"
               columns={columns}
               data={data}
               getRowId={(f) => f.familyAccountId}

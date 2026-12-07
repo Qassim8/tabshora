@@ -43,10 +43,12 @@ describe("families pages", () => {
   it("lists the families and filters the overdue ones", async () => {
     const user = userEvent.setup();
     show("/families");
-    const table = await screen.findByRole("table", { name: "حسابات الأسر" });
+    const table = await screen.findByRole("table", { name: "تحصيل الرسوم" });
     expect(within(table).getAllByRole("row").length).toBeGreaterThan(5);
     await user.click(screen.getByRole("combobox", { name: "حالة الأسرة" }));
-    await user.click(await screen.findByRole("option", { name: "متأخرة" }));
+    await user.click(
+      await screen.findByRole("option", { name: "عليهم متأخرات" }),
+    );
     const badges = await screen.findAllByText("متأخر");
     expect(badges.length).toBeGreaterThan(0);
     expect(screen.queryByText("مسدد")).not.toBeInTheDocument();
@@ -91,7 +93,7 @@ describe("families pages", () => {
     show("/families");
     // The button is replaced once the context loads: query it afresh.
     const opener = () =>
-      screen.getByRole("button", { name: "تطبيق قائمة الأسعار" });
+      screen.getByRole("button", { name: "تطبيق أسعار الصفوف" });
     await waitFor(() => expect(opener()).toBeEnabled());
     await user.click(opener());
     const apply = await screen.findByRole("button", {

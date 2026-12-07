@@ -41,9 +41,14 @@ describe("finance settings page", () => {
   it("adds a fee item", async () => {
     const user = userEvent.setup();
     show();
-    await user.click(await screen.findByRole("button", { name: "بند جديد" }));
-    await user.type(await screen.findByLabelText(/اسم البند/), "رسوم المختبر");
-    await user.click(screen.getByRole("button", { name: "إضافة البند" }));
+    await user.click(
+      await screen.findByRole("button", { name: "نوع رسوم جديد" }),
+    );
+    await user.type(
+      await screen.findByLabelText(/اسم نوع الرسوم/),
+      "رسوم المختبر",
+    );
+    await user.click(screen.getByRole("button", { name: "إضافة نوع الرسوم" }));
     expect(await screen.findByText("رسوم المختبر")).toBeInTheDocument();
     expect(seed.db.feeItems.some((f) => f.name === "رسوم المختبر")).toBe(true);
   });
@@ -64,7 +69,7 @@ describe("finance settings page", () => {
     const cell = await screen.findByRole("textbox", {
       name: `سعر ${tuition.name} — ${grade.name}`,
     });
-    const save = screen.getByRole("button", { name: "حفظ قائمة الأسعار" });
+    const save = screen.getByRole("button", { name: "حفظ أسعار الصفوف" });
     expect(save).toBeDisabled();
     await user.clear(cell);
     await user.type(cell, "1234");

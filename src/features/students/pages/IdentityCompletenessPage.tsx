@@ -2,12 +2,7 @@ import { PageContainer } from "@/components/ui/page-container";
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
-import {
-  CheckIcon,
-  DownloadIcon,
-  PencilIcon,
-  XIcon,
-} from "lucide-react";
+import { CheckIcon, DownloadIcon, PencilIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { usePermission } from "@/auth/usePermission";
 import { Button } from "@/components/ui/button";
@@ -227,23 +222,21 @@ export default function IdentityCompletenessPage() {
           />
         ),
       },
-      ...IDENTITY_FIELDS.map(
-        (f): ColumnDef<IdentityReportRow> => ({
-          id: f,
-          header: identityFieldLabels[f],
-          enableSorting: false,
-          meta: {
-            label: identityFieldLabels[f],
-            className: "text-center whitespace-nowrap",
-          },
-          cell: ({ row }) => (
-            <FieldMark
-              ok={row.original.fields[f]}
-              label={identityFieldLabels[f]}
-            />
-          ),
-        }),
-      ),
+      ...IDENTITY_FIELDS.map((f): ColumnDef<IdentityReportRow> => ({
+        id: f,
+        header: identityFieldLabels[f],
+        enableSorting: false,
+        meta: {
+          label: identityFieldLabels[f],
+          className: "text-center whitespace-nowrap",
+        },
+        cell: ({ row }) => (
+          <FieldMark
+            ok={row.original.fields[f]}
+            label={identityFieldLabels[f]}
+          />
+        ),
+      })),
     ],
     [canEdit, openEditor],
   );
@@ -263,7 +256,7 @@ export default function IdentityCompletenessPage() {
         rows,
       });
       toast.success(`تم تصدير بيانات ${rows.length} طالباً`, {
-        description: "سُجّلت عملية التصدير في سجل التدقيق.",
+        description: "سُجّلت عملية التصدير في سجل العمليات.",
       });
     } catch (e) {
       toast.error("تعذّر التصدير", {
@@ -325,7 +318,9 @@ export default function IdentityCompletenessPage() {
                       <Button
                         size="sm"
                         variant={
-                          filters.alerts === "expiring" ? "secondary" : "outline"
+                          filters.alerts === "expiring"
+                            ? "secondary"
+                            : "outline"
                         }
                         aria-pressed={filters.alerts === "expiring"}
                         onClick={() =>

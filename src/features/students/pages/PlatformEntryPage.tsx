@@ -77,7 +77,7 @@ function QueueRow({
         </span>
       )}
       {locked && (
-        <span className="flex items-center gap-1 text-small text-warning-foreground">
+        <span className="text-warning-foreground flex items-center gap-1 text-small">
           <LockIcon aria-hidden className="size-3.5" />
           قيد الإدخال لدى {row.lockedByName}
         </span>
@@ -143,17 +143,16 @@ export default function PlatformEntryPage() {
     [queue.data, params.status],
   );
 
-  const onAssign = (
-    sectionId: string,
-    userId: string | null,
-  ) => {
+  const onAssign = (sectionId: string, userId: string | null) => {
     if (!platformId) return;
     assign.mutate(
       { platformId, sectionId, userId },
       {
-        onSuccess: () => toast.success("حُدّث توزيع الشعبة"),
+        onSuccess: () => toast.success("حُدّث تكليف الشعبة"),
         onError: (e) =>
-          toast.error("تعذّر التوزيع", { description: e.message }),
+          toast.error("تعذّر حفظ التكليف؛ حاول مرة أخرى", {
+            description: e.message,
+          }),
       },
     );
   };
@@ -235,7 +234,9 @@ export default function PlatformEntryPage() {
                   value={params.status === "todo" ? null : params.status}
                   onChange={(v) =>
                     update({
-                      status: STATUS_OPTIONS.find((o) => o.value === v)?.value ?? "todo",
+                      status:
+                        STATUS_OPTIONS.find((o) => o.value === v)?.value ??
+                        "todo",
                     })
                   }
                   options={STATUS_OPTIONS}
@@ -294,8 +295,10 @@ export default function PlatformEntryPage() {
                         <p className="text-small text-muted-foreground">
                           <span className="tabular">{data.total.entered}</span>{" "}
                           من <span className="tabular">{data.total.total}</span>{" "}
-                          أُدخل · <span className="tabular">{data.total.pending}</span>{" "}
-                          لم يُدخل · <span className="tabular">{data.total.needsFix}</span>{" "}
+                          أُدخل ·{" "}
+                          <span className="tabular">{data.total.pending}</span>{" "}
+                          لم يُدخل ·{" "}
+                          <span className="tabular">{data.total.needsFix}</span>{" "}
                           يحتاج تصحيحاً
                         </p>
                       </section>
@@ -348,7 +351,9 @@ export default function PlatformEntryPage() {
                                 <QueueRow
                                   key={r.studentId}
                                   row={r}
-                                  onOpen={() => update({ studentId: r.studentId })}
+                                  onOpen={() =>
+                                    update({ studentId: r.studentId })
+                                  }
                                 />
                               ))}
                             </ul>

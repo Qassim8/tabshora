@@ -29,13 +29,13 @@ export function FeeItemsSection({
 
   return (
     <PageSection
-      title="بنود الرسوم"
-      description="ما يمكن أن يُسجَّل على الطالب. الأسعار لكل صف في «قائمة الأسعار»."
+      title="أنواع الرسوم"
+      description="ما يمكن أن يُطلب من الطالب. سعر كل صف في «أسعار الصفوف»."
       actions={
         canEdit && (
           <WriteButton schoolWide onClick={() => setEditing("new")}>
             <PlusIcon />
-            بند جديد
+            نوع رسوم جديد
           </WriteButton>
         )
       }
@@ -89,14 +89,14 @@ export function FeeItemsSection({
         open={archiving !== null}
         onOpenChange={(o) => !o && setArchiving(null)}
         title={archiving ? `أرشفة ${archiving.name}؟` : ""}
-        description="يختفي البند من قائمة الأسعار ومن رسوم الطلاب الجدد. الرسوم المسجلة به تبقى كما هي."
+        description="يختفي نوع الرسوم من أسعار الصفوف ومن رسوم الطلاب الجدد. الرسوم المسجلة به تبقى كما هي."
         confirmLabel="أرشفة"
         tone="destructive"
         onConfirm={async () => {
           if (!archiving) return;
           try {
             await archive.mutateAsync(archiving.id);
-            toast.success("تمت أرشفة البند");
+            toast.success("تمت أرشفة نوع الرسوم");
             setArchiving(null);
           } catch (e) {
             toast.error(errorText(e));

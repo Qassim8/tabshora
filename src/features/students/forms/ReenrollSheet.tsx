@@ -57,7 +57,7 @@ export function ReenrollSheet(props: ReenrollSheetProps) {
     return feesStep ? (
       <StudentFeesStep
         studentId={props.student.id}
-        title="رسوم القيد الجديد"
+        title="رسوم التسجيل الجديد"
         description={props.student.fullName}
         onDone={() => setFeesStep(false)}
       />
@@ -95,7 +95,7 @@ function ReenrollForm({
       title="إعادة قيد الطالب"
       description={`${student.fullName} · ${branch?.name ?? ""}`}
       form={form}
-      submitLabel="إعادة القيد"
+      submitLabel="إعادة التسجيل"
       needsBranch
       onSubmit={async (v) => {
         if (!v.startDate) return;
@@ -137,7 +137,7 @@ function ReenrollForm({
       <FormField
         control={form.control}
         name="startDate"
-        label="تاريخ بداية القيد"
+        label="تاريخ بداية التسجيل"
         required
         render={({ field, a11y }) => (
           <DateInput

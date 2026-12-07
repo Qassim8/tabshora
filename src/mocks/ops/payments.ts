@@ -35,7 +35,7 @@ export function createPayment(
 ): Payment {
   const parsed = CreatePaymentInput.safeParse(raw);
   if (!parsed.success)
-    throw validation("بيانات السند غير صالحة", parsed.error.issues);
+    throw validation("راجع بيانات الإيصال", parsed.error.issues);
   const input = parsed.data;
   const { db } = ctx;
 
@@ -54,7 +54,9 @@ export function createPayment(
   if (!cashbox || cashbox.archivedAt) throw validation("الصندوق غير متاح");
   const branchId = cashbox.branchId;
   if (cashbox.currency !== input.currency)
-    throw validation("عملة السند تختلف عن عملة الصندوق");
+    throw validation(
+      "عملة الإيصال تختلف عن عملة الصندوق؛ اختر صندوقاً بنفس العملة",
+    );
   const accepted = db.branchCurrencySettings.some(
     (s) =>
       s.branchId === branchId &&
@@ -64,7 +66,7 @@ export function createPayment(
   if (!accepted)
     throw validation(`العملة ${input.currency} غير مفعّلة للتحصيل في هذا الفرع`);
   if (input.lines.some((l) => l.currency !== input.currency)) {
-    throw validation("الدفع بعملة تختلف عن عملة السند غير مفعّل بعد");
+    throw validation("الدفع بعملة غير عملة الرسوم غير مفعّل بعد");
   }
   for (const l of input.lines) {
     if (!cashbox.methods.includes(l.method))
@@ -160,7 +162,7 @@ function planFor(
 export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
   const { db } = ctx;
   const payment = db.payments.find((p) => p.id === paymentId);
-  if (!payment) throw notFound("السند");
+  if (!payment) throw notFound("الإيصال");
   if (payment.status !== "draft")
     throw conflict("لا يُعتمد إلا سند في حالة مسودة");
 
@@ -174,7 +176,7 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
       paymentAmountMinor(db, payment.id),
     );
   } catch {
-    throw conflict("المبلغ يتجاوز المتبقي على حساب الأسرة الآن؛ راجع السند");
+    throw conflict("المبلغ أكبر من المتبقي على ولي الأمر الآن؛ عدّل المبلغ");
   }
 
   const before = { ...payment };
@@ -246,8 +248,8 @@ export function cancelPayment(
   if (!parsed.success) throw validation("سبب الإلغاء مطلوب");
   const { db } = ctx;
   const payment = db.payments.find((p) => p.id === paymentId);
-  if (!payment) throw notFound("السند");
-  if (payment.status === "cancelled") throw conflict("السند ملغى مسبقاً");
+  if (!payment) throw notFound("الإيصال");
+  if (payment.status === "cancelled") throw conflict("الإيصال ملغى من قبل");
   if (payment.status === "refunded") throw conflict("لا يُلغى سند مسترد");
 
   const before = { ...payment };

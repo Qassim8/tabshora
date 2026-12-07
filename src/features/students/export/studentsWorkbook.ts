@@ -26,7 +26,7 @@ type Col = ExcelColumn<StudentExportRow>;
 
 export const exportGroupLabels: Record<ExportGroup, string> = {
   basic: "البيانات الأساسية",
-  enrollment: "القيد",
+  enrollment: "التسجيل",
   guardians: "ولي الأمر الدافع",
   identity: "الهوية",
   finance: "المالية",
@@ -68,7 +68,7 @@ const enrollmentColumns: Col[] = [
   { header: "الصف", value: (r) => r.gradeName },
   { header: "الشعبة", width: 9, value: (r) => r.sectionName },
   {
-    header: "تاريخ القيد",
+    header: "تاريخ التسجيل",
     width: 13,
     type: "date",
     value: (r) => r.enrollmentDate,

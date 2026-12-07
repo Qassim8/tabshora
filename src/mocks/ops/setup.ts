@@ -728,7 +728,7 @@ export function deleteGrade(ctx: OpContext, id: Id): void {
   const prices = db.priceListEntries.filter((p) => p.gradeId === id).length;
   if (sections > 0 || prices > 0)
     throw conflict(
-      "الصف مستخدم في شعب أو قائمة الأسعار: لا يُحذف. أرشفه بدلاً من ذلك",
+      "الصف مستخدم في شعب أو أسعار الصفوف: لا يُحذف. أرشفه بدلاً من ذلك",
     );
   db.grades = db.grades.filter((g) => g.id !== id);
   renumber(db);

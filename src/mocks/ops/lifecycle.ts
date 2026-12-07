@@ -158,7 +158,7 @@ function closeEnrollment(
   reason: string,
 ): Enrollment {
   if (endDate < enrollment.startDate)
-    throw validation("لا يُغلق القيد قبل تاريخ بدايته");
+    throw validation("التاريخ قبل بداية التسجيل؛ اختر تاريخاً بعده");
   const before = { ...enrollment };
   enrollment.status = status;
   enrollment.endDate = endDate;
@@ -216,7 +216,7 @@ export function transferStudent(
   if (section.id === old.sectionId)
     throw validation("الطالب في هذه الشعبة بالفعل");
   if (input.date <= old.startDate)
-    throw validation("تاريخ النقل يجب أن يكون بعد بداية القيد الحالي");
+    throw validation("تاريخ النقل يجب أن يكون بعد بداية التسجيل الحالي");
   if (input.date > ctx.today) throw validation("لا يكون تاريخ النقل بعد اليوم");
 
   const endDate = addDays(input.date, -1);
@@ -273,7 +273,7 @@ export function withdrawStudent(
   const student = db.students.find((s) => s.id === studentId);
   if (!student) throw notFound("الطالب");
   if (input.date < enr.startDate)
-    throw validation("تاريخ الانسحاب قبل بداية القيد");
+    throw validation("تاريخ الانسحاب قبل بداية التسجيل؛ اختر تاريخاً بعده");
   if (input.date > ctx.today)
     throw validation("لا يكون تاريخ الانسحاب بعد اليوم");
 
@@ -325,12 +325,12 @@ export function reenrollStudent(
 ): Enrollment {
   const parsed = ReenrollStudentInput.safeParse(raw);
   if (!parsed.success)
-    throw validation("بيانات إعادة القيد غير صالحة", parsed.error.issues);
+    throw validation("راجع بيانات إعادة التسجيل", parsed.error.issues);
   const input = parsed.data;
   const { db } = ctx;
   const { section, student } = placeableSection(db, input.sectionId, studentId);
   if (student.status !== "withdrawn")
-    throw conflict("إعادة القيد للطالب المنسحب فقط");
+    throw conflict("إعادة التسجيل للطالب المنسحب فقط");
   const sameYear = db.enrollments.filter(
     (e) =>
       e.studentId === studentId && e.academicYearId === section.academicYearId,
@@ -343,7 +343,7 @@ export function reenrollStudent(
     .sort()
     .at(-1);
   if (lastEnd && input.startDate <= lastEnd)
-    throw validation("تاريخ إعادة القيد يجب أن يكون بعد تاريخ الانسحاب");
+    throw validation("تاريخ إعادة التسجيل يجب أن يكون بعد تاريخ الانسحاب");
   const studentBefore = { ...student };
   const opened = newEnrollment(ctx, studentId, section, input.startDate);
   faultPoint("reenroll.afterOpen");

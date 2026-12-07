@@ -47,7 +47,7 @@ export function PresetsSection({
       {active.length === 0 ? (
         <EmptyState
           title="لا خصومات جاهزة"
-          description="يمكن منح أي خصم يدوياً من حساب الأسرة. أضف هنا ما يتكرر كخصم الإخوة."
+          description="يمكن منح أي خصم يدوياً من صفحة ولي الأمر. أضف هنا ما يتكرر كخصم الإخوة."
         />
       ) : (
         <ul className="grid gap-2">

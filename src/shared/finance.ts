@@ -124,13 +124,14 @@ export function percentOf(grossMinor: number, percent: number): number {
 
 /* ---------- guards (DEC-010 amended by DEC-027) ---------- */
 
-export const ADJUSTMENT_EXCEEDS_NET = "الخصم يتجاوز صافي البند؛ خفّض قيمة الخصم";
+export const ADJUSTMENT_EXCEEDS_NET =
+  "الخصم أكبر من المطلوب في هذه الرسوم؛ اكتب خصماً أصغر";
 export const ADJUSTMENT_EXCEEDS_FAMILY_PAID =
-  "بعد هذا الخصم يصبح صافي حساب الأسرة أقل مما دفعته، ولا تسمح السياسة برصيد دائن؛ ألغِ سنداً أولاً أو خفّض الخصم";
+  "بعد هذا الخصم يصير المطلوب من ولي الأمر أقل مما دفعه؛ اكتب خصماً أصغر أو ألغِ إيصالاً أولاً";
 export const CANCEL_EXCEEDS_FAMILY_PAID =
-  "إلغاء البند يجعل صافي حساب الأسرة أقل مما دفعته، ولا تسمح السياسة برصيد دائن؛ ألغِ سنداً أولاً";
+  "إلغاء هذه الرسوم يجعل المطلوب من ولي الأمر أقل مما دفعه؛ ألغِ إيصالاً أولاً";
 export const PAYMENT_EXCEEDS_BALANCE =
-  "المبلغ يتجاوز المتبقي على حساب الأسرة، ولا تسمح السياسة برصيد دائن";
+  "المبلغ أكبر من المتبقي على ولي الأمر؛ اكتب مبلغاً لا يزيد على المتبقي";
 
 /** An excess over the family's net may exist (credit or a pending refund). */
 export const allowsExcess = (policy: RefundPolicy) => policy !== "none";
@@ -172,7 +173,7 @@ export function validateChargeCancellation(c: {
   refundPolicy: RefundPolicy;
   alreadyCancelled: boolean;
 }): void {
-  if (c.alreadyCancelled) throw new Error("البند ملغى مسبقاً");
+  if (c.alreadyCancelled) throw new Error("هذه الرسوم ملغاة من قبل");
   if (
     !allowsExcess(c.refundPolicy) &&
     c.familyNetMinor - c.chargeNetMinor < c.familyPaidMinor

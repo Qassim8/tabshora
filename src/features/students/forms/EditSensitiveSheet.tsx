@@ -47,7 +47,8 @@ export function EditSensitiveSheet({
       }}
     >
       <Notice tone="info">
-        تظهر فقط للمخولين. يسجّل النظام أنك عدّلتها دون تخزين نصها في سجل التدقيق.
+        تظهر فقط للمخولين. يسجّل النظام أنك عدّلتها دون تخزين نصها في سجل
+        العمليات.
       </Notice>
       <SensitiveFields />
     </FormSheet>

@@ -32,7 +32,7 @@ export function saveFeeItem(
 ): FeeItem {
   const parsed = CreateFeeItemInput.safeParse(raw);
   if (!parsed.success)
-    throw validation("بيانات البند غير صالحة", parsed.error.issues);
+    throw validation("راجع بيانات نوع الرسوم", parsed.error.issues);
   const { db } = ctx;
   const name = parsed.data.name.trim();
   if (
@@ -108,7 +108,7 @@ export function savePriceList(
 ): PriceListEntry[] {
   const parsed = SavePriceListInput.safeParse(raw);
   if (!parsed.success)
-    throw validation("بيانات قائمة الأسعار غير صالحة", parsed.error.issues);
+    throw validation("راجع الأسعار المدخلة", parsed.error.issues);
   const input = parsed.data;
   const { db } = ctx;
   const year = db.academicYears.find((y) => y.id === input.academicYearId);
@@ -276,7 +276,7 @@ export function priceListApplyRows(
       blockedReason: !payer
         ? "لا يوجد ولي أمر دافع"
         : items.length === 0
-          ? "لا أسعار لهذا الصف في قائمة الأسعار"
+          ? "لا أسعار لهذا الصف في أسعار الصفوف"
           : null,
     });
   }
@@ -306,7 +306,7 @@ export function applyPriceList(
         e.academicYearId === academicYearId &&
         e.status === "active",
     );
-    if (!enrollment) throw notFound("القيد");
+    if (!enrollment) throw notFound("تسجيل الطالب");
     setStudentFees(
       ctx,
       {

@@ -56,7 +56,7 @@ const makeSchema = (start: IsoDate, today: IsoDate) =>
         ctx.addIssue({
           code: "custom",
           path: ["date"],
-          message: `لا يكون قبل بداية القيد (${formatDateAr(start)})`,
+          message: `لا يكون قبل بداية التسجيل (${formatDateAr(start)})`,
         });
       if (v.date > today)
         ctx.addIssue({
@@ -208,7 +208,7 @@ function WithdrawFlow({
                 form={FORM_ID}
                 variant={canSeeFees ? "primary" : "destructive"}
               >
-                {canSeeFees ? "التالي: التسوية المالية" : "تسجيل الانسحاب"}
+                {canSeeFees ? "التالي: الحساب النهائي" : "تسجيل الانسحاب"}
               </Button>
             )}
           </>
@@ -260,7 +260,7 @@ function WithdrawFlow({
               name="reasonText"
               label={reasonCode === "other" ? "اكتب السبب" : "تفاصيل"}
               required={reasonCode === "other"}
-              hint="تظهر في سجل التسجيل وسجل التدقيق."
+              hint="تظهر في السجل الدراسي وسجل العمليات."
               render={({ field, a11y }) => (
                 <Textarea {...field} {...a11y} rows={2} />
               )}
@@ -268,13 +268,13 @@ function WithdrawFlow({
             {feesOn && !canSeeFees && (
               <Notice tone="info" title="الرسوم يراجعها المحاسب">
                 <p>
-                  لا تملك صلاحية الاطلاع على الرسوم. تُطبَّق سياسة الانسحاب على
-                  حساب الأسرة ويراجعها المحاسب.
+                  لا تملك صلاحية الاطلاع على الرسوم. تُطبَّق سياسة الانسحاب على ولي
+                  الأمر ويراجعها المحاسب.
                 </p>
               </Notice>
             )}
             <p className="text-caption text-muted-foreground">
-              يُغلق القيد بحالة «منسحب» وتتغير حالة الطالب إلى «منسحب». لا يُحذف
+              يُغلق التسجيل بحالة «منسحب» وتتغير حالة الطالب إلى «منسحب». لا يُحذف
               شيء، ويمكن إعادة قيده لاحقاً بقيد جديد.
             </p>
             <FormRootError />

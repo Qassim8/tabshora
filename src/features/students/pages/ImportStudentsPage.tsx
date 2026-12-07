@@ -566,7 +566,7 @@ export default function ImportStudentsPage() {
           <p className="text-small text-muted-foreground">
             أولياء أمور جدد:{" "}
             <span className="tabular">{result.guardiansCreated}</span>. سُجّلت
-            العملية في سجل التدقيق.
+            العملية في سجل العمليات.
           </p>
           {feesOn && (
             <Notice tone="info" title="لم تُطبّق الرسوم">

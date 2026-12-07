@@ -34,7 +34,7 @@ export function SettlementReview({ preview, mode }: SettlementReviewProps) {
           لا رسوم على الطالب في هذا العام.
         </p>
       ) : (
-        <section aria-label="حصة الطالب من حساب الأسرة" className="grid gap-3">
+        <section aria-label="الحساب النهائي للطالب" className="grid gap-3">
           {shares.map((s) => (
             <dl
               key={s.currency}
@@ -46,7 +46,7 @@ export function SettlementReview({ preview, mode }: SettlementReviewProps) {
                 </p>
               )}
               <SummaryItem
-                label="الصافي"
+                label="المطلوب"
                 value={money(s.netMinor, s.currency)}
               />
               <SummaryItem
@@ -61,8 +61,8 @@ export function SettlementReview({ preview, mode }: SettlementReviewProps) {
             </dl>
           ))}
           <p className="text-caption text-muted-foreground">
-            الحصة من المدفوع توزيع داخلي تلقائي لدفعات الأسرة على بنود أبنائها،
-            للعلم فقط.
+            الحصة من المدفوع للعلم فقط: دفعات ولي الأمر تُحسب على رسوم أبنائه
+            تلقائياً، للعلم فقط.
           </p>
         </section>
       )}
@@ -70,7 +70,7 @@ export function SettlementReview({ preview, mode }: SettlementReviewProps) {
       {preview.charges.length > 0 && (
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer text-small font-medium">
-            البنود (<span className="tabular">{preview.charges.length}</span>)
+            الرسوم (<span className="tabular">{preview.charges.length}</span>)
           </summary>
           <ul className="mt-3 grid gap-2">
             {preview.charges.map((c) => (
@@ -80,7 +80,7 @@ export function SettlementReview({ preview, mode }: SettlementReviewProps) {
               >
                 <span className="min-w-0">{c.description}</span>
                 <span className="text-muted-foreground">
-                  الصافي <MoneyText value={money(c.netMinor, c.currency)} />،
+                  المطلوب <MoneyText value={money(c.netMinor, c.currency)} />،
                   المتبقي{" "}
                   <MoneyText value={money(c.remainingMinor, c.currency)} />
                 </span>
@@ -94,7 +94,7 @@ export function SettlementReview({ preview, mode }: SettlementReviewProps) {
         <Notice tone="info" title="يبقى المتبقي ديناً على الأسرة">
           <p>
             سياسة الانسحاب: احتساب الرسوم كاملة. المتبقي على هذا الطالب يبقى في
-            حساب الأسرة ويظهر في المتأخرات بحسب جدولها.
+            ولي الأمر ويظهر في المتأخرات بحسب مواعيد الدفع.
           </p>
         </Notice>
       )}
@@ -115,13 +115,13 @@ export function SettlementReview({ preview, mode }: SettlementReviewProps) {
             ))}{" "}
             {preview.canWaive
               ? "مع تأكيد الانسحاب."
-              : "— لا تملك صلاحية إلغاء الرسوم، يطبقه المحاسب من حساب الأسرة."}
+              : "— لا تملك صلاحية إلغاء الرسوم، يطبقه المحاسب من صفحة ولي الأمر."}
           </p>
         </Notice>
       )}
 
       {excess.length > 0 && preview.refundPolicy !== "none" && (
-        <Notice tone="info" title="مدفوع زائد في حساب الأسرة">
+        <Notice tone="info" title="مدفوع زائد على ولي الأمر">
           <p>
             {excess.map((e, i) => (
               <span key={e.currency}>
@@ -139,15 +139,15 @@ export function SettlementReview({ preview, mode }: SettlementReviewProps) {
       {preview.targetCurrency && (
         <Notice tone="warning" title="عملة الفرع الجديد مختلفة">
           <p>
-            رسوم القيد القديم تبقى بعملتها <bdi>{preview.sourceCurrency}</bdi>{" "}
-            في حساب الأسرة ولا تُحوَّل إلى <bdi>{preview.targetCurrency}</bdi>.
+            رسوم التسجيل القديم تبقى بعملتها <bdi>{preview.sourceCurrency}</bdi>{" "}
+            على ولي الأمر ولا تُحوَّل إلى <bdi>{preview.targetCurrency}</bdi>.
           </p>
         </Notice>
       )}
 
       {mode === "transfer" && (
         <p className="text-caption text-muted-foreground">
-          رسوم القيد القديم حتى {endLabel} تبقى كما هي في حساب الأسرة، وتُحدَّد
+          رسوم التسجيل القديم حتى {endLabel} تبقى كما هي على ولي الأمر، وتُحدَّد
           رسوم الشعبة الجديدة بعد النقل.
         </p>
       )}

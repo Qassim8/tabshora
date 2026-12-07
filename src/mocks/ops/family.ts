@@ -89,7 +89,7 @@ export function ensureFamilyAccount(
 
 export function familyOrThrow(db: MockDb, id: Id): FamilyAccount {
   const f = db.familyAccounts.find((x) => x.id === id);
-  if (!f) throw notFound("حساب الأسرة");
+  if (!f) throw notFound("ولي الأمر وأبناؤه");
   return f;
 }
 
@@ -249,9 +249,7 @@ export function settleFamily(
     consumeCredit: refundPolicy === "family_credit",
   });
   if (plan.excessMinor > 0 && !allowsExcess(refundPolicy))
-    throw validation(
-      "صافي حساب الأسرة يصبح أقل مما دفعته، ولا تسمح السياسة برصيد دائن",
-    );
+    throw validation("يصير المطلوب من ولي الأمر أقل مما دفعه؛ ألغِ إيصالاً أولاً");
   if (plan.reversals.length === 0 && plan.allocations.length === 0) return;
 
   const written: PaymentAllocation[] = [];
@@ -418,7 +416,7 @@ export function cancelCharge(
       alreadyCancelled: charge.lifecycle === "cancelled",
     });
   } catch (e) {
-    throw conflict(e instanceof Error ? e.message : "لا يمكن إلغاء البند");
+    throw conflict(e instanceof Error ? e.message : "لا يمكن إلغاء هذه الرسوم");
   }
   const before = { ...charge };
   charge.lifecycle = "cancelled";
@@ -644,7 +642,7 @@ export function setStudentFees(
   const { db } = ctx;
   const enrollment = db.enrollments.find((e) => e.id === input.enrollmentId);
   if (!enrollment || enrollment.studentId !== input.studentId)
-    throw notFound("القيد");
+    throw notFound("تسجيل الطالب");
   const year = db.academicYears.find((y) => y.id === enrollment.academicYearId);
   if (!year || year.archivedAt !== null)
     throw conflict("العام الدراسي مؤرشف: لا تُضاف فيه رسوم");
@@ -684,7 +682,8 @@ export function setStudentFees(
       existing.updatedAt = ctx.now;
       continue;
     }
-    if (fee.archivedAt) throw conflict(`البند «${fee.name}» مؤرشف`);
+    if (fee.archivedAt)
+      throw conflict(`نوع الرسوم «${fee.name}» مؤرشف؛ اختر نوعاً آخر`);
     const charge: Charge = {
       id: ctx.newId(),
       familyAccountId: family.id,

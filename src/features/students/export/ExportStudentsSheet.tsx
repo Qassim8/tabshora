@@ -142,7 +142,7 @@ function ExportForm({ onOpenChange, filters, isFiltered }: Props) {
         sheets,
       );
       toast.success(`تم التصدير. عدد الطلاب: ${data.students.length}`, {
-        description: "سُجّلت عملية التصدير في سجل التدقيق.",
+        description: "سُجّلت عملية التصدير في سجل العمليات.",
       });
       form.reset(v);
       onOpenChange(false);
@@ -254,7 +254,7 @@ function ExportForm({ onOpenChange, filters, isFiltered }: Props) {
 
       <p className="text-caption text-muted-foreground">
         ثلاث أوراق: الطلاب، وأولياء الأمور (عند اختيار ولي الأمر)، وملخص.
-        المبالغ بعملتها دون جمع بين العملات. تُسجَّل العملية في سجل التدقيق.
+        المبالغ بعملتها دون جمع بين العملات. تُسجَّل العملية في سجل العمليات.
       </p>
 
       {stage !== null && (

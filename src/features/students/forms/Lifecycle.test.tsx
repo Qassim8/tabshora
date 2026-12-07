@@ -117,7 +117,7 @@ describe("withdrawal from the profile", () => {
     await clickWhenEnabled(user, /^انسحاب$/);
     await chooseReason(user);
     await user.click(
-      screen.getByRole("button", { name: "التالي: التسوية المالية" }),
+      screen.getByRole("button", { name: "التالي: الحساب النهائي" }),
     );
     expect(
       await screen.findByText("يبقى المتبقي ديناً على الأسرة"),
@@ -144,7 +144,7 @@ describe("withdrawal from the profile", () => {
     await clickWhenEnabled(user, /^انسحاب$/);
     await chooseReason(user);
     await user.click(
-      screen.getByRole("button", { name: "التالي: التسوية المالية" }),
+      screen.getByRole("button", { name: "التالي: الحساب النهائي" }),
     );
     expect(await screen.findByText("إعفاء عند الانسحاب")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "تسجيل الانسحاب" }));

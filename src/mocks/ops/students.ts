@@ -591,7 +591,7 @@ export function setPayer(
   if (previous === target) return;
   if (unpaidChargesOf(ctx.db, studentId).length > 0)
     throw conflict(
-      "للطالب رسوم غير مدفوعة: غيّر الدافع مع ذكر السبب لتنتقل إلى حساب الأسرة الجديدة",
+      "للطالب رسوم غير مدفوعة: غيّر الدافع واذكر السبب لتنتقل الرسوم إلى ولي الأمر الجديد",
       { code: "payer_has_charges" },
     );
   ensureFamilyAccount(ctx, guardianId);

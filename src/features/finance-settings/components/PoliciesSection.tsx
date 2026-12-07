@@ -27,7 +27,7 @@ import {
 /** One line each: what the choice does to a family's account. */
 const withdrawalHelp: Record<WithdrawalPolicy, string> = {
   keep_full:
-    "رسوم الطالب المنسحب تبقى كاملة، والمتبقي منها دين على الأسرة يظهر في المتأخرات.",
+    "رسوم الطالب المنسحب تبقى كاملة، والمتبقي منها دين على ولي الأمر يظهر في المتأخرات.",
   waive_unpaid:
     "عند الانسحاب يُضاف خصم «إعفاء عند الانسحاب» بقيمة غير المدفوع من رسومه، فلا يبقى عليه شيء.",
 };
@@ -36,19 +36,19 @@ const refundHelp: Record<RefundPolicy, string> = {
   manual:
     "يُسمح بالزائد بعد خصم أو إلغاء، ويبقى معلقاً حتى يُسجَّل الاسترداد من وحدة التحصيل.",
   family_credit:
-    "الزائد يصبح رصيداً للأسرة يُستخدم تلقائياً على رسوم أبنائها القادمة.",
+    "الزائد يصبح رصيداً لولي الأمر يُستخدم تلقائياً على رسوم أبنائه القادمة.",
 };
 const siblingOrderHelp: Record<SiblingOrderBy, string> = {
   enrollment:
     "الابن الرابع هو رابع من سُجِّل من أبناء الأسرة في المدرسة (بأول تسجيل لكل ابن)، وعند التساوي برقم الطالب.",
-  age: "الابن الرابع هو الرابع عمراً من الأكبر؛ تسجيل ابن أكبر لاحقاً قد يجعل الخصم مستحقاً لأخ مسجل من قبل، فيظهر تنبيه في حساب الأسرة.",
+  age: "الابن الرابع هو الرابع عمراً من الأكبر؛ تسجيل ابن أكبر لاحقاً قد يجعل الخصم مستحقاً لأخ مسجل من قبل، فيظهر تنبيه في صفحة ولي الأمر.",
 };
 
 const scheduleModes = [
   {
     value: "installments",
     label: "دفعات",
-    help: "يُنشأ للأسرة جدول بعدد الدفعات أدناه عند تحديد أول رسوم في العام.",
+    help: "تُنشأ مواعيد دفع بعدد الدفعات أدناه عند تحديد أول رسوم في العام.",
   },
   {
     value: "single",
@@ -58,7 +58,7 @@ const scheduleModes = [
   {
     value: "none",
     label: "بلا جدول",
-    help: "لا متأخرات تُحسب؛ يظهر على الأسرة المتبقي فقط حتى يُنشأ لها جدول.",
+    help: "لا متأخرات تُحسب؛ يظهر المتبقي فقط حتى تُحدَّد مواعيد الدفع.",
   },
 ] as const;
 
@@ -233,7 +233,7 @@ export function PoliciesSection({
             <FormField
               control={form.control}
               name="allowOpeningBalance"
-              label="الرصيد الافتتاحي"
+              label="الرصيد السابق"
               render={({ field, a11y }) => (
                 <div className="flex items-start gap-3 rounded-lg border p-3">
                   <Switch
@@ -246,8 +246,8 @@ export function PoliciesSection({
                     id={`${formId}-ob-help`}
                     className="text-small text-muted-foreground"
                   >
-                    يسمح بتسجيل دين سابق على الأسرة من قبل النظام، ويُغطّى أولاً من
-                    أي دفعة.
+                    يسمح بتسجيل دين سابق على ولي الأمر من قبل النظام، ويُسدَّد أولاً
+                    من أي دفعة.
                   </span>
                 </div>
               )}
@@ -256,7 +256,7 @@ export function PoliciesSection({
             <FormField
               control={form.control}
               name="defaultSchedule.mode"
-              label="الجدول الافتراضي للأسرة"
+              label="مواعيد الدفع الافتراضية"
               render={({ field, a11y }) => (
                 <RadioGroup
                   {...a11y}

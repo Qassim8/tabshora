@@ -126,7 +126,7 @@ export const adjustmentKindLabels: Record<AdjustmentKind, string> = {
   manual: "خصم يدوي",
   late_fee: "غرامة تأخير",
   withdrawal_waiver: "إعفاء عند الانسحاب",
-  payer_transfer: "نقل إلى حساب أسرة أخرى",
+  payer_transfer: "نقل إلى ولي أمر آخر",
 };
 
 export const paymentStatusLabels: Record<PaymentStatus, string> = {
@@ -144,9 +144,9 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
 };
 
 export const chargeStatusLabels: Record<ChargeStatus, string> = {
-  paid: "مغطى",
-  partial: "مغطى جزئياً",
-  unpaid: "غير مغطى",
+  paid: "مدفوعة",
+  partial: "مدفوعة جزئياً",
+  unpaid: "غير مدفوعة",
   cancelled: "ملغى",
 };
 
@@ -169,14 +169,14 @@ export const scheduleLineStateLabels: Record<
 };
 
 export const withdrawalPolicyLabels: Record<WithdrawalPolicy, string> = {
-  keep_full: "يبقى المتبقي ديناً على الأسرة",
+  keep_full: "يبقى المتبقي على ولي الأمر",
   waive_unpaid: "إعفاء غير المدفوع عند الانسحاب",
 };
 
 export const refundPolicyLabels: Record<RefundPolicy, string> = {
   none: "لا رصيد دائن",
   manual: "استرداد يدوي",
-  family_credit: "رصيد للأسرة",
+  family_credit: "رصيد لولي الأمر",
 };
 
 export const siblingOrderByLabels: Record<SiblingOrderBy, string> = {
@@ -269,7 +269,7 @@ export const resourceLabels: Record<Resource, string> = {
   enrollments: "التسجيلات",
   fees: "الرسوم",
   finance_settings: "إعدادات المالية",
-  payments: "سندات القبض",
+  payments: "الإيصالات",
   cashboxes: "الصناديق",
   expenses: "المصروفات",
   attendance: "الحضور",
@@ -278,7 +278,7 @@ export const resourceLabels: Record<Resource, string> = {
   payroll: "الرواتب",
   reports: "التقارير",
   users: "المستخدمون",
-  audit_log: "سجل التدقيق",
+  audit_log: "سجل العمليات",
 };
 
 /** Audit actions written by the services. Unknown actions show as-is. */
@@ -314,45 +314,45 @@ export const auditActionLabels: Record<string, string> = {
   "student.identity.export": "صدّر بيانات الهوية إلى Excel",
   "platform.create": "أنشأ منصة خارجية",
   "platform.update": "عدّل منصة خارجية",
-  "platform.assign": "وزّع شعبة على موظف لإدخالها",
+  "platform.assign": "كلّف موظفاً بإدخال شعبة",
   "platform.registration.entered": "سجّل إدخال طالب في منصة خارجية",
   "platform.registration.needs_fix":
     "علّم طالباً بأنه يحتاج تصحيحاً في منصة خارجية",
   "platform.registration.pending": "أعاد طالباً إلى «لم يُدخل» في منصة خارجية",
   "enrollment.transfer": "نقل طالباً إلى شعبة أو فرع آخر",
-  "enrollment.reenroll": "أعاد قيد طالب منسحب",
+  "enrollment.reenroll": "أعاد تسجيل طالب منسحب",
   "student.export": "صدّر سجل الطلاب إلى Excel",
   "student.import": "استورد طلاباً من ملف Excel",
   "enrollment.withdraw": "سجّل انسحاب طالب",
-  "charge.adjust": "أضاف خصماً أو غرامة على بند",
-  "charge.cancel": "ألغى بند رسوم",
+  "charge.adjust": "أضاف خصماً أو غرامة على رسوم طالب",
+  "charge.cancel": "ألغى رسوماً لطالب",
   "student.fees": "حدّد رسوم طالب",
   "student.payer_change": "غيّر الدافع ونقل الرسوم غير المدفوعة",
-  "family.opening_balance": "أضاف رصيداً افتتاحياً لأسرة",
-  "family.schedule": "حدّث جدول دفعات أسرة",
-  "finance.reallocate": "أعاد توزيع المدفوع داخل حساب أسرة",
-  "finance.credit_applied": "استخدم رصيد الأسرة على بنود جديدة",
+  "family.opening_balance": "أضاف رصيداً سابقاً على ولي أمر",
+  "family.schedule": "غيّر مواعيد الدفع",
+  "finance.reallocate": "نقل مدفوعاً بين رسوم الأبناء بعد خصم أو إلغاء",
+  "finance.credit_applied": "استخدم رصيد ولي الأمر على رسوم جديدة",
   "finance.policy": "عدّل سياسات المالية",
-  "price_list.save": "حدّث قائمة الأسعار",
-  "price_list.copy": "نسخ قائمة الأسعار من عام سابق",
-  "price_list.apply": "طبّق قائمة الأسعار على طلاب بلا رسوم",
+  "price_list.save": "حدّث أسعار الصفوف",
+  "price_list.copy": "نسخ أسعار الصفوف من عام سابق",
+  "price_list.apply": "طبّق أسعار الصفوف على طلاب بلا رسوم",
   "discount_preset.create": "أضاف خصماً جاهزاً",
   "discount_preset.update": "عدّل خصماً جاهزاً",
   "discount_preset.archive": "أرشف خصماً جاهزاً",
-  "fee_item.create": "أضاف بند رسوم",
-  "fee_item.update": "عدّل بند رسوم",
-  "fee_item.archive": "أرشف بند رسوم",
-  "payment.create": "أنشأ سند قبض",
-  "payment.approve": "اعتمد سند قبض",
-  "payment.cancel": "ألغى سند قبض",
+  "fee_item.create": "أضاف نوع رسوم",
+  "fee_item.update": "عدّل نوع رسوم",
+  "fee_item.archive": "أرشف نوع رسوم",
+  "payment.create": "أنشأ إيصالاً",
+  "payment.approve": "اعتمد إيصالاً",
+  "payment.cancel": "ألغى إيصالاً",
   "attendance.create": "سجّل الحضور",
   "attendance.update": "عدّل سجل الحضور",
 };
 
 /** Filters of the families list. */
 export const familyFilterLabels: Record<FamilyFilter, string> = {
-  overdue: "متأخرة",
-  remaining: "عليها متبقٍ",
-  paid: "مسددة",
-  no_schedule: "بلا جدول",
+  overdue: "عليهم متأخرات",
+  remaining: "عليهم متبقٍ",
+  paid: "مسددون",
+  no_schedule: "بلا مواعيد دفع",
 };

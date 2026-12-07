@@ -67,7 +67,7 @@ export default function FinanceSettingsPage() {
     <PageContainer>
       <PageHeader
         title="إعدادات المالية"
-        description="بنود الرسوم وأسعارها، والخصومات الجاهزة، وسياسات الانسحاب والاسترداد."
+        description="أنواع الرسوم وأسعار الصفوف، والخصومات الجاهزة، وسياسات الانسحاب والاسترداد."
         breadcrumb={[{ label: "الإعدادات", to: "/settings" }]}
       />
       <QueryState query={settings}>
@@ -75,8 +75,8 @@ export default function FinanceSettingsPage() {
           <Tabs value={tab} onValueChange={setTab}>
             <div className="overflow-x-auto">
               <TabsList variant="line" aria-label="أقسام إعدادات المالية">
-                <TabsTrigger value="items">البنود</TabsTrigger>
-                <TabsTrigger value="prices">قائمة الأسعار</TabsTrigger>
+                <TabsTrigger value="items">أنواع الرسوم</TabsTrigger>
+                <TabsTrigger value="prices">أسعار الصفوف</TabsTrigger>
                 <TabsTrigger value="presets">الخصومات الجاهزة</TabsTrigger>
                 <TabsTrigger value="policies">السياسات</TabsTrigger>
               </TabsList>

@@ -89,7 +89,7 @@ function A4Paper({ data }: { data: ReceiptHeaderData }) {
         </dl>
       </header>
       <div className="grid gap-2">
-        <span className="text-xs font-semibold">سند قبض</span>
+        <span className="text-xs font-semibold">إيصال</span>
         <Bar w="w-2/3" />
         <Bar w="w-1/2" />
         <Bar w="w-3/4" />
@@ -135,7 +135,7 @@ function ThermalPaper({ data }: { data: ReceiptHeaderData }) {
         )}
       </div>
       <div className="w-full border-t border-dashed border-black" />
-      <span className="text-xs font-semibold">سند قبض</span>
+      <span className="text-xs font-semibold">إيصال</span>
       <div className="grid w-full justify-items-center gap-2">
         <Bar w="w-3/4" />
         <Bar w="w-1/2" />

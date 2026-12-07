@@ -103,7 +103,7 @@ export const IMPORT_FIELDS: readonly ImportField[] = [
     required: true,
     hint: "اسم الشعبة داخل الصف",
   }),
-  f("startDate", "تاريخ القيد", "date", "", {
+  f("startDate", "تاريخ التسجيل", "date", "", {
     aliases: ["تاريخ التسجيل"],
     hint: "فارغ = اليوم",
   }),
@@ -334,7 +334,7 @@ export function parseRow(
     notes: textOf("notes"),
     gradeName: textOf("gradeName") ?? "",
     sectionName: textOf("sectionName") ?? "",
-    startDate: dateOf("startDate", "تاريخ القيد"),
+    startDate: dateOf("startDate", "تاريخ التسجيل"),
     guardianName: textOf("guardianName") ?? "",
     guardianPhone: textOf("guardianPhone") ?? "",
     guardianRelation: choice(
