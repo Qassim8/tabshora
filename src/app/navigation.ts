@@ -32,9 +32,40 @@ export type NavSection = {
   items: AppRoute[];
 };
 
+/** A block of the sidebar: a labelled group, or plain links (label null). */
+export type NavBlock = {
+  id: string;
+  label: string | null;
+  items: AppRoute[];
+};
+
+/** At most this many links: one plain list, no group titles (DEC-028). */
+export const FLAT_NAV_MAX = 6;
+
 /**
- * Sidebar sections for this user: items they may open, planned ones only
- * when allowed, empty groups dropped.
+ * Sidebar blocks: few links → one plain list; otherwise single-link groups
+ * run together as plain links and only groups of several keep a title.
+ */
+export function navBlocks(sections: readonly NavSection[]): NavBlock[] {
+  const total = sections.reduce((n, s) => n + s.items.length, 0);
+  if (total <= FLAT_NAV_MAX)
+    return [
+      { id: "main", label: null, items: sections.flatMap((s) => s.items) },
+    ];
+  const blocks: NavBlock[] = [];
+  for (const s of sections) {
+    const last = blocks.at(-1);
+    if (s.items.length > 1) blocks.push({ ...s });
+    else if (last && last.label === null) last.items.push(...s.items);
+    else blocks.push({ id: s.id, label: null, items: [...s.items] });
+  }
+  return blocks;
+}
+
+/**
+ * Sidebar sections for this user: items they may open, empty groups
+ * dropped. Planned pages stay out of the menu unless asked for (they open
+ * by address in development) so each role sees only what it uses.
  */
 export function navSections(
   grants: readonly Grant[],
@@ -45,10 +76,14 @@ export function navSections(
     modules?: ModuleSet;
   } = {},
 ): NavSection[] {
-  const { includePlanned = showPlanned, routes = appRoutes, modules } = options;
+  const { includePlanned = false, routes = appRoutes, modules } = options;
   const visible = activeRoutes(routes, includePlanned).filter(
     (r) =>
-      r.inNav !== false && routeEnabled(r, modules) && canOpen(r, grants),
+      r.inNav !== false &&
+      routeEnabled(r, modules) &&
+      canOpen(r, grants) &&
+      (r.navPermission === undefined ||
+        can(grants, r.navPermission.action, r.navPermission.resource)),
   );
   return navGroups
     .map((g) => ({

@@ -54,9 +54,9 @@ export type NavGroupId =
 /** Sidebar order and headings (§15). */
 export const navGroups: readonly { id: NavGroupId; label: string }[] = [
   { id: "home", label: "الرئيسية" },
+  { id: "finance", label: "تحصيل الرسوم" },
   { id: "students", label: "الطلاب" },
   { id: "academic", label: "الشؤون الأكاديمية" },
-  { id: "finance", label: "الرسوم والتحصيل" },
   { id: "cash", label: "الصندوق والمصروفات" },
   { id: "attendance", label: "الحضور" },
   { id: "transport", label: "الترحيل" },
@@ -81,6 +81,11 @@ export type AppRoute = {
   group: NavGroupId;
   /** null = any signed-in user. */
   permission: RoutePermission | null;
+  /**
+   * Setup pages: listed in the menu only for those who manage them
+   * (DEC-028); anyone with `permission` may still open them.
+   */
+  navPermission?: RoutePermission;
   /** planned: shown in development only, as an "under construction" page. */
   status: "ready" | "planned";
   /** false for detail pages reached from a list (/students/:id). */
@@ -106,7 +111,7 @@ export const appRoutes: readonly AppRoute[] = [
   {
     id: "dashboard",
     path: "/",
-    title: "لوحة التحكم",
+    title: "الرئيسية",
     icon: LayoutDashboardIcon,
     group: "home",
     permission: null,
@@ -119,7 +124,7 @@ export const appRoutes: readonly AppRoute[] = [
   {
     id: "students",
     path: "/students",
-    title: "قائمة الطلاب",
+    title: "الطلاب",
     icon: GraduationCapIcon,
     group: "students",
     permission: view("students"),
@@ -157,6 +162,7 @@ export const appRoutes: readonly AppRoute[] = [
     group: "students",
     permission: view("student_identity"),
     status: "ready",
+    inNav: false,
     page: () => import("@/features/students/pages/IdentityCompletenessPage"),
   },
   {
@@ -168,6 +174,7 @@ export const appRoutes: readonly AppRoute[] = [
     group: "students",
     permission: { resource: "student_identity", action: "update" },
     status: "ready",
+    inNav: false,
     page: () => import("@/features/students/pages/PlatformEntryPage"),
   },
   {
@@ -178,6 +185,7 @@ export const appRoutes: readonly AppRoute[] = [
     group: "students",
     permission: view("guardians"),
     status: "ready",
+    inNav: false,
     page: () => import("@/features/students/pages/GuardiansListPage"),
   },
   {
@@ -210,6 +218,7 @@ export const appRoutes: readonly AppRoute[] = [
     icon: CalendarRangeIcon,
     group: "academic",
     permission: view("academic"),
+    navPermission: { resource: "academic", action: "update" },
     status: "ready",
     contextFree: true,
     page: () => import("@/features/setup/pages/AcademicYearsPage"),
@@ -222,6 +231,7 @@ export const appRoutes: readonly AppRoute[] = [
     icon: LayersIcon,
     group: "academic",
     permission: view("academic"),
+    navPermission: { resource: "academic", action: "update" },
     status: "ready",
     contextFree: true,
     page: () => import("@/features/setup/pages/StructurePage"),
@@ -234,6 +244,7 @@ export const appRoutes: readonly AppRoute[] = [
     icon: SchoolIcon,
     group: "academic",
     permission: view("academic"),
+    navPermission: { resource: "academic", action: "update" },
     status: "ready",
     page: () => import("@/features/setup/pages/SectionsPage"),
   },
@@ -427,6 +438,7 @@ export const appRoutes: readonly AppRoute[] = [
     icon: SchoolIcon,
     group: "settings",
     permission: view("school_settings"),
+    navPermission: { resource: "school_settings", action: "update" },
     status: "ready",
     contextFree: true,
     page: () => import("@/features/setup/pages/SchoolSettingsPage"),
@@ -439,6 +451,7 @@ export const appRoutes: readonly AppRoute[] = [
     icon: Building2Icon,
     group: "settings",
     permission: view("branches"),
+    navPermission: { resource: "branches", action: "update" },
     status: "ready",
     contextFree: true,
     page: () => import("@/features/setup/pages/BranchesPage"),
@@ -465,6 +478,7 @@ export const appRoutes: readonly AppRoute[] = [
     icon: ClipboardPasteIcon,
     group: "settings",
     permission: view("external_platform"),
+    navPermission: { resource: "external_platform", action: "update" },
     status: "ready",
     contextFree: true,
     page: () => import("@/features/students/pages/PlatformsAdminPage"),

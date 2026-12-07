@@ -10,7 +10,7 @@ import type { Grant } from "@/shared/schemas";
 import { useAppContext } from "@/stores/appContext";
 import { useMe } from "@/hooks/queries";
 import { UiProviders } from "@/test/render";
-import { navSections } from "./navigation";
+import { navBlocks, navSections } from "./navigation";
 import { SidebarNav } from "./shell/SidebarNav";
 
 const grant = (resource: Grant["resource"]): Grant => ({
@@ -34,17 +34,30 @@ describe("navSections", () => {
     const sections = navSections([grant("students"), grant("fees")], {
       includePlanned: false,
     });
-    expect(sections.map((s) => s.id)).toEqual(["home", "students", "finance"]);
+    expect(sections.map((s) => s.id)).toEqual(["home", "finance", "students"]);
     expect(ids(sections)).toContain("students");
     expect(ids(sections)).toContain("families");
     expect(ids(sections)).not.toContain("teachers");
   });
 
-  it("lists the setup pages for those who may view them, not the settings index", () => {
+  it("lists the setup pages for those who manage them, not the settings index", () => {
+    const manage = (r: Grant["resource"]): Grant => ({
+      ...grant(r),
+      action: "update",
+    });
+    expect(
+      ids(navSections([grant("academic")], { includePlanned: false })),
+    ).not.toContain("academic-years");
     const list = ids(
-      navSections([grant("academic"), grant("school_settings")], {
-        includePlanned: false,
-      }),
+      navSections(
+        [
+          grant("academic"),
+          manage("academic"),
+          grant("school_settings"),
+          manage("school_settings"),
+        ],
+        { includePlanned: false },
+      ),
     );
     expect(list).toEqual(
       expect.arrayContaining([
@@ -109,7 +122,7 @@ describe("<SidebarNav> per user", () => {
     await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
     const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
     expect(
-      within(nav).getByRole("link", { name: /قائمة الطلاب/ }),
+      within(nav).getByRole("link", { name: /^الطلاب$/ }),
     ).toBeInTheDocument();
     expect(
       within(nav).getByRole("link", { name: /الحضور/ }),
@@ -133,5 +146,42 @@ describe("<SidebarNav> per user", () => {
     expect(
       within(nav).getByRole("link", { name: /المعلمون/ }),
     ).toBeInTheDocument();
+  });
+
+  it("gives المسؤول المالي وشؤون الطلاب three plain links, no group titles", async () => {
+    renderAs(seed.users.financeAffairs);
+    await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
+    const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((a) => a.textContent),
+    ).toEqual(["الرئيسية", "تحصيل الرسوم", "الطلاب"]);
+    expect(within(nav).queryByRole("heading")).not.toBeInTheDocument();
+  });
+});
+
+describe("navBlocks", () => {
+  it("keeps titles only for groups of several links when the menu is long", () => {
+    const blocks = navBlocks(
+      navSections(
+        [
+          grant("students"),
+          grant("fees"),
+          grant("academic"),
+          { ...grant("academic"), action: "update" },
+          grant("school_settings"),
+          { ...grant("school_settings"), action: "update" },
+        ],
+        { includePlanned: false },
+      ),
+    );
+    expect(blocks[0]?.label).toBeNull();
+    expect(blocks[0]?.items.map((i) => i.id)).toEqual([
+      "dashboard",
+      "families",
+      "students",
+    ]);
+    expect(blocks.find((b) => b.label === "الشؤون الأكاديمية")).toBeDefined();
   });
 });

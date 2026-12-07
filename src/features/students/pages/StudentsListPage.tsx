@@ -2,7 +2,15 @@ import { PageContainer } from "@/components/ui/page-container";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
-import { DownloadIcon, EyeIcon, PencilIcon, UploadIcon } from "lucide-react";
+import {
+  BadgeCheckIcon,
+  ClipboardPasteIcon,
+  DownloadIcon,
+  EyeIcon,
+  PencilIcon,
+  UploadIcon,
+} from "lucide-react";
+import { useModule } from "@/hooks/useModule";
 import { usePermission } from "@/auth/usePermission";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
@@ -43,6 +51,10 @@ export default function StudentsListPage() {
   const canUpdate = usePermission("update", "students");
   const canFees = usePermission("view", "fees");
   const canExport = usePermission("export", "students");
+  const canIdentity = usePermission("view", "student_identity");
+  const canPlatforms = usePermission("update", "student_identity");
+  const identityOn = useModule("identity");
+  const platformsOn = useModule("platforms");
   const [exportOpen, setExportOpen] = useState(false);
   const allBranches = useAppContext((s) => toBranchFilter(s.branch) === null);
   const branches = useBranches();
@@ -188,6 +200,22 @@ export default function StudentsListPage() {
               <Button variant="outline" onClick={() => setExportOpen(true)}>
                 <DownloadIcon />
                 تصدير
+              </Button>
+            )}
+            {canIdentity && identityOn && (
+              <Button variant="outline" asChild>
+                <Link to="/students/identity-completeness">
+                  <BadgeCheckIcon />
+                  اكتمال الهوية
+                </Link>
+              </Button>
+            )}
+            {canPlatforms && platformsOn && (
+              <Button variant="outline" asChild>
+                <Link to="/students/platform-entry">
+                  <ClipboardPasteIcon />
+                  الإدخال في المنصات
+                </Link>
               </Button>
             )}
           </>

@@ -62,14 +62,8 @@ describe("navigation and modules", () => {
         modules: [...DEFAULT, "identity", "platforms", "attendance", "staff"],
       }),
     );
-    expect(list).toEqual(
-      expect.arrayContaining([
-        "identity-completeness",
-        "platform-entry",
-        "attendance",
-        "teachers",
-      ]),
-    );
+    // The identity and platform pages open from the students page now.
+    expect(list).toEqual(expect.arrayContaining(["attendance", "teachers"]));
   });
 
   it("drops groups left empty by the modules", () => {
@@ -165,7 +159,7 @@ describe("module screens", () => {
   it("the sidebar lists only enabled modules' pages", async () => {
     asOwner();
     wrap(<SidebarNav />);
-    expect(await screen.findByText("قائمة الطلاب")).toBeInTheDocument();
+    expect(await screen.findByText("الطلاب")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByText("اكتمال بيانات الهوية")).toBeNull(),
     );

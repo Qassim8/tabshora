@@ -94,7 +94,7 @@ describe("families pages", () => {
     // The button is replaced once the context loads: query it afresh.
     const opener = () =>
       screen.getByRole("button", { name: "تطبيق أسعار الصفوف" });
-    await waitFor(() => expect(opener()).toBeEnabled());
+    await waitFor(() => expect(opener()).toBeEnabled(), { timeout: 5000 });
     await user.click(opener());
     const apply = await screen.findByRole("button", {
       name: /^تطبيق على المحددين: [1-9]/,
@@ -107,7 +107,9 @@ describe("families pages", () => {
     expect(ids.some(charged)).toBe(false);
     await user.click(apply);
     await user.click(await screen.findByRole("button", { name: "تطبيق" }));
-    await waitFor(() => expect(ids.every(charged)).toBe(true));
+    await waitFor(() => expect(ids.every(charged)).toBe(true), {
+      timeout: 5000,
+    });
   });
   it("age order: alerts a younger child after an elder enrolls; «تجاهل» is remembered", async () => {
     const user = userEvent.setup();

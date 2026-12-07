@@ -63,7 +63,7 @@ export type FinancePolicy = z.infer<typeof FinancePolicy>;
 export const DEFAULT_FINANCE_POLICY: FinancePolicy = {
   withdrawalPolicy: "keep_full",
   refundPolicy: "none",
-  discountGrantRoles: ["owner", "accountant"],
+  discountGrantRoles: ["owner", "accountant", "finance_affairs"],
   allowOpeningBalance: true,
   defaultSchedule: { mode: "installments", count: 5, intervalMonths: 1 },
   siblingOrderBy: "enrollment",

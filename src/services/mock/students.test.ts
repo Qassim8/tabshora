@@ -9,6 +9,7 @@ import type {
 import { splitFullName } from "@/shared/names";
 import { AppError } from "@/shared/errors";
 import { resetDb } from "@/mocks/db";
+import { unpaidChargesOf } from "@/mocks/ops/family";
 import { SEED_NOW, SEED_TODAY, type Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
 import { createMockServices } from ".";
@@ -603,7 +604,12 @@ describe("list filters and search", () => {
 
 describe("editing guardians", () => {
   const studentWithTwo = () => {
-    const mother = db.studentGuardians.find((l) => l.relation === "mother");
+    // A child with no unpaid fees: moving the payer needs no reason then.
+    const mother = db.studentGuardians.find(
+      (l) =>
+        l.relation === "mother" &&
+        unpaidChargesOf(db, l.studentId).length === 0,
+    );
     if (!mother) throw new Error("no mother link");
     return mother.studentId;
   };

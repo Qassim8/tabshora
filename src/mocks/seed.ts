@@ -64,6 +64,8 @@ export type DemoUsers = {
   branchManager: Id;
   accountant: Id;
   studentAffairs: Id;
+  /** المسؤول المالي وشؤون الطلاب (DEC-028): registration, fees, collection. */
+  financeAffairs: Id;
   teacher: Id;
 };
 
@@ -245,6 +247,25 @@ const ROLE_DEFS: RoleDef[] = [
       ["enrollments", ["view", "create", "update"]],
       ["attendance", ["view", "create", "update"]],
       ["employees", ["view"]],
+    ],
+  },
+  {
+    // One person doing the daily work of a small school (DEC-028):
+    // registering students, fees and collection; no settings.
+    key: "finance_affairs",
+    name: "المسؤول المالي وشؤون الطلاب",
+    grants: [
+      ["branches", ["view"]],
+      ["academic", ["view"]],
+      ["students", ["view", "create", "update", "export"]],
+      ["student_sensitive", ["view", "update"]],
+      ["student_identity", ["view", "update", "export"]],
+      ["external_platform", ["view"]],
+      ["guardians", ["view", "create", "update"]],
+      ["enrollments", ["view", "create", "update"]],
+      ["fees", ["view", "create", "update", "cancel"]],
+      ["payments", ["view", "create", "approve", "cancel"]],
+      ["cashboxes", ["view"]],
     ],
   },
   {
@@ -812,6 +833,13 @@ export function buildSeed(): Seed {
     jedStaff.affairs.id,
   );
   assign(affairs.id, "student_affairs", "branch", JED.id);
+  const financeAffairs = mkUser(
+    newId(),
+    "سارة عبد الرحيم",
+    "finance.affairs@tabshora.example",
+    null,
+  );
+  assign(financeAffairs.id, "finance_affairs", "branch", RYD.id);
   const teacherSection = sectionAt(RYD, "G3", "أ");
   const teacherEmp = must(
     db.employees.find((e) => e.id === teacherSection.homeroomEmployeeId),
@@ -2200,6 +2228,7 @@ export function buildSeed(): Seed {
       branchManager: manager.id,
       accountant: accountant.id,
       studentAffairs: affairs.id,
+      financeAffairs: financeAffairs.id,
       teacher: teacher.id,
     },
     scenarios: {

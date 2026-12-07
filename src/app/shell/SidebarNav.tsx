@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useEnabledModules } from "@/hooks/useModule";
-import { navSections } from "../navigation";
+import { navBlocks, navSections } from "../navigation";
 
 type SidebarNavProps = {
   /** Icons only (desktop collapsed). */
@@ -19,20 +19,24 @@ type SidebarNavProps = {
 /** Grouped links the current user may open (§15). */
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const { enabled } = useEnabledModules();
-  const sections = navSections(useGrants(), { modules: enabled });
+  const sections = navBlocks(navSections(useGrants(), { modules: enabled }));
 
   return (
     <nav aria-label="القائمة الرئيسية" className="grid gap-5 py-4">
       {sections.map((section) => (
         <div key={section.id} className="grid gap-1">
-          {collapsed ? (
-            <div aria-hidden className="mx-4 mb-1 h-px bg-sidebar-border" />
-          ) : (
-            <h2 className="px-5 pb-1 text-caption font-medium text-muted-foreground">
-              {section.label}
-            </h2>
-          )}
-          <ul className="grid gap-0.5 px-2" aria-label={section.label}>
+          {section.label !== null &&
+            (collapsed ? (
+              <div aria-hidden className="mx-4 mb-1 h-px bg-sidebar-border" />
+            ) : (
+              <h2 className="px-5 pb-1 text-caption font-medium text-muted-foreground">
+                {section.label}
+              </h2>
+            ))}
+          <ul
+            className="grid gap-0.5 px-2"
+            aria-label={section.label ?? undefined}
+          >
             {section.items.map((item) => {
               const Icon = item.icon;
               const planned = item.status === "planned";
@@ -43,7 +47,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
                   onClick={onNavigate}
                   className={({ isActive }) =>
                     cn(
-                      "relative flex h-9 items-center gap-3 rounded-md px-3 text-body text-sidebar-foreground/80 transition-colors",
+                      "relative flex h-11 items-center gap-3 rounded-md px-3 text-body text-sidebar-foreground/80 transition-colors sm:h-9",
                       "hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
                       "focus-visible:ring-sidebar-ring/50 focus-visible:ring-[3px] focus-visible:outline-none",
                       isActive &&
