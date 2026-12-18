@@ -8,11 +8,12 @@ import type {
   IdentityExportRow,
   IdentityReport,
   IdentityReportRow,
+  RegisterStudentInput,
   StudentDetail,
   StudentListItem,
 } from "@/shared/schemas";
 import { isModuleEnabled } from "@/shared/modules";
-import { forbidden, notFound } from "@/shared/errors";
+import { AppError, forbidden, notFound } from "@/shared/errors";
 import {
   accessFilter,
   allows,
@@ -50,6 +51,7 @@ import {
   updateStudentIdentity,
 } from "@/mocks/ops/identity";
 import { writeAudit } from "@/mocks/ops/audit";
+import { setStudentFees } from "@/mocks/ops/family";
 import { activeEnrollment, latestEnrollment } from "@/mocks/ops/queries";
 import type { MockDb } from "@/mocks/types";
 import type {
@@ -299,6 +301,41 @@ export function mockStudents(k: Kernel): StudentsRepository {
       isModuleEnabled(k.db().school.enabledModules, "identity") &&
       can(k.actor().grants, "update", "student_identity", { branchId })
     );
+  };
+
+  /** Scope and rights of a registration, checked on the section's branch. */
+  const checkRegister = (input: RegisterStudentInput) => {
+    const db = k.db();
+    const section = db.sections.find((s) => s.id === input.placement.sectionId);
+    if (!section) throw notFound("الشعبة");
+    const target = { branchId: section.branchId, sectionId: section.id };
+    if (input.identity) k.requireModule("identity");
+    // Scope is checked against the section's branch, whatever the UI shows.
+    const a = k.require("create", "students", target);
+    if (!can(a.grants, "create", "enrollments", target)) throw forbidden();
+    if (
+      input.guardians.some((g) => g.guardian.mode === "new") &&
+      !can(a.grants, "create", "guardians", target)
+    )
+      throw forbidden("ليست لديك صلاحية إضافة أولياء أمور");
+    for (const g of input.guardians) {
+      if (g.guardian.mode === "new")
+        requireGuardianIdentityWrite(
+          null,
+          g.guardian.data,
+          a.grants,
+          section.branchId,
+        );
+    }
+    return {
+      section,
+      target,
+      grants: a.grants,
+      opts: {
+        canWriteSensitive: can(a.grants, "update", "student_sensitive", target),
+        canWriteIdentity: can(a.grants, "update", "student_identity", target),
+      },
+    };
   };
 
   return {
@@ -557,38 +594,46 @@ export function mockStudents(k: Kernel): StudentsRepository {
 
     register: (input) =>
       k.run(() => {
-        const db = k.db();
-        const section = db.sections.find(
-          (s) => s.id === input.placement.sectionId,
+        const { section, opts } = checkRegister(input);
+        return registerStudent(k.opContext(section.branchId), input, opts);
+      }),
+
+    registerWithFees: (input) =>
+      k.run(() => {
+        const { section, target, grants, opts } = checkRegister(
+          input.registration,
         );
-        if (!section) throw notFound("الشعبة");
-        const target = { branchId: section.branchId, sectionId: section.id };
-        if (input.identity) k.requireModule("identity");
-        // Scope is checked against the section's branch, whatever the UI shows.
-        const a = k.require("create", "students", target);
-        if (!can(a.grants, "create", "enrollments", target)) throw forbidden();
-        if (
-          input.guardians.some((g) => g.guardian.mode === "new") &&
-          !can(a.grants, "create", "guardians", target)
-        )
-          throw forbidden("ليست لديك صلاحية إضافة أولياء أمور");
-        for (const g of input.guardians) {
-          if (g.guardian.mode === "new")
-            requireGuardianIdentityWrite(
-              null,
-              g.guardian.data,
-              a.grants,
-              section.branchId,
-            );
+        if (input.fees) {
+          k.requireModule("fees");
+          if (!can(grants, "update", "fees", target))
+            throw forbidden("ليست لديك صلاحية تحديد الرسوم");
         }
-        return registerStudent(k.opContext(section.branchId), input, {
-          canWriteSensitive: can(
-            a.grants,
-            "update",
-            "student_sensitive",
-            target,
-          ),
-          canWriteIdentity: can(a.grants, "update", "student_identity", target),
+        return k.transaction(() => {
+          const ctx = k.opContext(section.branchId);
+          const student = registerStudent(ctx, input.registration, opts);
+          if (!input.fees) return { student, familyAccountId: null };
+          const enrollment = ctx.db.enrollments.find(
+            (e) =>
+              e.studentId === student.id &&
+              e.academicYearId === section.academicYearId,
+          );
+          if (!enrollment) throw notFound("تسجيل الطالب");
+          try {
+            const { familyAccountId } = setStudentFees(ctx, {
+              ...input.fees,
+              studentId: student.id,
+              enrollmentId: enrollment.id,
+            });
+            return { student, familyAccountId };
+          } catch (e) {
+            // Nothing is saved; the form shows this on the fees step.
+            if (e instanceof AppError)
+              throw new AppError(e.code, e.message, {
+                step: "fees",
+                details: e.details,
+              });
+            throw e;
+          }
         });
       }),
 

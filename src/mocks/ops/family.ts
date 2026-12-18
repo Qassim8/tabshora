@@ -527,7 +527,7 @@ export function saveSchedule(
 ): PaymentSchedule {
   const parsed = SaveScheduleInput.safeParse(raw);
   if (!parsed.success)
-    throw validation("بيانات الجدول غير صالحة", parsed.error.issues);
+    throw validation("راجع مواعيد الدفع", parsed.error.issues);
   const input = parsed.data;
   familyOrThrow(ctx.db, input.familyAccountId);
   const { netMinor } = yearNetPaid(
@@ -538,7 +538,9 @@ export function saveSchedule(
   );
   const sum = input.lines.reduce((s, l) => s + l.amountMinor, 0);
   if (sum > netMinor)
-    throw validation("مجموع الدفعات يتجاوز صافي رسوم الأسرة لهذا العام");
+    throw validation(
+      "مجموع مواعيد الدفع أكبر من المطلوب لهذا العام؛ خفّض مبلغ إحدى الدفعات",
+    );
   return writeSchedule(
     ctx,
     input.familyAccountId,
@@ -548,7 +550,12 @@ export function saveSchedule(
   );
 }
 
-const startOf = (db: MockDb, academicYearId: Id, today: IsoDate) => {
+/** First due date of a new schedule: the year's start, or today once begun. */
+export const scheduleStartOf = (
+  db: MockDb,
+  academicYearId: Id,
+  today: IsoDate,
+) => {
   const year = db.academicYears.find((y) => y.id === academicYearId);
   return year && year.startDate > today ? year.startDate : today;
 };
@@ -568,7 +575,7 @@ export function applyDefaultSchedule(
     d.mode,
     d.count,
     d.intervalMonths,
-    startOf(db, academicYearId, ctx.today),
+    scheduleStartOf(db, academicYearId, ctx.today),
   );
   if (lines.length > 0)
     writeSchedule(ctx, familyId, academicYearId, currency, lines);
@@ -637,7 +644,7 @@ export function setStudentFees(
 ): FeesResult {
   const parsed = StudentFeesInput.safeParse(raw);
   if (!parsed.success)
-    throw validation("بيانات الرسوم غير صالحة", parsed.error.issues);
+    throw validation("راجع الرسوم المدخلة", parsed.error.issues);
   const input = parsed.data;
   const { db } = ctx;
   const enrollment = db.enrollments.find((e) => e.id === input.enrollmentId);
@@ -732,7 +739,14 @@ export function setStudentFees(
   const hasSchedule =
     (scheduleOf(db, family.id, enrollment.academicYearId, currency)?.lines
       .length ?? 0) > 0;
-  if (input.schedule === "redistribute" && hasSchedule)
+  if (input.scheduleLines !== null)
+    saveSchedule(ctx, {
+      familyAccountId: family.id,
+      academicYearId: enrollment.academicYearId,
+      currency,
+      lines: input.scheduleLines,
+    });
+  else if (input.schedule === "redistribute" && hasSchedule)
     redistributeSchedule(ctx, family.id, enrollment.academicYearId, currency);
   else if (input.schedule !== "keep" && !hasSchedule)
     applyDefaultSchedule(ctx, family.id, enrollment.academicYearId, currency);

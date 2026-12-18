@@ -12,6 +12,7 @@ import {
   CREDIT_REASON,
   REALLOCATION_REASON,
   childrenOfFamily,
+  payerGuardianId,
   familySummaries,
   ledgerOf,
   unpaidChargesOf,
@@ -333,6 +334,7 @@ describe("discounts", () => {
           },
         ],
         schedule: "keep",
+        scheduleLines: null,
       }),
       "forbidden",
     );
@@ -679,10 +681,11 @@ describe("sibling order policy and discount alerts (DEC-027)", () => {
     if (!tuition) throw new Error("no tuition item");
     await svc.finance.setStudentFees({
       studentId,
-      enrollmentId: draft.enrollmentId,
+      enrollmentId: draft.enrollmentId ?? "",
       items: [{ feeItemId: tuition.feeItemId, amountMinor: 1000000 }],
       discounts: [],
       schedule: "keep",
+      scheduleLines: null,
     });
   };
 
@@ -795,5 +798,66 @@ describe("sibling order policy and discount alerts (DEC-027)", () => {
     expect(
       (await svc.finance.getFamily(fam().threeKids, year())).discountAlerts,
     ).toEqual([]);
+  });
+});
+
+describe("collection list: search, counts, old guardian links (DEC-028)", () => {
+  const list = (search: string, filter?: "overdue" | "remaining" | "paid") =>
+    svc.finance.listFamilies({
+      branchId: null,
+      academicYearId: year(),
+      search,
+      filter,
+      page: 1,
+      pageSize: 100,
+    });
+
+  it("finds the payer's family through another guardian (the mother)", async () => {
+    const motherLink = db.studentGuardians.find(
+      (l) => l.relation === "mother" && !l.isPayer,
+    );
+    const mother = db.guardians.find((g) => g.id === motherLink?.guardianId);
+    const payer = db.guardians.find(
+      (g) => g.id === payerGuardianId(db, motherLink?.studentId ?? ""),
+    );
+    if (!mother || !payer) throw new Error("seed: no non-payer mother");
+    const res = await list(mother.fullName);
+    const row = res.items.find((r) => r.guardianId === payer.id);
+    expect(row?.matchedVia).toBe(`الأم: ${mother.fullName}`);
+    expect(row?.children.length).toBeGreaterThan(0);
+  });
+
+  it("finds a family by a child's student number", async () => {
+    const kid = childrenOfFamily(db, must(fam().threeKids))[0];
+    const st = db.students.find((s) => s.id === kid);
+    const res = await list(st?.studentNumber ?? "-");
+    expect(res.items.map((r) => r.familyAccountId)).toContain(fam().threeKids);
+  });
+
+  it("counts each status button like the list shows it", async () => {
+    const counts = await svc.finance.countFamilies({
+      branchId: null,
+      academicYearId: year(),
+      search: "",
+    });
+    expect(counts.all).toBe((await list("")).total);
+    expect(counts.overdue).toBe((await list("", "overdue")).total);
+    expect(counts.remaining).toBe((await list("", "remaining")).total);
+    expect(counts.paid).toBe((await list("", "paid")).total);
+    expect(counts.overdue).toBeGreaterThan(0);
+  });
+
+  it("leads a guardian to the payer's account", async () => {
+    const family = must(fam().threeKids);
+    expect(await svc.finance.familyOfGuardian(family.guardianId)).toEqual([
+      expect.objectContaining({ familyAccountId: family.id }),
+    ]);
+    const motherLink = db.studentGuardians.find(
+      (l) => l.relation === "mother" && !l.isPayer,
+    );
+    const res = await svc.finance.familyOfGuardian(
+      motherLink?.guardianId ?? "",
+    );
+    expect(res.length).toBeGreaterThan(0);
   });
 });

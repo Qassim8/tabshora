@@ -32,6 +32,15 @@ const expectCode = async (p: Promise<unknown>, code: AppError["code"]) => {
   expect((err as AppError).code).toBe(code);
 };
 
+const rejection = async (p: Promise<unknown>): Promise<AppError> => {
+  const err = await p.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  if (!(err instanceof AppError)) throw new Error("expected an AppError");
+  return err;
+};
+
 beforeEach(() => {
   seed = resetDb();
   db = seed.db;
@@ -759,5 +768,96 @@ describe("editing guardians", () => {
       svc.students.setPayer(id, db.studentGuardians[0]?.guardianId ?? ""),
       "forbidden",
     );
+  });
+});
+
+describe("register with fees in one step (DEC-028)", () => {
+  const setup = async () => {
+    as("financeAffairs");
+    const section = sectionIn(riyadh(), (s) => s.gender !== "boys");
+    const draft = await svc.finance.previewRegistrationFees({
+      academicYearId: year(),
+      sectionId: section.id,
+      payerGuardianId: null,
+      birthDate: "2020-03-14",
+    });
+    const items = draft.items
+      .filter((i) => i.priceMinor !== null)
+      .map((i) => ({ feeItemId: i.feeItemId, amountMinor: i.priceMinor ?? 0 }));
+    if (items.length === 0) throw new Error("seed: no prices for the grade");
+    return { section, draft, items };
+  };
+
+  it("previews the fees of a student not saved yet", async () => {
+    const { draft } = await setup();
+    expect(draft.studentId).toBeNull();
+    expect(draft.enrollmentId).toBeNull();
+    expect(draft.familySchedule).toBeNull();
+    expect(draft.siblingOrder).toBe(1);
+  });
+
+  it("saves the student, the fees and the schedule lines together", async () => {
+    const { section, draft, items } = await setup();
+    const total = items.reduce((s, i) => s + i.amountMinor, 0);
+    const half = Math.floor(total / 2);
+    const res = await svc.students.registerWithFees({
+      registration: registration(section.id, [newGuardian("050 765 4321")]),
+      fees: {
+        items,
+        discounts: [],
+        schedule: "keep",
+        scheduleLines: [
+          {
+            dueDate: draft.scheduleStart,
+            amountMinor: half,
+            label: "الدفعة 1",
+          },
+          {
+            dueDate: "2027-03-01",
+            amountMinor: total - half,
+            label: "الدفعة 2",
+          },
+        ],
+      },
+    });
+    expect(res.familyAccountId).not.toBeNull();
+    expect(
+      db.charges.filter((c) => c.studentId === res.student.id),
+    ).toHaveLength(items.length);
+    const schedule = db.paymentSchedules.find(
+      (p) => p.familyAccountId === res.familyAccountId,
+    );
+    expect(schedule?.lines.map((l) => l.amountMinor)).toEqual([
+      half,
+      total - half,
+    ]);
+  });
+
+  it("saves nothing when the fees are rejected, and says it is the fees step", async () => {
+    const { section, draft, items } = await setup();
+    const students = db.students.length;
+    const guardians = db.guardians.length;
+    const err = await rejection(
+      svc.students.registerWithFees({
+        registration: registration(section.id, [newGuardian("050 765 4322")]),
+        fees: {
+          items,
+          discounts: [],
+          schedule: "keep",
+          // More than the fees: rejected.
+          scheduleLines: [
+            {
+              dueDate: draft.scheduleStart,
+              amountMinor: 999_999_999,
+              label: "الدفعة 1",
+            },
+          ],
+        },
+      }),
+    );
+    expect(err.details).toMatchObject({ step: "fees" });
+    expect(err.message).toMatch(/مواعيد الدفع/);
+    expect(db.students).toHaveLength(students);
+    expect(db.guardians).toHaveLength(guardians);
   });
 });

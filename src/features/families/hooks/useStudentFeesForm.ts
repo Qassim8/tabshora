@@ -82,6 +82,8 @@ export function useStudentFeesForm(draft: StudentFeesDraft) {
     const chosen = v.items.filter((i) => i.included && i.amountMinor !== null);
     if (chosen.length === 0) throw new Error("اختر بنداً واحداً على الأقل");
     const tgt = targetItem(v.items);
+    if (draft.studentId === null || draft.enrollmentId === null)
+      throw new Error("احفظ الطالب أولاً");
     return {
       studentId: draft.studentId,
       enrollmentId: draft.enrollmentId,
@@ -104,6 +106,7 @@ export function useStudentFeesForm(draft: StudentFeesDraft) {
               }))
           : [],
       schedule: v.schedule,
+      scheduleLines: null,
     };
   };
   return { form, toInput };

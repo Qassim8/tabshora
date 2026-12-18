@@ -336,8 +336,21 @@ export const StudentFeesInput = z.object({
    * keep: leave the schedule, the difference stays unscheduled.
    */
   schedule: z.enum(["default", "redistribute", "keep"]),
+  /**
+   * The family's whole schedule for the year and currency as the user set it
+   * in the fees step (DEC-028); when given it replaces `schedule`. Lines
+   * never add up to more than the year's net.
+   */
+  scheduleLines: z.array(ScheduleLine).nullable(),
 });
 export type StudentFeesInput = z.infer<typeof StudentFeesInput>;
+
+/** Registration and fees saved together (DEC-028): all or nothing. */
+export const RegistrationFeesInput = StudentFeesInput.omit({
+  studentId: true,
+  enrollmentId: true,
+});
+export type RegistrationFeesInput = z.infer<typeof RegistrationFeesInput>;
 
 export const OpeningBalanceInput = z.object({
   familyAccountId: Id,

@@ -318,6 +318,7 @@ export function applyPriceList(
         })),
         discounts: [],
         schedule: "default",
+        scheduleLines: null,
       },
       { audit: false },
     );

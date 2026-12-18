@@ -15,6 +15,7 @@ import type {
   PlatformQueueParams,
   MovementListParams,
   PaymentListParams,
+  RegistrationFeesParams,
   SectionListParams,
   SettlementParams,
   StudentListParams,
@@ -123,6 +124,12 @@ export const queryKeys = {
       ["finance", "families", s, p] as const,
     family: (s: QueryScope, id: Id) =>
       ["finance", "family", s.userId, s.academicYearId, id] as const,
+    familyCounts: (s: QueryScope, search: string) =>
+      ["finance", "family-counts", s, search] as const,
+    familyOfGuardian: (s: QueryScope, guardianId: Id) =>
+      ["finance", "family-of-guardian", s.userId, guardianId] as const,
+    registrationFees: (s: QueryScope, p: RegistrationFeesParams) =>
+      ["finance", "registration-fees", s.userId, s.academicYearId, p] as const,
     feesDraft: (s: QueryScope, studentId: Id) =>
       ["finance", "fees-draft", s.userId, s.academicYearId, studentId] as const,
     presets: (s: QueryScope) => ["finance", "presets", s.userId] as const,

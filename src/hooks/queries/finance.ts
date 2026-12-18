@@ -27,6 +27,7 @@ import {
   services,
   type ExpenseListParams,
   type FamilyListParams,
+  type RegistrationFeesParams,
   type MovementListParams,
   type PaymentListParams,
 } from "@/services";
@@ -71,6 +72,57 @@ export function useFamilies(
       }),
     enabled: hasYear(s),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** How many families each status button shows, for the same search. */
+export function useFamilyCounts(search: string) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.familyCounts(s, search),
+    queryFn: () =>
+      services.finance.countFamilies({
+        search,
+        branchId: s.branchId,
+        academicYearId: yearOf(s),
+      }),
+    enabled: hasYear(s),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Where an old /guardians/:id link leads (DEC-028). */
+export function useFamilyOfGuardian(guardianId: Id | null) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.familyOfGuardian(s, guardianId ?? ""),
+    queryFn: () => services.finance.familyOfGuardian(guardianId ?? ""),
+    enabled: guardianId !== null,
+  });
+}
+
+/** The fees step of a student being registered (nothing saved yet). */
+export function useRegistrationFees(params: RegistrationFeesParams | null) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.registrationFees(
+      s,
+      params ?? {
+        sectionId: "",
+        payerGuardianId: null,
+        birthDate: null,
+      },
+    ),
+    queryFn: () =>
+      services.finance.previewRegistrationFees({
+        ...(params ?? {
+          sectionId: "",
+          payerGuardianId: null,
+          birthDate: null,
+        }),
+        academicYearId: yearOf(s),
+      }),
+    enabled: hasYear(s) && params !== null && params.sectionId !== "",
   });
 }
 

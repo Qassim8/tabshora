@@ -225,6 +225,10 @@ export const FamilyListItem = z.object({
   guardianName: z.string(),
   guardianPhone: z.string(),
   childrenCount: z.int().nonnegative(),
+  /** This year's children, eldest first (for the search card). */
+  children: z.array(z.object({ id: Id, fullName: z.string() })),
+  /** Found through another guardian ("الأم: …"); null otherwise. */
+  matchedVia: z.string().nullable(),
   /** Per currency, for the selected year. */
   summaries: z.array(AccountSummary),
   standing: AccountStanding,
@@ -351,8 +355,9 @@ export type PriceListApplyRow = z.infer<typeof PriceListApplyRow>;
 
 /** Pre-filled fees step of registration / re-enrollment. */
 export const StudentFeesDraft = z.object({
-  studentId: Id,
-  enrollmentId: Id,
+  /** null while registering: the student is saved with the fees (DEC-028). */
+  studentId: Id.nullable(),
+  enrollmentId: Id.nullable(),
   academicYearId: Id,
   currency: CurrencyCode,
   /** Fee items with the price-list amount (null = no price), current amount if already charged. */
@@ -379,6 +384,22 @@ export const StudentFeesDraft = z.object({
   otherAlerts: z.array(DiscountAlert),
   /** The family already has a schedule for this year and currency. */
   hasSchedule: z.boolean(),
+  /**
+   * The payer's schedule and totals for the year and currency before this
+   * step, to preview and edit the new schedule here (null = no payer yet).
+   */
+  familySchedule: z
+    .object({
+      lines: z.array(ScheduleLine),
+      netMinor: z.int(),
+      paidMinor: z.int(),
+    })
+    .nullable(),
+  /** This student's current net in the year (0 when new). */
+  studentNetMinor: z.int(),
+  today: IsoDate,
+  /** First due date of a new schedule. */
+  scheduleStart: IsoDate,
   familyAccountId: Id.nullable(),
   guardianName: z.string().nullable(),
   canGrantDiscount: z.boolean(),

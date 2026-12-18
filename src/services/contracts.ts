@@ -50,6 +50,7 @@ import type {
   FamilyListItem,
   FeeItem,
   FinancePolicy,
+  RegistrationFeesInput,
   DiscountSuggestionInput,
   OpeningBalanceInput,
   PaymentSchedule,
@@ -324,6 +325,15 @@ export interface StudentsRepository {
    * nothing). Caller needs `students:create` in the section's branch.
    */
   register(input: RegisterStudentInput): Promise<Student>;
+  /**
+   * Registration with the fees and the payer's schedule in one transaction
+   * (DEC-028): a failure saves nothing; a fees failure carries
+   * `details.step = "fees"`. Fees need `fees:update` (+ discount rights).
+   */
+  registerWithFees(input: {
+    registration: RegisterStudentInput;
+    fees: RegistrationFeesInput | null;
+  }): Promise<{ student: Student; familyAccountId: Id | null }>;
   update(id: Id, input: UpdateStudentInput): Promise<Student>;
   /** Only guardians the caller can reach (through children in their scope). */
   searchGuardians(query: string): Promise<Guardian[]>;
@@ -479,6 +489,20 @@ export type PaymentListParams = ListParams &
     sortBy?: "receivedOn" | "number";
   };
 
+/** The student being registered: section, payer (null = new), birth date. */
+export type RegistrationFeesParams = {
+  sectionId: Id;
+  payerGuardianId: Id | null;
+  birthDate: IsoDate | null;
+};
+
+export type FamilyCounts = {
+  all: number;
+  overdue: number;
+  remaining: number;
+  paid: number;
+};
+
 export type FamilyListParams = ListParams &
   BranchFilter &
   YearFilter & {
@@ -496,6 +520,17 @@ export interface FinanceRepository {
   getStudentAccount(studentId: Id, academicYearId: Id): Promise<StudentAccount>;
   /** Families with a child the caller may see (`fees:view`). */
   listFamilies(params: FamilyListParams): Promise<Paginated<FamilyListItem>>;
+  /** How many families each status button would show (same search). */
+  countFamilies(
+    params: Omit<FamilyListParams, "filter" | "sortBy" | "page" | "pageSize">,
+  ): Promise<FamilyCounts>;
+  /**
+   * The payers' accounts a guardian leads to (their own, or their
+   * children's payers'): old /guardians links resolve through it.
+   */
+  familyOfGuardian(
+    guardianId: Id,
+  ): Promise<{ familyAccountId: Id; guardianName: string }[]>;
   getFamily(id: Id, academicYearId: Id): Promise<FamilyDetail>;
   /**
    * The fees step (registration, re-enrollment, transfer, profile) for the
@@ -505,6 +540,14 @@ export interface FinanceRepository {
   getStudentFeesDraft(
     studentId: Id,
     academicYearId: Id,
+  ): Promise<StudentFeesDraft>;
+  /**
+   * The fees step of a student not saved yet (registration, DEC-028): the
+   * section's prices, the suggestion for the child's rank and the payer's
+   * schedule. `fees:view` in the section's branch.
+   */
+  previewRegistrationFees(
+    params: RegistrationFeesParams & YearFilter,
   ): Promise<StudentFeesDraft>;
   /** `fees:update` (+ a discountGrantRoles role for discounts). */
   setStudentFees(input: StudentFeesInput): Promise<{ familyAccountId: Id }>;

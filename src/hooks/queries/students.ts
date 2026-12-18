@@ -9,6 +9,7 @@ import type {
   Id,
   IsoDate,
   RegisterStudentInput,
+  RegistrationFeesInput,
   UpdateStudentInput,
   UpdateStudentSensitiveInput,
   UpdateStudentIdentityInput,
@@ -266,6 +267,23 @@ export function useRegisterStudent() {
       services.students.register(input),
     onSuccess: () =>
       invalidate([queryKeys.academic.all, queryKeys.dashboard.all]),
+  });
+}
+
+/** Registration + fees + schedule, all or nothing (DEC-028). */
+export function useRegisterWithFees() {
+  const invalidate = useInvalidateStudents();
+  return useMutation({
+    mutationFn: (input: {
+      registration: RegisterStudentInput;
+      fees: RegistrationFeesInput | null;
+    }) => services.students.registerWithFees(input),
+    onSuccess: () =>
+      invalidate([
+        queryKeys.academic.all,
+        queryKeys.dashboard.all,
+        queryKeys.finance.all,
+      ]),
   });
 }
 
