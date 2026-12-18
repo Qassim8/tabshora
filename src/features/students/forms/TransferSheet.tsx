@@ -364,7 +364,7 @@ function TransferFlow({
             )}
             <p className="text-caption text-muted-foreground">
               لا يُحذف شيء: يُغلق التسجيل الحالي بحالة «منقول» ويُفتح تسجيل جديد،
-              ويبقى السجل السابق ظاهراً في «سجل التسجيل».
+              ويبقى السجل السابق ظاهراً في «السجل الدراسي».
             </p>
             <FormRootError />
           </Form>

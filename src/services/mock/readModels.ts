@@ -103,6 +103,10 @@ export function studentListItems(
       links[0];
     const guardian = db.guardians.find((g) => g.id === link?.guardianId);
     const standing: AccountStanding = standings.get(st.id) ?? "none";
+    const payerId = links.find((g) => g.isPayer)?.guardianId;
+    const family = payerId
+      ? db.familyAccounts.find((f) => f.guardianId === payerId)
+      : undefined;
     items.push({
       id: st.id,
       studentNumber: st.studentNumber,
@@ -120,6 +124,7 @@ export function studentListItems(
       guardianPhone: guardian?.phone ?? null,
       attendanceRate: rates.get(st.id) ?? null,
       standing,
+      familyAccountId: family?.id ?? null,
     });
   }
   return items;

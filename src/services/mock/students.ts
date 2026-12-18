@@ -278,7 +278,9 @@ export function filterStudentList(
           ))
       );
     })
-    .map((s) => (canFees(s) ? s : { ...s, standing: null }));
+    .map((s) =>
+      canFees(s) ? s : { ...s, standing: null, familyAccountId: null },
+    );
 }
 
 export function mockStudents(k: Kernel): StudentsRepository {

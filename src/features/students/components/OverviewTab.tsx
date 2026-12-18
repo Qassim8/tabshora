@@ -1,17 +1,16 @@
 import { KeyValueList } from "@/components/ui/key-value-list";
 import { PageSection } from "@/components/ui/page-section";
 import { PhoneText } from "@/components/ui/phone-text";
+import { GuardiansTab } from "./GuardiansTab";
 import { useToday } from "@/hooks/useToday";
 import { formatDateAr, yearsBetween } from "@/shared/dates";
-import { genderLabels, guardianRelationLabels } from "@/shared/labels";
+import { genderLabels } from "@/shared/labels";
 import type { StudentDetail } from "@/shared/schemas";
 
-/** The student's own data and who to call. */
+/** The student's own data and their guardians (who pays, who to call). */
 export function OverviewTab({ detail }: { detail: StudentDetail }) {
-  const { student, guardians } = detail;
+  const { student } = detail;
   const today = useToday();
-  const payer = guardians.find((g) => g.link.isPayer);
-  const contact = guardians.find((g) => g.link.isPrimaryContact) ?? payer;
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -41,50 +40,8 @@ export function OverviewTab({ detail }: { detail: StudentDetail }) {
         />
       </PageSection>
 
-      <PageSection title="التواصل والدفع">
-        {guardians.length === 0 ? (
-          <p className="text-muted-foreground">لا يوجد ولي أمر مسجل.</p>
-        ) : (
-          <KeyValueList
-            columns={1}
-            items={[
-              {
-                label: "الدافع للرسوم",
-                value: payer && (
-                  <span className="grid">
-                    <span>
-                      {payer.guardian.fullName}{" "}
-                      <span className="text-muted-foreground">
-                        ({guardianRelationLabels[payer.link.relation]})
-                      </span>
-                    </span>
-                    <PhoneText value={payer.guardian.phone} />
-                  </span>
-                ),
-              },
-              {
-                label: "جهة الاتصال الأساسية",
-                value: contact && (
-                  <span className="grid">
-                    <span>{contact.guardian.fullName}</span>
-                    <PhoneText value={contact.guardian.phone} />
-                  </span>
-                ),
-              },
-              {
-                label: "الإخوة",
-                value:
-                  guardians
-                    .flatMap((g) => g.otherChildren)
-                    .filter(
-                      (c, i, all) => all.findIndex((x) => x.id === c.id) === i,
-                    )
-                    .map((c) => c.fullName)
-                    .join("، ") || null,
-              },
-            ]}
-          />
-        )}
+      <PageSection title="أولياء الأمور">
+        <GuardiansTab detail={detail} />
       </PageSection>
     </div>
   );

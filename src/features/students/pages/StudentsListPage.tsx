@@ -22,6 +22,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useBranches, useStudents } from "@/hooks/queries";
 import type { StudentListItem } from "@/shared/schemas";
 import { toBranchFilter, useAppContext } from "@/stores/appContext";
+import { PayerLink } from "../components/PayerLink";
 import { PersonAvatar } from "../components/PersonAvatar";
 import { StudentFilterBar } from "../components/StudentFilterBar";
 import { EditStudentSheet } from "../forms/EditStudentSheet";
@@ -151,7 +152,7 @@ export default function StudentsListPage() {
         enableSorting: false,
         cell: ({ row }) => (
           <span className="grid">
-            <span>{row.original.guardianName ?? "—"}</span>
+            <PayerLink student={row.original} />
             <PhoneText
               value={row.original.guardianPhone}
               className="text-caption text-muted-foreground"
@@ -326,7 +327,10 @@ export default function StudentsListPage() {
                     {actions}
                   </div>
                   <div className="flex items-center justify-between gap-2 text-small">
-                    <span className="truncate">{s.guardianName ?? "—"}</span>
+                    <PayerLink
+                      student={s}
+                      className="min-h-11 content-center sm:min-h-0"
+                    />
                     <PhoneText
                       value={s.guardianPhone}
                       className="text-muted-foreground"

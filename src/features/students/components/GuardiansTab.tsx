@@ -48,7 +48,7 @@ export function GuardiansTab({ detail }: { detail: StudentDetail }) {
               تغيير الدافع
             </WriteButton>
           )}
-          <WriteButton onClick={() => setAdding(true)}>
+          <WriteButton variant="outline" onClick={() => setAdding(true)}>
             <UserPlusIcon />
             ربط ولي أمر
           </WriteButton>

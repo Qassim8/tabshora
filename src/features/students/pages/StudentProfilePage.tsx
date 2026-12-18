@@ -9,11 +9,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStudent } from "@/hooks/queries";
 import { useAppContext } from "@/stores/appContext";
 import { EnrollmentHistoryTab } from "../components/EnrollmentHistoryTab";
-import { FinanceTab } from "../components/FinanceTab";
 import { IdentityTab } from "../components/IdentityTab";
-import { GuardiansTab } from "../components/GuardiansTab";
 import { NotesTab } from "../components/NotesTab";
 import { OverviewTab } from "../components/OverviewTab";
+import { StudentFamilyCard } from "../components/StudentFamilyCard";
 import { StudentHeader } from "../components/StudentHeader";
 import {
   StudentLifecycleActions,
@@ -21,15 +20,17 @@ import {
 } from "../components/StudentLifecycleActions";
 import { EditStudentSheet } from "../forms/EditStudentSheet";
 
-const TABS = [
-  "overview",
-  "guardians",
-  "enrollments",
-  "finance",
-  "identity",
-  "notes",
-] as const;
+/** Three tabs (DEC-028); the money is in the card above them. */
+const TABS = ["overview", "history", "more"] as const;
 type Tab = (typeof TABS)[number];
+/** Older links (?tab=identity …) still land on the right tab. */
+const OLD_TABS: Record<string, Tab> = {
+  guardians: "overview",
+  finance: "overview",
+  enrollments: "history",
+  identity: "more",
+  notes: "more",
+};
 
 export default function StudentProfilePage() {
   const { studentId = null } = useParams();
@@ -46,12 +47,9 @@ export default function StudentProfilePage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
   const tab: Tab =
-    TABS.find(
-      (t) =>
-        t === requested &&
-        (t !== "finance" || canFees) &&
-        (t !== "identity" || canIdentity),
-    ) ?? "overview";
+    TABS.find((t) => t === requested) ??
+    (requested ? OLD_TABS[requested] : undefined) ??
+    "overview";
 
   return (
     <PageContainer>
@@ -89,6 +87,12 @@ export default function StudentProfilePage() {
                 }
               />
               <WithdrawnNotice detail={detail} />
+              {canFees && (
+                <StudentFamilyCard
+                  studentId={detail.student.id}
+                  enrollment={inYear.find((e) => e.status === "active") ?? null}
+                />
+              )}
               <Tabs
                 value={tab}
                 onValueChange={(t) =>
@@ -106,47 +110,23 @@ export default function StudentProfilePage() {
                 <div className="overflow-x-auto">
                   <TabsList variant="line" aria-label="أقسام ملف الطالب">
                     <TabsTrigger value="overview">نظرة عامة</TabsTrigger>
-                    <TabsTrigger value="guardians">أولياء الأمور</TabsTrigger>
-                    <TabsTrigger value="enrollments">سجل التسجيل</TabsTrigger>
-                    {canFees && (
-                      <TabsTrigger value="finance">الملخص المالي</TabsTrigger>
-                    )}
-                    {canIdentity && (
-                      <TabsTrigger value="identity">الهوية</TabsTrigger>
-                    )}
-                    <TabsTrigger value="notes">
-                      الملاحظات والمستندات
-                    </TabsTrigger>
+                    <TabsTrigger value="history">السجل الدراسي</TabsTrigger>
+                    <TabsTrigger value="more">معلومات إضافية</TabsTrigger>
                   </TabsList>
                 </div>
                 <TabsContent value="overview">
                   <OverviewTab detail={detail} />
                 </TabsContent>
-                <TabsContent value="guardians">
-                  <GuardiansTab detail={detail} />
-                </TabsContent>
-                <TabsContent value="enrollments">
+                <TabsContent value="history">
                   <EnrollmentHistoryTab detail={detail} />
                 </TabsContent>
-                {canFees && (
-                  <TabsContent value="finance">
-                    <FinanceTab
-                      studentId={detail.student.id}
-                      enrollment={
-                        inYear.find((e) => e.status === "active") ?? null
-                      }
-                    />
-                  </TabsContent>
-                )}
-                {canIdentity && (
-                  <TabsContent value="identity">
+                <TabsContent value="more" className="grid gap-6">
+                  {canIdentity && (
                     <IdentityTab
                       detail={detail}
                       branchId={placement?.branchId ?? null}
                     />
-                  </TabsContent>
-                )}
-                <TabsContent value="notes">
+                  )}
                   <NotesTab
                     detail={detail}
                     branchId={placement?.branchId ?? null}

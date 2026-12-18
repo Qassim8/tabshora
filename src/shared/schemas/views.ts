@@ -60,6 +60,8 @@ export const StudentListItem = z.object({
   attendanceRate: z.number().min(0).max(100).nullable(),
   /** From the payer's family account; null without `fees:view`. */
   standing: AccountStanding.nullable(),
+  /** The payer's page (DEC-028); null without a payer or `fees:view`. */
+  familyAccountId: Id.nullable(),
 });
 export type StudentListItem = z.infer<typeof StudentListItem>;
 

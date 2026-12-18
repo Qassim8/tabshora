@@ -542,6 +542,7 @@ describe("financial fields follow fees:view", () => {
     });
     expect(res.items.length).toBeGreaterThan(0);
     expect(res.items.every((i) => i.standing === null)).toBe(true);
+    expect(res.items.every((i) => i.familyAccountId === null)).toBe(true);
     // Filtering by standing must not leak it either.
     const filtered = await svc.students.list({
       branchId: null,
@@ -560,6 +561,8 @@ describe("financial fields follow fees:view", () => {
       pageSize: 50,
     });
     expect(res.items.some((i) => i.standing !== null)).toBe(true);
+    // Each row links to the payer's page (DEC-028).
+    expect(res.items.some((i) => i.familyAccountId !== null)).toBe(true);
   });
 });
 
