@@ -20,11 +20,12 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        sm: "h-8 px-2.5 text-small",
-        md: "h-9 px-3.5 text-body",
+        // At least 44px to touch on phones (DEC-028).
+        sm: "h-8 px-2.5 text-small max-md:h-11",
+        md: "h-9 px-3.5 text-body max-md:h-11",
         lg: "h-11 px-5 text-lead",
-        icon: "size-9",
-        "icon-sm": "size-8",
+        icon: "size-9 max-md:size-11",
+        "icon-sm": "size-8 max-md:size-11",
       },
     },
     defaultVariants: {

@@ -53,7 +53,7 @@ export function UserMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`حساب ${name}`}
-        className="flex items-center gap-2 rounded-full p-0.5 focus-visible:ring-[3px] focus-visible:ring-context-foreground/30 focus-visible:outline-none lg:rounded-md lg:pe-2.5"
+        className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full p-0.5 focus-visible:ring-[3px] focus-visible:ring-context-foreground/30 focus-visible:outline-none md:min-h-0 md:min-w-0 lg:rounded-md lg:pe-2.5"
       >
         <Avatar className="size-8 border border-context-foreground/20">
           <AvatarFallback className="bg-context-foreground/15 text-small text-context-foreground">

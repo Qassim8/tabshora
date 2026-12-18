@@ -57,7 +57,7 @@ export function ContextBar({ onOpenSearch }: { onOpenSearch: () => void }) {
           type="button"
           onClick={() => setNavOpen(true)}
           aria-label="فتح القائمة"
-          className="grid size-9 place-items-center rounded-md hover:bg-context-foreground/10 focus-visible:ring-[3px] focus-visible:ring-context-foreground/25 focus-visible:outline-none lg:hidden"
+          className="grid size-11 place-items-center rounded-md hover:bg-context-foreground/10 focus-visible:ring-[3px] focus-visible:ring-context-foreground/25 focus-visible:outline-none md:size-9 lg:hidden"
         >
           <MenuIcon className="size-5" />
         </button>
@@ -133,7 +133,7 @@ export function ContextBar({ onOpenSearch }: { onOpenSearch: () => void }) {
           <button
             type="button"
             onClick={onOpenSearch}
-            className="flex h-9 items-center gap-2 rounded-md border border-context-foreground/15 bg-context-foreground/10 px-2.5 text-small text-context-foreground/80 hover:bg-context-foreground/15 focus-visible:ring-[3px] focus-visible:ring-context-foreground/25 focus-visible:outline-none"
+            className="flex h-11 items-center gap-2 rounded-md border border-context-foreground/15 bg-context-foreground/10 px-2.5 text-small text-context-foreground/80 hover:bg-context-foreground/15 focus-visible:ring-[3px] focus-visible:ring-context-foreground/25 focus-visible:outline-none max-md:w-11 max-md:justify-center md:h-9"
           >
             <SearchIcon aria-hidden className="size-4" />
             <span className="max-md:sr-only">بحث عن طالب</span>

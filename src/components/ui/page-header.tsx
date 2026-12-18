@@ -61,7 +61,7 @@ function PageHeader({
                   {c.to ? (
                     <Link
                       to={c.to}
-                      className="rounded-sm hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                      className="inline-block rounded-sm hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none max-md:-my-3 max-md:py-3"
                     >
                       {c.label}
                     </Link>

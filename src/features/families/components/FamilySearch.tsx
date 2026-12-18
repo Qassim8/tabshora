@@ -38,7 +38,7 @@ export function FamilySearch() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           aria-label="ابحث باسم ولي الأمر أو الطالب أو رقم الهاتف"
-          placeholder="ابحث باسم ولي الأمر أو الطالب أو رقم الهاتف"
+          placeholder="اسم ولي الأمر أو الطالب أو الهاتف"
           autoComplete="off"
           className="h-14 w-full rounded-2xl border-2 bg-card ps-12 pe-12 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:text-lg [&::-webkit-search-cancel-button]:hidden"
         />

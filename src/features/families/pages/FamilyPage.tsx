@@ -436,7 +436,7 @@ function ChildCard({
         <div className="flex items-start justify-between gap-2">
           <Link
             to={`/students/${child.id}`}
-            className="rounded-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="inline-flex min-h-11 items-center rounded-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-0"
           >
             {child.fullName}
           </Link>

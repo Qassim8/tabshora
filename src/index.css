@@ -34,7 +34,8 @@
   --secondary: oklch(0.968 0.007 247.9); /* slate-100 */
   --secondary-foreground: oklch(0.279 0.041 260.03); /* slate-800 */
   --muted: oklch(0.968 0.007 247.9);
-  --muted-foreground: oklch(0.554 0.046 257.42); /* slate-500 */
+  /* slate-600: secondary text stays readable on muted backgrounds (DEC-028). */
+  --muted-foreground: oklch(0.446 0.043 257.28);
   --accent: oklch(0.968 0.007 247.9);
   --accent-foreground: oklch(0.279 0.041 260.03);
 
@@ -110,14 +111,15 @@
 @theme inline {
   --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
 
-  /* Type scale (rem): caption 12, small 13, body 14, lead 16, title 18, h2 22, h1 28. */
-  --text-caption: 0.75rem;
+  /* Type scale (rem): caption 12, small 13, body 14, lead 16, title 18, h2 22, h1 28.
+     On phones the reading sizes grow (DEC-028): caption 13, small 14, body 16, lead 17. */
+  --text-caption: var(--fs-caption);
   --text-caption--line-height: 1.5;
-  --text-small: 0.8125rem;
+  --text-small: var(--fs-small);
   --text-small--line-height: 1.6;
-  --text-body: 0.875rem;
+  --text-body: var(--fs-body);
   --text-body--line-height: 1.7;
-  --text-lead: 1rem;
+  --text-lead: var(--fs-lead);
   --text-lead--line-height: 1.7;
   --text-title: 1.125rem;
   --text-title--line-height: 1.5;
@@ -182,7 +184,38 @@
   --color-chart-5: var(--chart-5);
 }
 
+:root {
+  --fs-caption: 0.75rem;
+  --fs-small: 0.8125rem;
+  --fs-body: 0.875rem;
+  --fs-lead: 1rem;
+}
+@media (max-width: 767.98px) {
+  :root {
+    --fs-caption: 0.8125rem;
+    --fs-small: 0.875rem;
+    --fs-body: 1rem;
+    --fs-lead: 1.0625rem;
+  }
+}
+
 @layer base {
+  /* Touch targets of at least 44px on phones (DEC-028); buttons in button.tsx. */
+  @media (max-width: 767.98px) {
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    [data-slot="tabs-trigger"] {
+      min-height: 2.75rem;
+    }
+    [data-slot="checkbox"] {
+      position: relative;
+    }
+    [data-slot="checkbox"]::after {
+      content: "";
+      position: absolute;
+      inset: -0.75rem;
+    }
+  }
   * {
     @apply border-border outline-ring/50;
   }
