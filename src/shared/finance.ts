@@ -411,7 +411,9 @@ export type ScheduleStatus = {
   overdueMinor: number;
 };
 
-const sortLines = <T extends { dueDate: IsoDate }>(lines: readonly T[]) =>
+export const sortLines = <T extends { dueDate: IsoDate }>(
+  lines: readonly T[],
+) =>
   lines
     .map((l, i) => ({ l, i }))
     .sort((a, b) => a.l.dueDate.localeCompare(b.l.dueDate) || a.i - b.i)

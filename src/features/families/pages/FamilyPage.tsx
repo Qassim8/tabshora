@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
+import { MessageCircleIcon, PencilIcon, UserPlusIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { KeyValueList } from "@/components/ui/key-value-list";
 import { MoneyText } from "@/components/ui/money-text";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
@@ -10,9 +15,17 @@ import { PhoneText } from "@/components/ui/phone-text";
 import { QueryState } from "@/components/ui/query-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WriteButton } from "@/components/ui/write-button";
-import { useCancelCharge, useFamily } from "@/hooks/queries";
+import { usePermission } from "@/auth/usePermission";
+import { EditGuardianSheet } from "@/features/students/forms/EditGuardianSheet";
+import { useCancelCharge, useFamily, useSaveSchedule } from "@/hooks/queries";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
+import { formatDateAr } from "@/shared/dates";
+import {
+  guardianRelationLabels,
+  preferredContactLabels,
+} from "@/shared/labels";
 import { money } from "@/shared/money";
+import { whatsappUrl } from "@/shared/phone";
 import type { ChargeView, FamilyChild, FamilyDetail } from "@/shared/schemas";
 import { AddDiscountSheet } from "../components/AddDiscountSheet";
 import { ChargesTable } from "../components/ChargesTable";
@@ -20,27 +33,32 @@ import { DiscountAlerts } from "../components/DiscountAlerts";
 import { FamilyFigures } from "../components/FamilyFigures";
 import { FamilyLog } from "../components/FamilyLog";
 import { OpeningBalanceSheet } from "../components/OpeningBalanceSheet";
-import { ScheduleSection } from "../components/ScheduleSection";
+import { PaymentDates } from "../components/PaymentDates";
 
 /**
- * One family account (DEC-024): what it owes, its schedule, the children's
- * shares and every movement. Payments are recorded from collection, not here.
+ * A payer and their children (DEC-024/028), on one page without tabs: who
+ * they are, what is left and late, the children, the payment dates, past
+ * payments, and the rarely needed rest folded under «تفاصيل أكثر».
  */
 export default function FamilyPage() {
   const { familyId = null } = useParams();
   const family = useFamily(familyId);
+  const name = family.data?.guardian.fullName;
   return (
     <PageContainer>
       <PageHeader
-        title="حساب الأسرة"
+        title={name ?? "ولي الأمر وأبناؤه"}
         breadcrumb={[
-          { label: "حسابات الأسر", to: "/families" },
-          { label: family.data?.guardian.fullName ?? "حساب الأسرة" },
+          { label: "تحصيل الرسوم", to: "/families" },
+          { label: name ?? "ولي الأمر وأبناؤه" },
         ]}
       />
       <QueryState
         query={family}
-        notFound={{ title: "حساب الأسرة غير موجود", backTo: "/families" }}
+        notFound={{
+          title: "لم نجد ولي الأمر هذا",
+          backTo: "/families",
+        }}
       >
         {(data) => <FamilyView family={data} />}
       </QueryState>
@@ -56,109 +74,284 @@ function FamilyView({ family }: { family: FamilyDetail }) {
   const [discountFor, setDiscountFor] = useState<string | null | false>(false);
   const [cancelling, setCancelling] = useState<ChargeView | null>(null);
   const [openingOpen, setOpeningOpen] = useState(false);
+  const [editingGuardian, setEditingGuardian] = useState(false);
   const cancel = useCancelCharge();
-  const { can } = family;
+  const saveSchedule = useSaveSchedule();
+  const canAddChild = usePermission("create", "students");
+  const { can, guardian } = family;
+  const payer = guardian.fullName;
+  const wa = whatsappUrl(guardian.phone);
+  const onDiscount = can.grantDiscount
+    ? (v: ChargeView) => setDiscountFor(v.charge.id)
+    : undefined;
+  const onCancel = can.cancelCharge ? setCancelling : undefined;
 
   return (
     <div className="grid min-w-0 gap-6">
+      {/* Who: phone and WhatsApp. */}
       <section
-        aria-label="ولي الأمر الدافع"
-        className="flex flex-wrap items-center justify-between gap-3"
+        aria-label="ولي الأمر"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2"
       >
-        <div className="grid gap-1">
-          <h2 className="text-xl font-semibold">{family.guardian.fullName}</h2>
-          <span className="flex flex-wrap items-center gap-3 text-small text-muted-foreground">
-            <PhoneText value={family.guardian.phone} />
-            <span>
-              الأبناء: <span className="tabular">{family.children.length}</span>
-            </span>
-            <StatusBadge kind="standing" status={family.standing} />
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {can.grantDiscount && (
-            <WriteButton variant="outline" onClick={() => setDiscountFor(null)}>
-              إضافة خصم
-            </WriteButton>
-          )}
-          {can.openingBalance && (
-            <WriteButton
-              variant="outline"
-              needsBranch
-              onClick={() => setOpeningOpen(true)}
-            >
-              رصيد افتتاحي
-            </WriteButton>
-          )}
-        </div>
+        <PhoneText value={guardian.phone} className="text-lg" />
+        {wa && (
+          <Button asChild variant="outline" className="h-11 sm:h-9">
+            <a href={wa} target="_blank" rel="noopener noreferrer">
+              <MessageCircleIcon />
+              واتساب
+            </a>
+          </Button>
+        )}
+        {family.standing !== "paid" && (
+          <StatusBadge kind="standing" status={family.standing} />
+        )}
       </section>
 
-      <FamilyFigures summaries={summaries} showCurrency={showCurrency} />
-
-      <DiscountAlerts
-        alerts={family.discountAlerts}
-        familyAccountId={family.account.id}
-        academicYearId={family.academicYearId}
-        orderBy={family.siblingOrderBy}
-        canGrant={can.grantDiscount}
+      <FamilyFigures
+        summaries={summaries}
+        showCurrency={showCurrency}
+        payerName={payer}
       />
 
-      {schedules.map((s) => (
-        <ScheduleSection
-          key={s.currency}
-          familyAccountId={family.account.id}
-          academicYearId={family.academicYearId}
-          data={s}
-          canEdit={can.editSchedule}
-          showCurrency={showCurrency}
-        />
-      ))}
+      {/* Reserved: the big «استلام دفعة» button goes here (collection screen, next release step). */}
 
       <PageSection
-        title="الأبناء"
-        description="حصة كل ابن من المدفوع للعلم فقط: توزيع داخلي تلقائي لدفعات الأسرة على البنود (الرصيد الافتتاحي أولاً ثم الأقدم)."
+        title={`أبناء ${payer}`}
+        actions={
+          canAddChild ? (
+            <Button asChild variant="outline" className="h-11 sm:h-9">
+              <Link to={`/students?register=1&payer=${guardian.id}`}>
+                <UserPlusIcon />
+                إضافة ابن
+              </Link>
+            </Button>
+          ) : undefined
+        }
       >
-        <div className="grid gap-5">
-          {family.children.length === 0 && (
-            <p className="text-muted-foreground">لا أبناء ظاهرون لك.</p>
-          )}
-          {family.children.map((c) => (
-            <ChildBlock
-              key={c.id}
-              child={c}
-              isVisible={isVisible}
-              onDiscount={
-                can.grantDiscount
-                  ? (v) => setDiscountFor(v.charge.id)
-                  : undefined
-              }
-              onCancel={can.cancelCharge ? setCancelling : undefined}
+        {family.children.length === 0 ? (
+          <p className="text-muted-foreground">
+            لا أبناء ظاهرون لك في هذا العام.
+          </p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {family.children.map((c) => (
+              <ChildCard key={c.id} child={c} isVisible={isVisible} />
+            ))}
+          </ul>
+        )}
+      </PageSection>
+
+      {schedules.length === 0 ? (
+        <PageSection title="مواعيد الدفع">
+          <p className="text-muted-foreground">
+            لا رسوم على الأبناء بعد، فلا مواعيد دفع.
+          </p>
+        </PageSection>
+      ) : (
+        schedules.map((s) => (
+          <PageSection
+            key={s.currency}
+            title={
+              showCurrency ? `مواعيد الدفع (${s.currency})` : "مواعيد الدفع"
+            }
+          >
+            <PaymentDates
+              currency={s.currency}
+              lines={s.schedule?.lines ?? []}
+              netMinor={s.netMinor}
+              paidMinor={s.paidMinor}
+              today={family.asOf}
+              canEdit={can.editSchedule}
+              payerName={payer}
+              onChange={async (lines) => {
+                await saveSchedule.mutateAsync({
+                  familyAccountId: family.account.id,
+                  academicYearId: family.academicYearId,
+                  currency: s.currency,
+                  lines,
+                });
+                toast.success("حُفظت مواعيد الدفع");
+              }}
             />
-          ))}
-          {family.openingBalances.length > 0 && (
-            <div className="grid gap-2">
-              <h3 className="font-medium">الرصيد الافتتاحي</h3>
-              <ChargesTable
-                caption="الرصيد الافتتاحي"
-                charges={family.openingBalances}
-                onDiscount={
-                  can.grantDiscount
-                    ? (v) => setDiscountFor(v.charge.id)
-                    : undefined
-                }
-                onCancel={can.cancelCharge ? setCancelling : undefined}
-              />
-            </div>
-          )}
-        </div>
+          </PageSection>
+        ))
+      )}
+
+      <PageSection title="الدفعات السابقة">
+        <PastPayments payments={family.payments} isVisible={isVisible} />
       </PageSection>
 
-      <PageSection
-        title="سجل الحركات"
-        description="الرسوم والخصومات والدفعات وإلغاؤها. لا يُحذف شيء."
+      <CollapsibleSection
+        title="تفاصيل أكثر"
+        description="الخصومات، أولياء الأمور الآخرون، بيانات ولي الأمر، الرصيد الافتتاحي، سجل العمليات"
+        badge={
+          family.discountAlerts.length > 0 ? (
+            <Badge variant="secondary">
+              تنبيهات الخصم: {family.discountAlerts.length}
+            </Badge>
+          ) : undefined
+        }
       >
-        <FamilyLog entries={family.log} />
-      </PageSection>
+        <div className="grid gap-8">
+          <section aria-labelledby="family-discounts" className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="family-discounts" className="font-semibold">
+                الخصومات والرسوم
+              </h3>
+              {can.grantDiscount && (
+                <WriteButton
+                  variant="outline"
+                  onClick={() => setDiscountFor(null)}
+                >
+                  إضافة خصم
+                </WriteButton>
+              )}
+            </div>
+            <DiscountAlerts
+              alerts={family.discountAlerts}
+              familyAccountId={family.account.id}
+              academicYearId={family.academicYearId}
+              orderBy={family.siblingOrderBy}
+              canGrant={can.grantDiscount}
+            />
+            {family.children.map((c) => {
+              const charges = c.charges.filter((v) =>
+                isVisible(v.charge.currency),
+              );
+              return charges.length === 0 ? null : (
+                <div key={c.id} className="grid gap-2">
+                  <h4 className="text-small font-medium">{c.fullName}</h4>
+                  <ChargesTable
+                    caption={`رسوم ${c.fullName}`}
+                    charges={charges}
+                    onDiscount={onDiscount}
+                    onCancel={onCancel}
+                  />
+                </div>
+              );
+            })}
+            <p className="text-caption text-muted-foreground">
+              حصة كل ابن من المدفوع للعلم فقط: تُحسب تلقائياً (الرصيد الافتتاحي
+              أولاً ثم الأقدم).
+            </p>
+          </section>
+
+          <section aria-labelledby="family-others" className="grid gap-3">
+            <h3 id="family-others" className="font-semibold">
+              أولياء الأمور الآخرون
+            </h3>
+            {family.otherGuardians.length === 0 ? (
+              <p className="text-small text-muted-foreground">لا أحد.</p>
+            ) : (
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {family.otherGuardians.map((g) => (
+                  <li
+                    key={g.guardianId}
+                    className="grid gap-1 rounded-xl border p-3"
+                  >
+                    <span className="font-medium">
+                      {g.fullName}
+                      <span className="ms-2 text-small font-normal text-muted-foreground">
+                        {guardianRelationLabels[g.relation]}
+                      </span>
+                    </span>
+                    <PhoneText
+                      value={g.phone}
+                      className="text-small text-muted-foreground"
+                    />
+                    <span className="text-caption text-muted-foreground">
+                      لـ{g.childNames.map((n) => n.split(" ")[0]).join("، ")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="family-guardian" className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="family-guardian" className="font-semibold">
+                بيانات {payer}
+              </h3>
+              {family.canEditGuardian && (
+                <WriteButton
+                  variant="outline"
+                  onClick={() => setEditingGuardian(true)}
+                >
+                  <PencilIcon />
+                  تعديل البيانات
+                </WriteButton>
+              )}
+            </div>
+            <KeyValueList
+              items={[
+                {
+                  label: "الهاتف",
+                  value: <PhoneText value={guardian.phone} />,
+                },
+                {
+                  label: "رقم بديل",
+                  value: guardian.altPhone ? (
+                    <PhoneText value={guardian.altPhone} />
+                  ) : null,
+                },
+                {
+                  label: "البريد الإلكتروني",
+                  value: guardian.email && (
+                    <bdi dir="ltr">{guardian.email}</bdi>
+                  ),
+                },
+                {
+                  label: "وسيلة التواصل المفضلة",
+                  value: preferredContactLabels[guardian.preferredContact],
+                },
+                { label: "العنوان", value: guardian.address, wide: true },
+              ]}
+            />
+          </section>
+
+          {(can.openingBalance || family.openingBalances.length > 0) && (
+            <section aria-labelledby="family-opening" className="grid gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="family-opening" className="font-semibold">
+                  الرصيد الافتتاحي
+                </h3>
+                {can.openingBalance && (
+                  <WriteButton
+                    variant="outline"
+                    needsBranch
+                    onClick={() => setOpeningOpen(true)}
+                  >
+                    إضافة رصيد افتتاحي
+                  </WriteButton>
+                )}
+              </div>
+              {family.openingBalances.length === 0 ? (
+                <p className="text-small text-muted-foreground">
+                  لا رصيد افتتاحي.
+                </p>
+              ) : (
+                <ChargesTable
+                  caption="الرصيد الافتتاحي"
+                  charges={family.openingBalances}
+                  onDiscount={onDiscount}
+                  onCancel={onCancel}
+                />
+              )}
+            </section>
+          )}
+
+          <section aria-labelledby="family-log" className="grid gap-3">
+            <h3 id="family-log" className="font-semibold">
+              سجل العمليات
+            </h3>
+            <p className="text-caption text-muted-foreground">
+              الرسوم والخصومات والدفعات وإلغاؤها. لا يُحذف شيء.
+            </p>
+            <FamilyLog entries={family.log} />
+          </section>
+        </div>
+      </CollapsibleSection>
 
       {discountFor !== false && (
         <AddDiscountSheet
@@ -173,6 +366,14 @@ function FamilyView({ family }: { family: FamilyDetail }) {
           onOpenChange={setOpeningOpen}
         />
       )}
+      {family.canEditGuardian && (
+        <EditGuardianSheet
+          key={guardian.updatedAt}
+          guardian={guardian}
+          open={editingGuardian}
+          onOpenChange={setEditingGuardian}
+        />
+      )}
       <ConfirmDialog
         open={cancelling !== null}
         onOpenChange={(o) => !o && setCancelling(null)}
@@ -180,17 +381,17 @@ function FamilyView({ family }: { family: FamilyDetail }) {
         description={
           cancelling && cancelling.paidMinor > 0 ? (
             <>
-              ما خُصّص له من دفعات الأسرة (
+              ما دُفع منها (
               <MoneyText
                 value={money(cancelling.paidMinor, cancelling.charge.currency)}
               />
-              ) ينتقل تلقائياً إلى بنود الإخوة. البند يبقى في السجل بحالة «ملغى».
+              ) يُحسب تلقائياً لرسوم الإخوة. تبقى الرسوم في السجل بحالة «ملغاة».
             </>
           ) : (
-            "البند يبقى في السجل بحالة «ملغى»."
+            "تبقى الرسوم في السجل بحالة «ملغاة»."
           )
         }
-        confirmLabel="إلغاء البند"
+        confirmLabel="إلغاء الرسوم"
         tone="destructive"
         requireReason
         reasonLabel="سبب الإلغاء"
@@ -202,83 +403,124 @@ function FamilyView({ family }: { family: FamilyDetail }) {
               input: { reason },
             });
           } catch (e) {
-            toast.error("تعذّر إلغاء البند", {
+            toast.error("لم تُلغَ الرسوم", {
               description: e instanceof Error ? e.message : undefined,
             });
             throw e;
           }
-          toast.success("أُلغي البند");
+          toast.success("أُلغيت الرسوم");
         }}
       />
     </div>
   );
 }
 
-function ChildBlock({
+function ChildCard({
   child,
   isVisible,
-  onDiscount,
-  onCancel,
 }: {
   child: FamilyChild;
   isVisible: (currency: string) => boolean;
-  onDiscount?: (v: ChargeView) => void;
-  onCancel?: (v: ChargeView) => void;
 }) {
-  const place = [
-    child.branchName,
+  const place =
     child.gradeName && child.sectionName
       ? `${child.gradeName} - ${child.sectionName}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const charges = child.charges.filter((v) => isVisible(v.charge.currency));
+      : child.gradeName;
+  const shares = child.shares.filter((s) => isVisible(s.currency));
   return (
-    <article className="grid gap-3" aria-label={child.fullName}>
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className="grid">
+    <li>
+      <article
+        aria-label={child.fullName}
+        className="grid h-full gap-2 rounded-xl border bg-card p-4"
+      >
+        <div className="flex items-start justify-between gap-2">
           <Link
-            to={`/students/${child.id}?tab=finance`}
-            className="font-medium text-primary underline-offset-4 hover:underline"
+            to={`/students/${child.id}`}
+            className="rounded-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             {child.fullName}
           </Link>
-          <span className="text-caption text-muted-foreground">
-            <span className="tabular">{child.studentNumber}</span>
-            {place && ` · ${place}`}
-          </span>
-        </span>
-        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-small">
           {child.enrollmentStatus && child.enrollmentStatus !== "active" && (
             <StatusBadge kind="enrollment" status={child.enrollmentStatus} />
           )}
-          {child.shares
-            .filter((s) => isVisible(s.currency))
-            .map((s) => (
-              <span key={s.currency} className="text-muted-foreground">
-                الصافي <MoneyText value={money(s.netMinor, s.currency)} /> ·
-                المتبقي{" "}
-                <MoneyText
-                  value={money(s.remainingMinor, s.currency)}
-                  className="font-medium text-foreground"
-                />
-              </span>
-            ))}
-        </span>
-      </header>
-      {charges.length === 0 ? (
+        </div>
         <p className="text-small text-muted-foreground">
-          لا رسوم على هذا الابن في العام المحدد.
+          {place ?? "بلا صف هذا العام"}
+          {child.branchName && (
+            <span className="ms-2">({child.branchName})</span>
+          )}
         </p>
-      ) : (
-        <ChargesTable
-          caption={`رسوم ${child.fullName}`}
-          charges={charges}
-          onDiscount={onDiscount}
-          onCancel={onCancel}
-        />
-      )}
-    </article>
+        <div className="grid gap-0.5">
+          <span className="text-caption text-muted-foreground">
+            الرسوم السنوية بعد الخصم
+          </span>
+          {shares.length === 0 ? (
+            <span className="text-small text-muted-foreground">لا رسوم</span>
+          ) : (
+            shares.map((s) => (
+              <MoneyText
+                key={s.currency}
+                value={money(s.netMinor, s.currency)}
+                className="text-lg font-semibold"
+              />
+            ))
+          )}
+        </div>
+      </article>
+    </li>
+  );
+}
+
+function PastPayments({
+  payments,
+  isVisible,
+}: {
+  payments: FamilyDetail["payments"];
+  isVisible: (currency: string) => boolean;
+}) {
+  const shown = payments.filter(
+    (p) => isVisible(p.payment.currency) && p.payment.status !== "draft",
+  );
+  if (shown.length === 0)
+    return <p className="text-muted-foreground">لا دفعات بعد.</p>;
+  return (
+    <ul className="grid gap-2">
+      {shown.map(({ payment: p, amountMinor }) => {
+        const cancelled = p.status === "cancelled";
+        return (
+          <li
+            key={p.id}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-card px-4 py-3"
+          >
+            <span className="grid gap-0.5">
+              <span className="font-medium">{formatDateAr(p.receivedOn)}</span>
+              <span className="text-small text-muted-foreground">
+                {p.number ? (
+                  <>
+                    إيصال رقم <bdi className="tabular">{p.number}</bdi>
+                  </>
+                ) : (
+                  "إيصال بانتظار الاعتماد"
+                )}
+                {cancelled &&
+                  p.cancelReason &&
+                  ` (سبب الإلغاء: ${p.cancelReason})`}
+              </span>
+            </span>
+            <span className="grid justify-items-end gap-1">
+              <MoneyText
+                value={money(amountMinor, p.currency)}
+                className={
+                  cancelled
+                    ? "text-muted-foreground line-through"
+                    : "text-base font-semibold"
+                }
+              />
+              {cancelled && <StatusBadge kind="payment" status={p.status} />}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

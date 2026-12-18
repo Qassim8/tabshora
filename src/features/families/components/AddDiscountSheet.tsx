@@ -33,7 +33,7 @@ const NONE = "__none__";
 
 const Schema = z
   .object({
-    chargeId: z.string().min(1, "اختر البند"),
+    chargeId: z.string().min(1, "اختر الرسوم"),
     kind: DiscountKind,
     inputMode: z.enum(["amount", "percent"]),
     amountMinor: z.int().nullable(),
@@ -141,7 +141,7 @@ export function AddDiscountSheet({
       onOpenChange={onOpenChange}
       size="md"
       title="إضافة خصم"
-      description="يُطرح من صافي البند، وما دُفع زائداً عليه يُنقل تلقائياً إلى بنود الإخوة."
+      description="يُطرح من الرسوم المختارة، وما دُفع زائداً عليها يُحسب تلقائياً لرسوم الإخوة."
       form={form}
       submitLabel="إضافة الخصم"
       onSubmit={async (v) => {
@@ -161,12 +161,12 @@ export function AddDiscountSheet({
       <FormField
         control={form.control}
         name="chargeId"
-        label="البند"
+        label="الرسوم"
         required
         render={({ field, a11y }) => (
           <Select value={field.value} onValueChange={field.onChange}>
             <SelectTrigger {...a11y} className="w-full">
-              <SelectValue placeholder="اختر البند" />
+              <SelectValue placeholder="اختر الرسوم" />
             </SelectTrigger>
             <SelectContent>
               {options.map(({ view, childName }) => (
@@ -299,7 +299,7 @@ export function AddDiscountSheet({
           name="percent"
           label="النسبة %"
           required
-          hint="من مبلغ البند، والتقريب لأقرب وحدة."
+          hint="من مبلغ الرسوم، والتقريب لأقرب وحدة."
           render={({ field, a11y }) => (
             <Input
               {...a11y}
@@ -327,12 +327,12 @@ export function AddDiscountSheet({
         name="reason"
         label="السبب"
         required
-        hint="يظهر في سجل الأسرة وسجل التدقيق."
+        hint="يظهر في سجل العمليات."
         render={({ field, a11y }) => <Textarea {...field} {...a11y} rows={2} />}
       />
       {selected && amount > 0 && (
         <p className="rounded-lg bg-muted/50 p-3 text-small">
-          الخصم <MoneyText value={money(amount, cur)} />، وصافي البند بعده{" "}
+          الخصم <MoneyText value={money(amount, cur)} />، والمطلوب بعده{" "}
           <MoneyText value={money(selected.netMinor - amount, cur)} />.
         </p>
       )}

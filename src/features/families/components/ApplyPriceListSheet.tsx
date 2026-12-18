@@ -95,9 +95,9 @@ export function ApplyPriceListSheet({
           ) : (
             <div className="grid gap-5">
               <p className="text-small text-muted-foreground">
-                يُسجَّل على كل طالب سعر صفه من القائمة على حساب أسرته، ويُنشأ للأسرة
-                الجدول الافتراضي إن لم يكن لها جدول. الخصومات المقترحة لا تُطبَّق
-                هنا؛ تُمنح من صفحة ولي الأمر.
+                يُسجَّل على كل طالب سعر صفه، وتُحدَّد لولي الأمر مواعيد الدفع
+                الافتراضية إن لم تكن له مواعيد. الخصومات المقترحة لا تُطبَّق هنا؛
+                تُمنح من صفحة ولي الأمر.
               </p>
 
               {ready.length > 0 && (
@@ -159,7 +159,8 @@ export function ApplyPriceListSheet({
                             </div>
                             <p className="text-caption text-muted-foreground">
                               {r.gradeName} / {r.sectionName}
-                              {r.guardianName && `، أسرة ${r.guardianName}`}
+                              {r.guardianName &&
+                                `، ولي الأمر ${r.guardianName}`}
                             </p>
                             <p className="text-caption text-muted-foreground">
                               {r.items.map((i, n) => (

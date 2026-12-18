@@ -8,7 +8,6 @@ import { resetDb } from "@/mocks/db";
 import type { Seed } from "@/mocks/seed";
 import { useAppContext } from "@/stores/appContext";
 import { UiProviders } from "@/test/render";
-import GuardianProfilePage from "./GuardianProfilePage";
 import StudentProfilePage from "./StudentProfilePage";
 
 let seed: Seed;
@@ -51,17 +50,5 @@ describe("not found", () => {
     expect(
       screen.queryByRole("button", { name: "إعادة المحاولة" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("shows a not-found state for a missing guardian", async () => {
-    renderAt(
-      `/guardians/${MISSING}`,
-      "/guardians/:guardianId",
-      <GuardianProfilePage />,
-    );
-    expect(await screen.findByText("ولي الأمر غير موجود")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "العودة إلى القائمة" }),
-    ).toHaveAttribute("href", "/guardians");
   });
 });

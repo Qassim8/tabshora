@@ -26,7 +26,7 @@ export function FamilyLog({ entries }: { entries: readonly FamilyLogEntry[] }) {
   return (
     <div className="max-h-[32rem] overflow-auto rounded-lg border">
       <Table>
-        <caption className="sr-only">سجل حركات الأسرة</caption>
+        <caption className="sr-only">سجل العمليات</caption>
         <TableHeader>
           <TableRow>
             <TableHead>التاريخ</TableHead>

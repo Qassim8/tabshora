@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  whatsappUrl,
   formatPhoneDisplay,
   looksLikePhone,
   normalizePhone,
@@ -64,5 +65,15 @@ describe("phone search and display", () => {
   it("formats for reading", () => {
     expect(formatPhoneDisplay("+966501234567")).toBe("+966 50 123 4567");
     expect(formatPhoneDisplay("+249912345678")).toBe("+249 91 234 5678");
+  });
+});
+
+describe("whatsappUrl", () => {
+  it("builds a wa.me link from E.164, with optional text", () => {
+    expect(whatsappUrl("+966501234567")).toBe("https://wa.me/966501234567");
+    expect(whatsappUrl("+966501234567", "السلام عليكم")).toBe(
+      `https://wa.me/966501234567?text=${encodeURIComponent("السلام عليكم")}`,
+    );
+    expect(whatsappUrl("0501234567")).toBeNull();
   });
 });

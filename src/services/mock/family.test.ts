@@ -789,7 +789,7 @@ describe("sibling order policy and discount alerts (DEC-027)", () => {
     as("owner");
     const row = await svc.finance.applySuggestedDiscount(input);
     expect(row.presetId).toBe(alert.presetId);
-    expect(row.reason).toContain("الابن الثاني في الأسرة (حسب العمر)");
+    expect(row.reason).toContain("الابن الثاني بين إخوته (حسب العمر)");
     const charge = db.charges.find((c) => c.id === row.chargeId);
     expect(charge?.studentId).toBe(first);
     expect(db.feeItems.find((f) => f.id === charge?.feeItemId)?.kind).toBe(

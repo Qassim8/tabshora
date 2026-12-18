@@ -329,6 +329,18 @@ export const FamilyDetail = z.object({
   }),
   refundPolicy: z.enum(["none", "manual", "family_credit"]),
   siblingOrderBy: SiblingOrderBy,
+  /** The children's other guardians (mother…), for «تفاصيل أكثر». */
+  otherGuardians: z.array(
+    z.object({
+      guardianId: Id,
+      fullName: z.string(),
+      phone: z.string(),
+      relation: StudentGuardian.shape.relation,
+      childNames: z.array(z.string()),
+    }),
+  ),
+  /** May edit the payer's contact data. */
+  canEditGuardian: z.boolean(),
   /** Not dismissed; only for children the caller may see. */
   discountAlerts: z.array(DiscountAlert),
 });

@@ -39,6 +39,19 @@ const show = (path: string, who: keyof Seed["users"] = "accountant") => {
   );
 };
 
+const threeKids = () => {
+  const f = seed.db.familyAccounts.find(
+    (x) => x.id === seed.scenarios.families.threeKids,
+  );
+  if (!f) throw new Error("seed: no threeKids family");
+  return f;
+};
+const guardianOf = (id: string) => {
+  const g = seed.db.guardians.find((x) => x.id === id);
+  if (!g) throw new Error("seed: no guardian");
+  return g;
+};
+
 describe("families pages", () => {
   it("lists the families and filters the overdue ones", async () => {
     const user = userEvent.setup();
@@ -56,25 +69,122 @@ describe("families pages", () => {
     expect(screen.queryByText("مسدد")).not.toBeInTheDocument();
   });
 
-  it("shows a family's figures, schedule and children, without a payment button", async () => {
-    show(`/families/${seed.scenarios.families.threeKids}`);
-    expect(await screen.findByText("جدول الدفعات")).toBeInTheDocument();
-    const figures = screen.getByRole("region", { name: /^أرقام الأسرة/ });
-    expect(within(figures).getByText("المتبقي")).toBeInTheDocument();
+  it("shows the payer's figures, children and payment dates, without a payment button", async () => {
+    const user = userEvent.setup();
+    const family = threeKids();
+    const payer = guardianOf(family.guardianId);
+    show(`/families/${family.id}`);
+    expect(
+      await screen.findByRole("heading", { name: payer.fullName, level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "تحصيل الرسوم" })).toHaveAttribute(
+      "href",
+      "/families",
+    );
+    const figures = screen.getByRole("region", { name: /^المبالغ/ });
+    expect(
+      within(figures).getByText(`المتبقي على ${payer.fullName}`),
+    ).toBeInTheDocument();
     expect(within(figures).getByText("المتأخر")).toBeInTheDocument();
     expect(screen.getAllByRole("article")).toHaveLength(3);
     expect(
-      screen.queryByRole("button", { name: /تسجيل دفعة/ }),
+      screen.getByRole("heading", { name: "مواعيد الدفع" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /واتساب/ })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^https:\/\/wa\.me\/\d+$/),
+    );
+    expect(
+      screen.queryByRole("button", { name: /تسجيل دفعة|استلام دفعة/ }),
     ).not.toBeInTheDocument();
+    // Discounts are folded under «تفاصيل أكثر».
+    expect(
+      screen.queryByRole("button", { name: "إضافة خصم" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /تفاصيل أكثر/ }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "إضافة خصم" })).toBeEnabled(),
     );
   });
 
+  it("edits a payment date in place and saves the schedule", async () => {
+    const user = userEvent.setup();
+    const family = threeKids();
+    const schedule = () =>
+      seed.db.paymentSchedules.find(
+        (p) =>
+          p.familyAccountId === family.id &&
+          p.academicYearId === seed.scenarios.currentYear,
+      );
+    const before = schedule();
+    if (!before || before.lines.length < 2)
+      throw new Error("seed: threeKids has no schedule");
+    show(`/families/${family.id}`);
+    const last = before.lines.at(-1);
+    const edit = await screen.findByRole("button", {
+      name: `تعديل ${last?.label ?? ""}`,
+    });
+    await waitFor(() => expect(edit).toBeEnabled());
+    await user.click(edit);
+    const editor = screen.getByRole("group", {
+      name: `تعديل ${last?.label ?? ""}`,
+    });
+    const date = within(editor).getByLabelText("التاريخ");
+    await user.clear(date);
+    await user.type(date, "2027-06-15");
+    await user.click(within(editor).getByRole("button", { name: "حفظ" }));
+    await waitFor(() =>
+      expect(schedule()?.lines.map((l) => l.dueDate)).toContain("2027-06-15"),
+    );
+  });
+
+  it("«تغيير التقسيط» previews the new dates and saves them", async () => {
+    const user = userEvent.setup();
+    const family = threeKids();
+    show(`/families/${family.id}`);
+    const open = await screen.findByRole("button", { name: "تغيير التقسيط" });
+    await waitFor(() => expect(open).toBeEnabled());
+    await user.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "تغيير التقسيط" });
+    await user.selectOptions(
+      within(dialog).getByLabelText("قسّم المتبقي على"),
+      "3",
+    );
+    await user.selectOptions(within(dialog).getByLabelText("كل"), "2");
+    const start = within(dialog).getByLabelText("ابتداءً من");
+    await user.clear(start);
+    await user.type(start, "2027-02-01");
+    const preview = within(dialog).getByRole("region", {
+      name: "المواعيد الجديدة",
+    });
+    // The three new dates appear as you choose, before saving.
+    expect(preview.textContent).toMatch(/فبراير/);
+    expect(preview.textContent).toMatch(/أبريل/);
+    expect(preview.textContent).toMatch(/يونيو/);
+    await user.click(
+      within(dialog).getByRole("button", { name: "حفظ المواعيد" }),
+    );
+    await waitFor(() => {
+      const lines =
+        seed.db.paymentSchedules.find(
+          (p) =>
+            p.familyAccountId === family.id &&
+            p.academicYearId === seed.scenarios.currentYear,
+        )?.lines ?? [];
+      expect(lines.map((l) => l.dueDate)).toEqual(
+        expect.arrayContaining(["2027-02-01", "2027-04-01", "2027-06-01"]),
+      );
+    });
+  });
+
   it("hides discount actions from a user outside discountGrantRoles", async () => {
+    const user = userEvent.setup();
     seed.db.school.financePolicy.discountGrantRoles = ["owner"];
     show(`/families/${seed.scenarios.families.threeKids}`);
-    await screen.findByText("جدول الدفعات");
+    await user.click(
+      await screen.findByRole("button", { name: /تفاصيل أكثر/ }),
+    );
+    await screen.findByRole("heading", { name: "الخصومات والرسوم" });
     expect(
       screen.queryByRole("button", { name: "إضافة خصم" }),
     ).not.toBeInTheDocument();
@@ -156,16 +266,17 @@ describe("families pages", () => {
     });
 
     const view = show(`/families/${familyId}`);
+    await user.click(
+      await screen.findByRole("button", { name: /تفاصيل أكثر/ }),
+    );
     const alerts = await screen.findByRole("list", {
       name: "تنبيهات خصم الإخوة",
     });
     expect(
-      within(alerts).getByText(
-        new RegExp(`الأسرة مؤهلة لخصم .* على ${st.fullName}`),
-      ),
+      within(alerts).getByText(new RegExp(`^يستحق ${st.fullName} `)),
     ).toBeInTheDocument();
     expect(
-      within(alerts).getByText(/الابن الثاني في الأسرة \(حسب العمر\)/),
+      within(alerts).getByText(/الابن الثاني بين إخوته \(حسب العمر\)/),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
@@ -182,7 +293,12 @@ describe("families pages", () => {
 
     view.unmount();
     show(`/families/${familyId}`);
-    expect(await screen.findByText("جدول الدفعات")).toBeInTheDocument();
+    await user.click(
+      await screen.findByRole("button", { name: /تفاصيل أكثر/ }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "الخصومات والرسوم" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("list", { name: "تنبيهات خصم الإخوة" }),
     ).not.toBeInTheDocument();

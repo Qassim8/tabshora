@@ -200,7 +200,7 @@ const ORDINALS = [
 /** «الابن الرابع في الأسرة (حسب ترتيب التسجيل)» (DEC-027). */
 export function siblingPositionText(order: number, by: SiblingOrderBy): string {
   const nth = ORDINALS[order - 1] ?? `رقم ${order}`;
-  return `الابن ${nth} في الأسرة (${siblingOrderByLabels[by]})`;
+  return `الابن ${nth} بين إخوته (${siblingOrderByLabels[by]})`;
 }
 
 export const attendanceStatusLabels: Record<AttendanceStatus, string> = {

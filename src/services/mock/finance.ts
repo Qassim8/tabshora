@@ -22,6 +22,8 @@ import { forbidden, notFound, validation } from "@/shared/errors";
 import { allows, can, type AccessFilter } from "@/shared/permissions";
 import { matchesNameSearch, matchesSearch } from "@/shared/text";
 import { looksLikePhone, phoneMatchesQuery } from "@/shared/phone";
+import { withoutGuardianIdentity } from "@/shared/identity";
+import { isModuleEnabled } from "@/shared/modules";
 import {
   balanceOfCharge,
   chargeStatus,
@@ -730,9 +732,41 @@ export function mockFinance(k: Kernel): FinanceRepository {
             ),
             amountMinor: paymentAmountMinor(db, payment.id),
           }));
+        const branchMay = (
+          action: "view" | "update",
+          resource: "guardians" | "student_identity",
+        ) =>
+          branches.some((branchId) =>
+            can(grants, action, resource, { branchId }),
+          );
+        const identityShown =
+          isModuleEnabled(db.school.enabledModules, "identity") &&
+          branchMay("view", "student_identity");
+        const others = new Map<Id, FamilyDetail["otherGuardians"][number]>();
+        if (branchMay("view", "guardians")) {
+          for (const c of children) {
+            for (const l of db.studentGuardians) {
+              if (l.studentId !== c.id || l.guardianId === family.guardianId)
+                continue;
+              const g = db.guardians.find((x) => x.id === l.guardianId);
+              if (!g) continue;
+              const row = others.get(g.id) ?? {
+                guardianId: g.id,
+                fullName: g.fullName,
+                phone: g.phone,
+                relation: l.relation,
+                childNames: [],
+              };
+              row.childNames.push(c.fullName);
+              others.set(g.id, row);
+            }
+          }
+        }
         return {
           account: family,
-          guardian,
+          guardian: identityShown
+            ? guardian
+            : withoutGuardianIdentity(guardian),
           asOf,
           academicYearId,
           children,
@@ -754,6 +788,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
           },
           refundPolicy: db.school.financePolicy.refundPolicy,
           siblingOrderBy: db.school.financePolicy.siblingOrderBy,
+          otherGuardians: [...others.values()],
+          canEditGuardian: branchMay("update", "guardians"),
           discountAlerts: discountAlertViews(
             db,
             familyDiscountAlerts(db, family, academicYearId).filter((a) =>

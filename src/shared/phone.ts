@@ -131,3 +131,13 @@ export function toLocalPhone(e164: string): string {
     KNOWN_COUNTRY_CODES.find((c) => digits.startsWith(c)) ?? digits.slice(0, 3);
   return `0${digits.slice(code.length)}`;
 }
+
+/**
+ * A wa.me link for a stored E.164 number (the WhatsApp reminder channel of
+ * the first release); null when the number is not E.164.
+ */
+export function whatsappUrl(e164: string, text?: string): string | null {
+  if (!isE164(e164)) return null;
+  const base = `https://wa.me/${e164.slice(1)}`;
+  return text ? `${base}?text=${encodeURIComponent(text)}` : base;
+}

@@ -65,7 +65,7 @@ export function OpeningBalanceSheet({
       }}
     >
       <p className="text-small text-muted-foreground">
-        دين على الأسرة من قبل النظام. يُغطّى أولاً من أي دفعة قادمة.
+        دين على ولي الأمر من قبل استخدام النظام. يُغطّى أولاً من أي دفعة قادمة.
       </p>
       <FormField
         control={form.control}

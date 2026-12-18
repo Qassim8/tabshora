@@ -33,10 +33,10 @@ export function ChargesTable({
         <caption className="sr-only">{caption}</caption>
         <TableHeader>
           <TableRow>
-            <TableHead>البند</TableHead>
+            <TableHead>الرسوم</TableHead>
             <TableHead className="text-end">المبلغ</TableHead>
             <TableHead className="text-end">الخصومات</TableHead>
-            <TableHead className="text-end">الصافي</TableHead>
+            <TableHead className="text-end">المطلوب</TableHead>
             <TableHead className="text-end">حصته من المدفوع</TableHead>
             <TableHead className="text-end">المتبقي</TableHead>
             <TableHead>الحالة</TableHead>

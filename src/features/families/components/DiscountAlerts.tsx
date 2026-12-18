@@ -63,7 +63,7 @@ export function DiscountAlerts({
         <li key={`${a.studentId}:${a.presetId}`}>
           <Notice
             tone="info"
-            title={`الأسرة مؤهلة لخصم ${a.presetName} على ${a.studentName}`}
+            title={`يستحق ${a.studentName} ${a.presetName}`}
             actions={
               canGrant && (
                 <>
