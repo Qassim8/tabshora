@@ -9,6 +9,7 @@ import StudentStats from "../components/StudentStats";
 import RecentActivity from "../components/RecentActivity";
 import { QuickActionsBar } from "@/app/QuickActionsBar";
 import { SetupChecklistCard } from "@/features/setup/components/SetupChecklistCard";
+import { FamilySearch } from "@/features/families/components/FamilySearch";
 import { useAppContext } from "@/stores/appContext";
 import { usePermission } from "@/auth/usePermission";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
@@ -102,6 +103,7 @@ const Dashboard = () => {
         description="آخر المستجدات في مدرستك للفرع والعام المحددين."
       />
       <SetupChecklistCard />
+      {hasYear && feesOn && canFees && <FamilySearch />}
       <QuickActionsBar />
       {hasYear && (
         <QueryState query={dashboard}>

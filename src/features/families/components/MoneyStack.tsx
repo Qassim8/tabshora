@@ -10,7 +10,7 @@ export function MoneyStack({
 }: {
   rows: readonly { currency: CurrencyCode; amountMinor: number }[];
   className?: string;
-  /** Red when above zero (overdue). */
+  /** Warning colour when above zero (overdue). */
   danger?: boolean;
 }) {
   if (rows.length === 0)
@@ -21,9 +21,7 @@ export function MoneyStack({
         <MoneyText
           key={r.currency}
           value={money(r.amountMinor, r.currency)}
-          className={
-            danger && r.amountMinor > 0 ? "text-destructive" : undefined
-          }
+          className={danger && r.amountMinor > 0 ? "text-warning" : undefined}
         />
       ))}
     </span>

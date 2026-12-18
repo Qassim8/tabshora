@@ -45,10 +45,12 @@ describe("families pages", () => {
     show("/families");
     const table = await screen.findByRole("table", { name: "تحصيل الرسوم" });
     expect(within(table).getAllByRole("row").length).toBeGreaterThan(5);
-    await user.click(screen.getByRole("combobox", { name: "حالة الأسرة" }));
-    await user.click(
-      await screen.findByRole("option", { name: "عليهم متأخرات" }),
-    );
+    // Each status button says how many it has.
+    const overdue = await screen.findByRole("button", {
+      name: /^عليهم متأخرات\s*\d+$/,
+    });
+    await user.click(overdue);
+    expect(overdue).toHaveAttribute("aria-pressed", "true");
     const badges = await screen.findAllByText("متأخر");
     expect(badges.length).toBeGreaterThan(0);
     expect(screen.queryByText("مسدد")).not.toBeInTheDocument();

@@ -60,6 +60,7 @@ export function useStudentAccount(studentId: Id | null) {
 
 export function useFamilies(
   params: Omit<FamilyListParams, "branchId" | "academicYearId">,
+  opts: { enabled?: boolean } = {},
 ) {
   const s = useQueryScope();
   return useQuery({
@@ -70,7 +71,7 @@ export function useFamilies(
         branchId: s.branchId,
         academicYearId: yearOf(s),
       }),
-    enabled: hasYear(s),
+    enabled: hasYear(s) && (opts.enabled ?? true),
     placeholderData: keepPreviousData,
   });
 }

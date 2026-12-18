@@ -13,7 +13,11 @@ import { useQueryScope } from "./scope";
 export function useSectionsIn(branchId: Id | null, academicYearId: Id | null) {
   const s = useQueryScope();
   return useQuery({
-    queryKey: queryKeys.academic.sectionsIn(s, branchId ?? "", academicYearId ?? ""),
+    queryKey: queryKeys.academic.sectionsIn(
+      s,
+      branchId ?? "",
+      academicYearId ?? "",
+    ),
     queryFn: () =>
       services.academic.listSections({
         branchId,

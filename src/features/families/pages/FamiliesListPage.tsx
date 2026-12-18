@@ -4,7 +4,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { EyeIcon, ListChecksIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
-import { FilterSelect } from "@/components/ui/filter-select";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { PhoneText } from "@/components/ui/phone-text";
@@ -14,15 +13,16 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { SearchField, Toolbar } from "@/components/ui/toolbar";
 import { usePermission } from "@/auth/usePermission";
 import { WriteButton } from "@/components/ui/write-button";
-import { useFamilies } from "@/hooks/queries";
+import { useFamilies, useFamilyCounts } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { familyFilterLabels } from "@/shared/labels";
 import {
   FamilyFilter,
   type AccountSummary,
   type FamilyListItem,
 } from "@/shared/schemas";
 import { ApplyPriceListSheet } from "../components/ApplyPriceListSheet";
+import { FamilyCard } from "../components/FamilyCard";
+import { FamilyFilterButtons } from "../components/FamilyFilterButtons";
 import { MoneyStack } from "../components/MoneyStack";
 
 const pick =
@@ -39,14 +39,9 @@ const paid = pick("paidMinor");
 const remaining = pick("remainingMinor");
 const overdue = pick("overdueMinor");
 
-const filterOptions = FamilyFilter.options.map((v) => ({
-  value: v,
-  label: familyFilterLabels[v],
-}));
-
 /**
- * Family accounts (DEC-024): what each family owes for the selected year,
- * searchable by guardian/child name or phone.
+ * «تحصيل الرسوم» (DEC-024/028): every payer with what is left and late for
+ * the selected year. Searches any guardian or child; buttons filter by status.
  */
 export default function FamiliesListPage() {
   const navigate = useNavigate();
@@ -80,6 +75,7 @@ export default function FamiliesListPage() {
     search: search || undefined,
     filter,
   });
+  const counts = useFamilyCounts(search);
   const isFiltered = q !== "" || filter !== undefined;
 
   const columns = useMemo<ColumnDef<FamilyListItem>[]>(
@@ -98,6 +94,11 @@ export default function FamiliesListPage() {
               value={row.original.guardianPhone}
               className="text-caption text-muted-foreground"
             />
+            {row.original.matchedVia && (
+              <span className="text-caption text-muted-foreground">
+                وُجد عبر {row.original.matchedVia}
+              </span>
+            )}
           </Link>
         ),
       },
@@ -105,7 +106,13 @@ export default function FamiliesListPage() {
         id: "children",
         header: "الأبناء",
         cell: ({ row }) => (
-          <span className="tabular">{row.original.childrenCount}</span>
+          <span className="line-clamp-2 max-w-56 text-small">
+            {row.original.children.length === 0
+              ? "—"
+              : row.original.children
+                  .map((c) => c.fullName.split(" ")[0])
+                  .join("، ")}
+          </span>
         ),
       },
       {
@@ -138,7 +145,7 @@ export default function FamiliesListPage() {
             <MoneyStack rows={overdue(row.original)} danger />
           ) : (
             <span className="block text-end text-caption text-muted-foreground">
-              بلا جدول
+              بلا مواعيد دفع
             </span>
           ),
       },
@@ -157,7 +164,7 @@ export default function FamiliesListPage() {
     <PageContainer>
       <PageHeader
         title="تحصيل الرسوم"
-        description="الرسوم على أبناء كل أسرة ودفعاتها في العام المحدد. الدفعة تُسجَّل على الأسرة وتُوزَّع تلقائياً."
+        description="ابحث عن ولي الأمر أو أحد أبنائه لترى المتبقي عليه ومواعيد دفعه."
         actions={
           canApply && (
             <WriteButton variant="outline" onClick={() => setApplying(true)}>
@@ -175,15 +182,9 @@ export default function FamiliesListPage() {
           <SearchField
             value={q}
             onChange={(v) => set({ q: v })}
-            label="بحث في الأسر"
-            placeholder="اسم ولي الأمر أو الابن أو الهاتف"
-          />
-          <FilterSelect
-            label="حالة الأسرة"
-            allLabel="كل الأسر"
-            value={filter ?? null}
-            onChange={(v) => set({ filter: v })}
-            options={filterOptions}
+            label="بحث في أولياء الأمور"
+            placeholder="اسم ولي الأمر أو الطالب أو رقم الهاتف"
+            className="sm:w-96"
           />
           {isFiltered && (
             <Button
@@ -195,6 +196,11 @@ export default function FamiliesListPage() {
             </Button>
           )}
         </Toolbar>
+        <FamilyFilterButtons
+          value={filter}
+          counts={counts.data}
+          onChange={(v) => set({ filter: v })}
+        />
         <QueryState query={families}>
           {(data) => (
             <DataTable
@@ -211,7 +217,7 @@ export default function FamiliesListPage() {
               }
               rowActions={() => [
                 {
-                  label: "فتح حساب الأسرة",
+                  label: "فتح الصفحة",
                   icon: <EyeIcon />,
                   onSelect: (f) =>
                     void navigate(`/families/${f.familyAccountId}`),
@@ -219,68 +225,17 @@ export default function FamiliesListPage() {
               ]}
               empty={
                 <EmptyState
-                  title={isFiltered ? "لا توجد أسر مطابقة" : "لا توجد أسر بعد"}
+                  title={
+                    isFiltered ? "لا يوجد أحد مطابق" : "لا يوجد أولياء أمور بعد"
+                  }
                   description={
                     isFiltered
-                      ? "غيّر كلمة البحث أو التصفية."
-                      : "يُنشأ حساب الأسرة مع تسجيل أول ابن لولي الأمر الدافع."
+                      ? "جرّب جزءاً من الاسم أو آخر أرقام الهاتف، أو اختر «الكل»."
+                      : "يظهر ولي الأمر هنا عند تسجيل أول ابن له."
                   }
                 />
               }
-              renderMobileCard={(f, actions) => (
-                <div className="grid gap-3 rounded-xl border bg-card p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <Link
-                      to={`/families/${f.familyAccountId}`}
-                      className="grid min-w-0 rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-                    >
-                      <span className="truncate font-medium">
-                        {f.guardianName}
-                      </span>
-                      <span className="text-caption text-muted-foreground">
-                        الأبناء:{" "}
-                        <span className="tabular">{f.childrenCount}</span>
-                      </span>
-                    </Link>
-                    {actions}
-                  </div>
-                  <dl className="grid grid-cols-2 gap-2 text-small">
-                    <div className="grid gap-0.5">
-                      <dt className="text-caption text-muted-foreground">
-                        المتبقي
-                      </dt>
-                      <dd className="font-medium">
-                        <MoneyStack rows={remaining(f)} className="grid" />
-                      </dd>
-                    </div>
-                    <div className="grid gap-0.5">
-                      <dt className="text-caption text-muted-foreground">
-                        المتأخر
-                      </dt>
-                      <dd>
-                        {f.hasSchedule ? (
-                          <MoneyStack
-                            rows={overdue(f)}
-                            className="grid"
-                            danger
-                          />
-                        ) : (
-                          <span className="text-muted-foreground">
-                            بلا جدول
-                          </span>
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge kind="standing" status={f.standing} />
-                    <PhoneText
-                      value={f.guardianPhone}
-                      className="text-caption text-muted-foreground"
-                    />
-                  </div>
-                </div>
-              )}
+              renderMobileCard={(f) => <FamilyCard family={f} />}
             />
           )}
         </QueryState>

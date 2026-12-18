@@ -39,10 +39,7 @@ export function usePlatformAssignees(enabled = true) {
 export function usePlatformQueue(params: QueueParams | null) {
   const s = useQueryScope();
   return useQuery({
-    queryKey: queryKeys.platforms.queue(
-      s,
-      params ?? { platformId: "" },
-    ),
+    queryKey: queryKeys.platforms.queue(s, params ?? { platformId: "" }),
     queryFn: () =>
       services.platforms.queue({
         ...(params as QueueParams),
@@ -125,12 +122,7 @@ export function useAssignSection() {
   const invalidate = useInvalidatePlatforms();
   return useMutation({
     mutationFn: (v: { platformId: Id; sectionId: Id; userId: Id | null }) =>
-      services.platforms.assign(
-        v.platformId,
-        yearOf(s),
-        v.sectionId,
-        v.userId,
-      ),
+      services.platforms.assign(v.platformId, yearOf(s), v.sectionId, v.userId),
     onSuccess: invalidate,
   });
 }
