@@ -80,6 +80,8 @@ export const queryKeys = {
       ["students", "document-check", s.userId, key] as const,
     guardianSearch: (s: QueryScope, q: string) =>
       ["students", "guardian-search", s.userId, q] as const,
+    guardianLookup: (s: QueryScope, q: string) =>
+      ["students", "guardian-lookup", s.userId, q] as const,
     phoneCheck: (s: QueryScope, phone: string) =>
       ["students", "phone-check", s, phone] as const,
     duplicateCheck: (s: QueryScope, name: string, birthDate: string) =>

@@ -182,6 +182,19 @@ export function useGuardianSearch(query: string) {
   });
 }
 
+/** Registration step 1: a guardian by phone or name, with children and payer. */
+export function useGuardianLookup(query: string) {
+  const s = useQueryScope();
+  const q = query.trim();
+  return useQuery({
+    queryKey: queryKeys.students.guardianLookup(s, q),
+    queryFn: () => services.students.lookupGuardians(q),
+    enabled: s.userId !== null && q.length >= 2,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** Does this typed phone already belong to a guardian? (§5.2) */
 export function useGuardianPhoneCheck(phone: string, enabled = true) {
   const s = useQueryScope();

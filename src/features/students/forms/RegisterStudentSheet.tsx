@@ -1,51 +1,48 @@
-import { useEffect, useMemo, useState } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { usePermission } from "@/auth/usePermission";
 import { useModule } from "@/hooks/useModule";
-import { StudentFeesStep } from "@/features/families/components/StudentFeesStep";
+import {
+  RegistrationFees,
+  type RegistrationFeesApi,
+} from "@/features/families/components/RegistrationFees";
 import { Button } from "@/components/ui/button";
 import { Form, FormRootError } from "@/components/ui/form";
+import { Notice } from "@/components/ui/notice";
 import { SheetPanel, useRequestSheetClose } from "@/components/ui/sheet";
 import { SubmitButton } from "@/components/ui/submit-button";
 import {
   useAcademicYears,
   useBranches,
+  useGuardian,
   useQueryScope,
   useRegisterStudent,
+  useRegisterWithFees,
   useSections,
 } from "@/hooks/queries";
 import { useResidenceCountry } from "@/hooks/useResidenceCountry";
 import { useToday } from "@/hooks/useToday";
 import { genderPlacementProblem } from "@/shared/placement";
-import type { Student } from "@/shared/schemas";
+import type { Id, Student } from "@/shared/schemas";
 import { EMPTY_SENSITIVE } from "./sensitiveValues";
 import { EMPTY_IDENTITY } from "./identityValues";
+import { entryFromGuardian, type GuardianEntry } from "./guardianEntry";
 import {
   makeRegisterSchema,
+  REGISTER_STEP_TITLES,
   STEP_FIELDS,
+  stepOfSaveError,
   toRegisterInput,
   type RegisterFormInput,
   type RegisterFormValues,
 } from "./registerSchema";
-import {
-  StepGuardians,
-  StepPlacement,
-  StepReview,
-  StepStudent,
-} from "./RegisterSteps";
+import { RegisterSummary, StepStudent } from "./RegisterSteps";
+import { StepGuardian } from "./StepGuardian";
 
-const STEPS = [
-  { title: "بيانات الطالب" },
-  { title: "أولياء الأمور" },
-  { title: "الصف والشعبة" },
-  { title: "المراجعة" },
-] as const;
-/** After saving, for who may set fees (module fees): prices, discounts, schedule. */
-const FEES_STEP = { title: "الرسوم" } as const;
-const LAST = STEPS.length - 1;
+const LAST = REGISTER_STEP_TITLES.length - 1;
 const FORM_ID = "register-student-form";
 
 export type OnEnrolled = (student: Student) => void | Promise<void>;
@@ -53,8 +50,10 @@ export type OnEnrolled = (student: Student) => void | Promise<void>;
 type RegisterStudentSheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Runs after the student is saved, before the fees step and the profile. */
+  /** Runs after the student is saved, before leaving for the profile. */
   onEnrolled?: OnEnrolled;
+  /** «إضافة ابن»: the payer is known, so the form starts at the student. */
+  payerGuardianId?: Id | null;
 };
 
 /** A fresh form every time the panel opens: nothing left over from last time. */
@@ -70,36 +69,56 @@ export function RegisterStudentSheet(props: RegisterStudentSheetProps) {
 
 function StepIndicator({
   step,
-  withFees,
+  last,
+  onGo,
 }: {
   step: number;
-  withFees: boolean;
+  last: string;
+  onGo: (i: number) => void;
 }) {
-  const steps = withFees ? [...STEPS, FEES_STEP] : STEPS;
+  const titles = [...REGISTER_STEP_TITLES.slice(0, LAST), last];
   return (
     <ol className="flex flex-wrap gap-x-4 gap-y-2" aria-label="خطوات التسجيل">
-      {steps.map((s, i) => (
-        <li
-          key={s.title}
-          aria-current={i === step ? "step" : undefined}
-          className={
-            i === step
-              ? "flex items-center gap-2 font-medium text-foreground"
-              : "flex items-center gap-2 text-muted-foreground"
-          }
-        >
-          <span
+      {titles.map((title, i) => {
+        const done = i < step;
+        const body = (
+          <>
+            <span
+              className={
+                i <= step
+                  ? "tabular grid size-7 place-items-center rounded-full bg-primary text-caption text-primary-foreground"
+                  : "tabular grid size-7 place-items-center rounded-full bg-muted text-caption"
+              }
+            >
+              {i + 1}
+            </span>
+            <span className="text-small">{title}</span>
+          </>
+        );
+        return (
+          <li
+            key={title}
+            aria-current={i === step ? "step" : undefined}
             className={
-              i <= step
-                ? "tabular grid size-6 place-items-center rounded-full bg-primary text-caption text-primary-foreground"
-                : "tabular grid size-6 place-items-center rounded-full bg-muted text-caption"
+              i === step
+                ? "flex items-center gap-2 font-medium text-foreground"
+                : "flex items-center gap-2 text-muted-foreground"
             }
           >
-            {i + 1}
-          </span>
-          <span className="text-small">{s.title}</span>
-        </li>
-      ))}
+            {done ? (
+              <button
+                type="button"
+                onClick={() => onGo(i)}
+                className="flex items-center gap-2 rounded-sm hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                {body}
+              </button>
+            ) : (
+              body
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -113,10 +132,22 @@ function CancelButton() {
   );
 }
 
+/** «محمد سعد الحربي» as a father gives the child «… محمد سعد الحربي». */
+function namesFromFather(fullName: string) {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length < 2) return null;
+  return {
+    fatherName: parts[0] ?? "",
+    grandfatherName: parts.length >= 3 ? (parts[1] ?? "") : "",
+    familyName: parts[parts.length - 1] ?? "",
+  };
+}
+
 function RegisterFlow({
   open,
   onOpenChange,
   onEnrolled,
+  payerGuardianId = null,
 }: RegisterStudentSheetProps) {
   const navigate = useNavigate();
   const today = useToday();
@@ -125,14 +156,20 @@ function RegisterFlow({
   const years = useAcademicYears();
   const sections = useSections({ pageSize: 200 });
   const register = useRegisterStudent();
+  const registerWithFees = useRegisterWithFees();
   const residence = useResidenceCountry();
   const schema = useMemo(
     () => makeRegisterSchema(today, residence),
     [today, residence],
   );
   const [step, setStep] = useState(0);
+  const [reached, setReached] = useState(0);
+  const [saveError, setSaveError] = useState<{
+    step: 0 | 1 | 2;
+    message: string;
+  } | null>(null);
   const [enrolled, setEnrolled] = useState<Student | null>(null);
-  const [feesFor, setFeesFor] = useState<Student | null>(null);
+  const feesApi = useRef<RegistrationFeesApi | null>(null);
   const feesOn = useModule("fees");
   const canFees =
     usePermission("update", "fees", { branchId: scope.branchId }) && feesOn;
@@ -143,7 +180,6 @@ function RegisterFlow({
   const canSensitive = usePermission("update", "student_sensitive", {
     branchId: scope.branchId,
   });
-
   const identityOn = useModule("identity");
   const canIdentity =
     usePermission("update", "student_identity", {
@@ -173,10 +209,55 @@ function RegisterFlow({
     },
   });
 
+  // «إضافة ابن»: the payer comes with the link; start at the student.
+  const known = useGuardian(payerGuardianId);
+  const [prefilled, setPrefilled] = useState(false);
+  if (known.data && !prefilled) {
+    setPrefilled(true);
+    const relation =
+      known.data.children.find((c) => c.isPayer)?.relation ?? "father";
+    const entry: GuardianEntry = entryFromGuardian(
+      known.data.guardian,
+      relation,
+      true,
+      known.data.children.length,
+    );
+    form.setValue("guardians", [entry]);
+    if (relation === "father") {
+      const names = namesFromFather(entry.fullName);
+      if (names)
+        for (const [k, v] of Object.entries(names))
+          form.setValue(k as "fatherName", v);
+    }
+    setStep(1);
+    setReached(1);
+  }
+
+  const go = (i: number) => {
+    setStep(i);
+    setReached((r) => Math.max(r, i));
+  };
+
   const goNext = async () => {
     const valid = await form.trigger([...(STEP_FIELDS[step] ?? [])]);
     if (!valid) return;
-    if (step === 2) {
+    if (step === 0) {
+      // A father's name fills the child's father, grandfather and family names.
+      const { guardians, firstName, fatherName, familyName } = form.getValues();
+      const payer = guardians.find((g) => g.isPayer);
+      if (
+        payer?.relation === "father" &&
+        !firstName &&
+        !fatherName &&
+        !familyName
+      ) {
+        const names = namesFromFather(payer.fullName);
+        if (names)
+          for (const [k, v] of Object.entries(names))
+            form.setValue(k as "fatherName", v);
+      }
+    }
+    if (step === 1) {
       // The service enforces this too; here the user learns it before saving.
       const { gender, sectionId } = form.getValues();
       const section = sections.data?.items.find((s) => s.id === sectionId);
@@ -193,19 +274,42 @@ function RegisterFlow({
         return;
       }
     }
-    setStep((s) => Math.min(LAST, s + 1));
+    go(Math.min(LAST, step + 1));
   };
 
   const save = async (values: RegisterFormValues) => {
     if (step < LAST) return void goNext();
     if (scope.academicYearId === null)
-      throw new Error("اختر العام الدراسي أولاً");
-    const student = await register.mutateAsync(
-      toRegisterInput(values, scope.academicYearId, {
-        includeSensitive: canSensitive,
-        includeIdentity: canIdentity,
-      }),
-    );
+      throw new Error("اختر العام الدراسي من أعلى الصفحة أولاً");
+    setSaveError(null);
+    const registration = toRegisterInput(values, scope.academicYearId, {
+      includeSensitive: canSensitive,
+      includeIdentity: canIdentity,
+    });
+    let student: Student;
+    try {
+      if (canFees) {
+        let fees;
+        try {
+          fees = (await feesApi.current?.collect()) ?? null;
+        } catch (e) {
+          setSaveError({
+            step: 2,
+            message: e instanceof Error ? e.message : "راجع الرسوم",
+          });
+          return;
+        }
+        if (feesApi.current && fees === null) return; // a fees field shows what to fix
+        student = (await registerWithFees.mutateAsync({ registration, fees }))
+          .student;
+      } else {
+        student = await register.mutateAsync(registration);
+      }
+    } catch (e) {
+      // Nothing was saved and nothing typed is lost: say where to fix it.
+      setSaveError(stepOfSaveError(e));
+      return;
+    }
     await onEnrolled?.(student);
     toast.success(`تم تسجيل الطالب ${student.fullName}`, {
       description: `رقم الطالب ${student.studentNumber}`,
@@ -214,8 +318,7 @@ function RegisterFlow({
     // below, once that has been published (navigating here would be blocked
     // by the unsaved-changes guard).
     form.reset(form.getValues());
-    if (canFees) setFeesFor(student);
-    else setEnrolled(student);
+    setEnrolled(student);
   };
 
   useEffect(() => {
@@ -226,16 +329,23 @@ function RegisterFlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enrolled]);
 
-  if (feesFor)
-    return (
-      <StudentFeesStep
-        studentId={feesFor.id}
-        title="تسجيل طالب جديد"
-        description={`${feesFor.fullName} — ${branch?.name ?? ""} — ${yearName}`}
-        header={<StepIndicator step={STEPS.length} withFees />}
-        onDone={() => setEnrolled(feesFor)}
-      />
-    );
+  const [sectionId, birthDate, guardians] = useWatch({
+    control: form.control,
+    name: ["sectionId", "birthDate", "guardians"],
+  });
+  const payer = guardians.find((g) => g.isPayer);
+  const feesParams =
+    sectionId !== ""
+      ? {
+          sectionId,
+          payerGuardianId:
+            payer?.mode === "existing" ? (payer.guardianId ?? null) : null,
+          birthDate: birthDate ?? null,
+        }
+      : null;
+  const lastTitle = canFees ? "الرسوم والحفظ" : "المراجعة والحفظ";
+  const stepName = (i: number) =>
+    i === LAST ? lastTitle : (REGISTER_STEP_TITLES[i] ?? "");
 
   // The footer sits outside the <form>, so the provider wraps the whole panel.
   return (
@@ -265,7 +375,7 @@ function RegisterFlow({
               </Button>
             ) : (
               <SubmitButton form={FORM_ID} needsBranch>
-                تسجيل الطالب
+                حفظ التسجيل
               </SubmitButton>
             )}
           </>
@@ -288,23 +398,66 @@ function RegisterFlow({
           }}
           className="gap-6"
         >
-          <StepIndicator step={step} withFees={canFees} />
-          {step === 0 && (
+          <StepIndicator
+            step={step}
+            last={lastTitle}
+            onGo={(i) => i <= reached && setStep(i)}
+          />
+          {saveError && (
+            <Notice
+              tone="danger"
+              title="لم يُحفظ التسجيل، وكل ما أدخلته باقٍ"
+              actions={
+                saveError.step !== step ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setStep(saveError.step)}
+                  >
+                    الانتقال إلى «{stepName(saveError.step)}»
+                  </Button>
+                ) : undefined
+              }
+            >
+              <p>
+                {saveError.message}
+                {saveError.step !== step &&
+                  ` صحّح ذلك في خطوة «${stepName(saveError.step)}» ثم احفظ.`}
+              </p>
+            </Notice>
+          )}
+          {step === 0 && <StepGuardian onContinue={() => go(1)} />}
+          {step === 1 && (
             <StepStudent
               canSensitive={canSensitive}
               canIdentity={canIdentity}
               residenceCountry={residence}
-            />
-          )}
-          {step === 1 && <StepGuardians />}
-          {step === 2 && <StepPlacement branch={branch} yearName={yearName} />}
-          {step === LAST && (
-            <StepReview
               branch={branch}
               yearName={yearName}
+            />
+          )}
+          {/* Kept mounted once reached, so going back loses no fees input. */}
+          {canFees && reached >= LAST && feesParams && (
+            <div
+              hidden={step !== LAST}
+              key={`${feesParams.sectionId}:${feesParams.payerGuardianId ?? "new"}:${feesParams.birthDate ?? ""}`}
+            >
+              <RegistrationFees
+                params={feesParams}
+                apiRef={feesApi}
+                renderSummary={(line) => (
+                  <RegisterSummary
+                    sections={sections.data?.items ?? []}
+                    fees={line}
+                  />
+                )}
+              />
+            </div>
+          )}
+          {!canFees && step === LAST && (
+            <RegisterSummary
               sections={sections.data?.items ?? []}
-              canSensitive={canSensitive}
-              saved={enrolled !== null}
+              fees={null}
             />
           )}
           <FormRootError />

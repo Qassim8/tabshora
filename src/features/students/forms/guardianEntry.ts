@@ -4,6 +4,7 @@ import {
   MAX_GUARDIANS_PER_STUDENT,
   PreferredContact,
   type Guardian,
+  type GuardianLookup,
   type RegisterGuardianInput,
 } from "@/shared/schemas";
 import { normalizePhone } from "@/shared/phone";
@@ -103,4 +104,62 @@ export function toRegisterGuardian(e: GuardianEntry): RegisterGuardianInput {
     isPayer: e.isPayer,
     isPrimaryContact: false,
   };
+}
+
+/** A guardian typed in (not found by the search). */
+export const blankGuardian = (
+  phone: string,
+  relation: GuardianEntry["relation"],
+  isPayer: boolean,
+): GuardianEntry => ({
+  key: newKey(),
+  mode: "new",
+  guardianId: null,
+  fullName: "",
+  phone,
+  altPhone: "",
+  preferredContact: "whatsapp",
+  relation,
+  isPayer,
+  confirmDuplicatePhone: false,
+  childrenCount: 0,
+});
+
+/** An existing guardian chosen from the lookup. */
+const existing = (
+  g: { id: string; fullName: string; phone: string },
+  relation: GuardianEntry["relation"],
+  isPayer: boolean,
+  childrenCount: number,
+): GuardianEntry => ({
+  key: newKey(),
+  mode: "existing",
+  guardianId: g.id,
+  fullName: g.fullName,
+  phone: g.phone,
+  altPhone: "",
+  preferredContact: "whatsapp",
+  relation,
+  isPayer,
+  confirmDuplicatePhone: false,
+  childrenCount,
+});
+
+/**
+ * The entries a lookup hit gives: the guardian, and the children's payer
+ * when it is someone else (the new child joins the same payer).
+ */
+export function entriesFromLookup(hit: GuardianLookup): GuardianEntry[] {
+  const count = hit.children.length;
+  if (hit.isPayer || hit.payer === null)
+    return [existing(hit.guardian, hit.relation, true, count)];
+  return [
+    existing(
+      hit.payer,
+      hit.relation === "mother" ? "father" : "other",
+      true,
+      count,
+    ),
+    existing(hit.guardian, hit.relation, false, count),
+  ];
 }

@@ -76,6 +76,7 @@ import type {
   GuardianDetail,
   GuardianListItem,
   GuardianPhoneCheck,
+  GuardianLookup,
   DuplicateStudentCheck,
   StudentGuardian,
   StudentSensitive,
@@ -337,6 +338,8 @@ export interface StudentsRepository {
   update(id: Id, input: UpdateStudentInput): Promise<Student>;
   /** Only guardians the caller can reach (through children in their scope). */
   searchGuardians(query: string): Promise<Guardian[]>;
+  /** Registration step 1: by phone or name, with children and their payer. */
+  lookupGuardians(query: string): Promise<GuardianLookup[]>;
   /** Before creating a guardian: does this phone already exist? (§5.2) */
   checkGuardianPhone(
     phone: string,

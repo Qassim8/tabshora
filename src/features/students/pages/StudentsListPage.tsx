@@ -65,12 +65,17 @@ export default function StudentsListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const wantsRegister = searchParams.get("register") === "1";
   const [registerOpen, setRegisterOpen] = useState(wantsRegister && canCreate);
+  // «إضافة ابن» from a payer's page: the payer is known (DEC-028).
+  const [registerPayer, setRegisterPayer] = useState(() =>
+    wantsRegister ? searchParams.get("payer") : null,
+  );
   useEffect(() => {
     if (!wantsRegister) return;
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
         next.delete("register");
+        next.delete("payer");
         return next;
       },
       { replace: true },
@@ -348,7 +353,11 @@ export default function StudentsListPage() {
       {canCreate && (
         <RegisterStudentSheet
           open={registerOpen}
-          onOpenChange={setRegisterOpen}
+          onOpenChange={(o) => {
+            setRegisterOpen(o);
+            if (!o) setRegisterPayer(null);
+          }}
+          payerGuardianId={registerPayer}
         />
       )}
       <ExportStudentsSheet

@@ -26,22 +26,26 @@ beforeEach(() => {
   });
 });
 
-function Host() {
+function Host({ payer = null }: { payer?: string | null }) {
   return (
     <>
       <UnsavedChangesGuard />
-      <RegisterStudentSheet open onOpenChange={() => undefined} />
+      <RegisterStudentSheet
+        open
+        onOpenChange={() => undefined}
+        payerGuardianId={payer}
+      />
       <Outlet />
     </>
   );
 }
 
-function renderSheet() {
+function renderSheet(payer: string | null = null) {
   const router = createMemoryRouter(
     [
       {
         path: "/",
-        element: <Host />,
+        element: <Host payer={payer} />,
         children: [{ path: "students/:id", element: <p>صفحة الملف</p> }],
       },
     ],
@@ -84,65 +88,75 @@ async function pick(user: User, label: RegExp, option: string | RegExp) {
   await user.click(within(list).getByRole("option", { name: option }));
 }
 
+async function retype(user: User, label: RegExp, text: string) {
+  const input = await screen.findByLabelText(label);
+  await user.clear(input);
+  if (text) await user.type(input, text);
+}
+
+/** Step 2: names (replacing what the father's name filled in), gender, birth date. */
 async function fillStudent(user: User, name: string) {
   const [first = "", father = "", family = ""] = name.split(" ");
-  await user.type(await screen.findByLabelText(/الاسم الأول/), first);
-  await user.type(screen.getByLabelText(/اسم الأب/), father);
-  await user.type(screen.getByLabelText(/اسم العائلة/), family);
+  await retype(user, /الاسم الأول/, first);
+  await retype(user, /اسم الأب/, father);
+  await retype(user, /اسم الجد/, "");
+  await retype(user, /اسم العائلة/, family);
   await pick(user, /الجنس/, "أنثى");
   await user.type(screen.getByLabelText(/تاريخ الميلاد/), "2020-03-14");
+}
+
+/** Step 1: a phone nobody has, then the new guardian's name. */
+async function newGuardian(user: User, name: string, phone: string) {
+  await user.type(await screen.findByLabelText("رقم هاتف ولي الأمر"), phone);
+  const nameField = await screen.findByLabelText(
+    /اسم ولي الأمر الكامل/,
+    undefined,
+    {
+      timeout: 4000,
+    },
+  );
+  await user.type(nameField, name);
   await user.click(screen.getByRole("button", { name: "التالي" }));
 }
 
-async function addNewGuardian(user: User, name: string, phone: string) {
-  await user.click(await screen.findByRole("tab", { name: /ولي أمر جديد/ }));
-  await user.type(screen.getByLabelText(/اسم ولي الأمر/), name);
-  await user.type(screen.getByLabelText(/^رقم الهاتف/), phone);
-  const add = screen.getByRole("button", { name: "إضافة ولي الأمر" });
-  await waitFor(() => expect(add).toBeEnabled(), { timeout: 4000 });
-  await user.click(add);
-}
-
 async function placeIn(user: User, place: ReturnType<typeof femaleSection>) {
-  await user.click(await screen.findByRole("button", { name: "التالي" }));
   await pick(user, /المرحلة/, place.stage.name);
   await pick(user, /الصف/, place.grade.name);
   await pick(user, /الشعبة/, new RegExp(`^${place.section.name}`));
 }
 
-describe("<RegisterStudentSheet>", () => {
+const localPhone = (e164: string) => `0${e164.slice(4)}`;
+
+describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
   it("warns that a full section is full but still lets the user go on", async () => {
     const place = femaleSection({ full: true });
     const { user } = renderSheet();
-    await fillStudent(user, "ليان محمد الحربي");
-    await addNewGuardian(user, "سامي علي الغامدي", "0501112233");
+    await newGuardian(user, "سامي علي الغامدي", "0501112233");
+    await fillStudent(user, "ليان سامي الغامدي");
     await placeIn(user, place);
-
     expect(await screen.findByText("الشعبة ممتلئة")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "التالي" }));
     expect(
-      await screen.findByRole("button", { name: "تسجيل الطالب" }),
+      await screen.findByRole("button", { name: "حفظ التسجيل" }),
     ).toBeEnabled();
   }, 30000);
 
-  it("leaves for the profile after saving, with no unsaved-changes prompt", async () => {
+  it("fills the child's names from the father's and saves in one go", async () => {
     const place = femaleSection();
     const { user, router } = renderSheet();
-    await fillStudent(user, "ليان محمد الحربي");
-    await addNewGuardian(user, "سامي علي الغامدي", "٠٥٠١١١٢٢٣٣");
+    await newGuardian(user, "سامي علي الغامدي", "٠٥٠١١١٢٢٣٣");
+    expect(await screen.findByLabelText(/اسم الأب/)).toHaveValue("سامي");
+    expect(screen.getByLabelText(/اسم الجد/)).toHaveValue("علي");
+    expect(screen.getByLabelText(/اسم العائلة/)).toHaveValue("الغامدي");
+    await user.type(screen.getByLabelText(/الاسم الأول/), "ليان");
+    await pick(user, /الجنس/, "أنثى");
+    await user.type(screen.getByLabelText(/تاريخ الميلاد/), "2020-03-14");
     await placeIn(user, place);
     await user.click(screen.getByRole("button", { name: "التالي" }));
-    await user.click(
-      await screen.findByRole("button", { name: "تسجيل الطالب" }),
-    );
-    // The fees step follows; skipping it opens the profile.
-    await user.click(
-      await screen.findByRole(
-        "button",
-        { name: "تخطي الآن" },
-        { timeout: 5000 },
-      ),
-    );
+    const summary = await screen.findByRole("region", { name: "ملخص التسجيل" });
+    expect(summary).toHaveTextContent("ليان سامي علي الغامدي");
+    expect(summary).toHaveTextContent("سامي علي الغامدي (جديد)");
+    await user.click(screen.getByRole("button", { name: "حفظ التسجيل" }));
 
     await waitFor(
       () => expect(router.state.location.pathname).toMatch(/^\/students\//),
@@ -152,45 +166,47 @@ describe("<RegisterStudentSheet>", () => {
       screen.queryByText("تجاهل التعديلات غير المحفوظة؟"),
     ).not.toBeInTheDocument();
     expect(await screen.findByText("صفحة الملف")).toBeInTheDocument();
+    const studentId = router.state.location.pathname.split("/")[2];
+    // Fees and payment dates were saved with the student.
+    expect(seed.db.charges.some((c) => c.studentId === studentId)).toBe(true);
   }, 30000);
 
-  it("the fees step pre-fills prices and suggests the sibling discount", async () => {
+  it("continues with an existing payer found by phone: prices, the sibling discount and the dates", async () => {
     const place = femaleSection();
     const family = seed.db.familyAccounts.find(
       (f) => f.id === seed.scenarios.families.threeKids,
     );
     const guardian = seed.db.guardians.find((g) => g.id === family?.guardianId);
-    if (!guardian) throw new Error("no guardian");
+    if (!family || !guardian) throw new Error("no guardian");
     const { user, router } = renderSheet();
-    await fillStudent(user, "ليان راكان البقمي");
-    await user.click(await screen.findByRole("tab", { name: /ولي أمر جديد/ }));
-    await user.type(screen.getByLabelText(/اسم ولي الأمر/), guardian.fullName);
     await user.type(
-      screen.getByLabelText(/^رقم الهاتف/),
-      `0${guardian.phone.slice(4)}`,
+      await screen.findByLabelText("رقم هاتف ولي الأمر"),
+      localPhone(guardian.phone),
     );
     await user.click(
       await screen.findByRole(
         "button",
-        { name: new RegExp(`ربط ${guardian.fullName}`) },
+        { name: `متابعة مع ${guardian.fullName}` },
         { timeout: 4000 },
       ),
     );
+    await fillStudent(user, "ليان راكان البقمي");
     await placeIn(user, place);
     await user.click(screen.getByRole("button", { name: "التالي" }));
-    await user.click(
-      await screen.findByRole("button", { name: "تسجيل الطالب" }),
-    );
 
     expect(
-      await screen.findByText("خصومات مقترحة", undefined, { timeout: 5000 }),
+      await screen.findByText("خصم مقترح", undefined, { timeout: 5000 }),
     ).toBeInTheDocument();
-    const suggestion = screen.getByRole("checkbox", { name: /خصم الأخ/ });
-    expect(suggestion).not.toBeChecked();
     expect(screen.getByLabelText(/^مبلغ الرسوم الدراسية/)).not.toHaveValue("");
-
-    await user.click(suggestion);
-    await user.click(screen.getByRole("button", { name: "حفظ الرسوم" }));
+    expect(
+      screen.getByRole("heading", { name: "مواعيد الدفع" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "تطبيق الخصم" }));
+    expect(screen.getByRole("button", { name: /مطبّق، إلغاء/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(screen.getByRole("button", { name: "حفظ التسجيل" }));
     await waitFor(
       () => expect(router.state.location.pathname).toMatch(/^\/students\//),
       { timeout: 5000 },
@@ -198,7 +214,7 @@ describe("<RegisterStudentSheet>", () => {
     const studentId = router.state.location.pathname.split("/")[2];
     const charges = seed.db.charges.filter((c) => c.studentId === studentId);
     expect(charges.length).toBeGreaterThan(0);
-    expect(charges.every((c) => c.familyAccountId === family?.id)).toBe(true);
+    expect(charges.every((c) => c.familyAccountId === family.id)).toBe(true);
     expect(
       seed.db.chargeAdjustments.some(
         (a) => a.kind === "sibling" && charges.some((c) => c.id === a.chargeId),
@@ -206,45 +222,89 @@ describe("<RegisterStudentSheet>", () => {
     ).toBe(true);
   }, 40000);
 
+  it("searches by name instead, with the same results", async () => {
+    const guardian = seed.db.guardians.find(
+      (g) => g.id === seed.db.familyAccounts[0]?.guardianId,
+    );
+    if (!guardian) throw new Error("no guardian");
+    const { user } = renderSheet();
+    await user.click(
+      await screen.findByRole("button", { name: "البحث بالاسم بدلاً من ذلك" }),
+    );
+    await user.type(screen.getByLabelText("اسم ولي الأمر"), guardian.fullName);
+    expect(
+      await screen.findByRole(
+        "button",
+        { name: new RegExp(`^متابعة مع`) },
+        { timeout: 4000 },
+      ),
+    ).toBeInTheDocument();
+  }, 30000);
+
+  it("keeps everything typed when the save fails, and leads to the step to fix", async () => {
+    const place = femaleSection();
+    const { user } = renderSheet();
+    await newGuardian(user, "سامي علي الغامدي", "0501112244");
+    await fillStudent(user, "ليان سامي الغامدي");
+    await placeIn(user, place);
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+    await screen.findByRole("region", { name: "ملخص التسجيل" });
+    // Meanwhile someone else registers a guardian with that number.
+    const other = seed.db.guardians[0];
+    if (!other) throw new Error("no guardian");
+    seed.db.guardians.push({
+      ...other,
+      id: crypto.randomUUID(),
+      phone: "+966501112244",
+    });
+    const students = seed.db.students.length;
+    await user.click(screen.getByRole("button", { name: "حفظ التسجيل" }));
+    expect(
+      await screen.findByText("لم يُحفظ التسجيل، وكل ما أدخلته باقٍ"),
+    ).toBeInTheDocument();
+    expect(seed.db.students).toHaveLength(students);
+    await user.click(
+      screen.getByRole("button", { name: "الانتقال إلى «ولي الأمر»" }),
+    );
+    expect(await screen.findByLabelText(/اسم ولي الأمر الكامل/)).toHaveValue(
+      "سامي علي الغامدي",
+    );
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+    expect(await screen.findByLabelText(/الاسم الأول/)).toHaveValue("ليان");
+  }, 40000);
+
+  it("«إضافة ابن» starts at the student with the payer known", async () => {
+    const family = seed.db.familyAccounts.find(
+      (f) => f.id === seed.scenarios.families.threeKids,
+    );
+    const guardian = seed.db.guardians.find((g) => g.id === family?.guardianId);
+    if (!guardian) throw new Error("no guardian");
+    renderSheet(guardian.id);
+    expect(await screen.findByLabelText(/الاسم الأول/)).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(
+      "الطالب والصف",
+    );
+  }, 20000);
+
   it("asks before closing with unsaved edits", async () => {
     const { user } = renderSheet();
-    await user.type(await screen.findByLabelText(/الاسم الأول/), "ل");
+    await user.type(
+      await screen.findByLabelText("رقم هاتف ولي الأمر"),
+      "0501112255",
+    );
+    await user.type(
+      await screen.findByLabelText(/اسم ولي الأمر الكامل/, undefined, {
+        timeout: 4000,
+      }),
+      "س",
+    );
     await user.click(screen.getByRole("button", { name: "إلغاء" }));
     expect(await screen.findByText("تجاهل التعديلات؟")).toBeInTheDocument();
   });
 
-  it("shows the existing guardian when the phone is already registered", async () => {
-    const existing = seed.db.guardians.find((g) => g.phone.startsWith("+966"));
-    if (!existing) throw new Error("no guardian");
-    const local = `0${existing.phone.slice(4)}`;
-    const arabic = local.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)] ?? d);
-    const { user } = renderSheet();
-    await fillStudent(user, "ليان محمد الحربي");
-    await user.click(await screen.findByRole("tab", { name: /ولي أمر جديد/ }));
-    await user.type(screen.getByLabelText(/اسم ولي الأمر/), "اسم آخر");
-    await user.type(screen.getByLabelText(/^رقم الهاتف/), arabic);
-
-    expect(
-      await screen.findByText("يوجد ولي أمر مسجل بهذا الرقم", undefined, {
-        timeout: 4000,
-      }),
-    ).toBeInTheDocument();
-    // Adding a duplicate needs the explicit "continue as new" confirmation.
-    expect(
-      screen.getByRole("button", { name: "إضافة ولي الأمر" }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole("button", {
-        name: new RegExp(`ربط ${existing.fullName}`),
-      }),
-    ).toBeInTheDocument();
-  }, 30000);
-
   it("keeps the number as typed in Western digits", async () => {
     const { user } = renderSheet();
-    await fillStudent(user, "ليان محمد الحربي");
-    await user.click(await screen.findByRole("tab", { name: /ولي أمر جديد/ }));
-    const phone = screen.getByLabelText(/^رقم الهاتف/);
+    const phone = await screen.findByLabelText("رقم هاتف ولي الأمر");
     await user.type(phone, "٠٥٠١٢٣٤٥٦٧");
     expect(phone).toHaveValue("0501234567");
     expect(phone).toHaveAttribute("dir", "ltr");

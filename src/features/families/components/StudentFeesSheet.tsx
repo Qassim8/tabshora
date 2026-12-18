@@ -24,9 +24,7 @@ function Loaded({
       onOpenChange={onOpenChange}
       size="lg"
       title={title}
-      description={
-        draft.guardianName ? `حساب أسرة ${draft.guardianName}` : undefined
-      }
+      description={draft.guardianName ? `على ${draft.guardianName}` : undefined}
       form={form}
       onSubmit={async (v) => {
         await save.mutateAsync(toInput(v));

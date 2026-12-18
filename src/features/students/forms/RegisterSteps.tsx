@@ -1,21 +1,13 @@
-import { useMemo } from "react";
-import {
-  useFieldArray,
-  useFormContext,
-  useWatch,
-  type FieldErrors,
-} from "react-hook-form";
+import type { ReactNode } from "react";
+import { useFormContext, useWatch } from "react-hook-form";
 import { Link } from "react-router";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DateInput } from "@/components/ui/date-input";
 import { FormField } from "@/components/ui/form-field";
 import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { PhoneInput } from "@/components/ui/phone-input";
-import { KeyValueList } from "@/components/ui/key-value-list";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
-import { PhoneText } from "@/components/ui/phone-text";
-import { RadioGroup } from "@/components/ui/radio-group";
 import {
   Select,
   SelectContent,
@@ -30,40 +22,37 @@ import {
   useSections,
   useStages,
 } from "@/hooks/queries";
-import { formatDateAr } from "@/shared/dates";
-import { genderLabels, guardianRelationLabels } from "@/shared/labels";
+import { genderLabels } from "@/shared/labels";
 import { capacityState, genderPlacementProblem } from "@/shared/placement";
 import { deriveFullName } from "@/shared/names";
 import { NameFields } from "./NameFields";
 import { nameValuesToParts } from "./nameValues";
-import { normalizePhone } from "@/shared/phone";
-import { hasSensitiveContent } from "@/shared/schemas";
 import { IdentityFields } from "./IdentityFields";
 import { FormPhotoField } from "./PhotoField";
 import { SensitiveFields } from "./SensitiveFields";
-import { valuesToSensitive } from "./sensitiveValues";
 import type {
   Branch,
   CountryCode,
   GenderPolicy,
-  IsoDate,
   SectionListItem,
 } from "@/shared/schemas";
-import { GuardianEntryCard } from "./GuardianEntryCard";
-import { GuardianPicker } from "./GuardianPicker";
-import { MAX_GUARDIANS, type GuardianEntry } from "./guardianEntry";
+import type { GuardianEntry } from "./guardianEntry";
 import type { RegisterFormInput } from "./registerSchema";
 
-/* ---------- step 1: the student ---------- */
+/* ---------- step 2: the student and their class ---------- */
 
 export function StepStudent({
   canSensitive,
   canIdentity,
   residenceCountry,
+  branch,
+  yearName,
 }: {
   canSensitive: boolean;
   canIdentity: boolean;
   residenceCountry: CountryCode;
+  branch: Branch | undefined;
+  yearName: string;
 }) {
   const { control } = useFormContext<RegisterFormInput>();
   const [firstName, fatherName, grandfatherName, familyName, birthDate] =
@@ -88,12 +77,6 @@ export function StepStudent({
   return (
     <div className="grid gap-5">
       <NameFields autoFocus />
-      <fieldset className="grid gap-3">
-        <legend className="mb-1 text-small font-medium">
-          صورة الطالب <span className="text-muted-foreground">(اختيارية)</span>
-        </legend>
-        <FormPhotoField />
-      </fieldset>
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField
           control={control}
@@ -133,40 +116,46 @@ export function StepStudent({
           )}
         />
       </div>
-      <FormField
-        control={control}
-        name="phone"
-        label="هاتف الطالب"
-        hint="اختياري"
-        render={({ field, a11y }) => (
-          <PhoneInput {...field} {...a11y} className="sm:max-w-64" />
-        )}
-      />
+
       {dup.data && dup.data.matches.length > 0 && (
-        <Notice tone="warning" title="قد يكون الطالب مسجلاً من قبل">
-          <p>يوجد طالب بالاسم وتاريخ الميلاد نفسيهما:</p>
-          <ul className="list-disc ps-5">
-            {dup.data.matches.map((m) => (
-              <li key={m.id}>
-                <Link
-                  to={`/students/${m.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium underline"
-                >
-                  {m.fullName}
-                </Link>{" "}
-                <span className="tabular text-muted-foreground">
-                  ({m.studentNumber}
-                  {m.branchName ? `، ${m.branchName}` : ""})
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-muted-foreground">
-            يمكنك المتابعة إن كان طالباً مختلفاً؛ سنطلب منك تأكيد ذلك قبل الحفظ.
-          </p>
-        </Notice>
+        <FormField
+          control={control}
+          name="confirmDuplicateStudent"
+          label="تأكيد"
+          render={({ field }) => (
+            <Notice tone="warning" title="قد يكون الطالب مسجلاً من قبل">
+              <p>يوجد طالب بالاسم وتاريخ الميلاد نفسيهما:</p>
+              <ul className="list-disc ps-5">
+                {dup.data.matches.map((m) => (
+                  <li key={m.id}>
+                    <Link
+                      to={`/students/${m.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium underline"
+                    >
+                      {m.fullName}
+                    </Link>{" "}
+                    <span className="tabular text-muted-foreground">
+                      ({m.studentNumber}
+                      {m.branchName ? `، ${m.branchName}` : ""})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="confirm-dup-student"
+                  checked={field.value}
+                  onCheckedChange={(c) => field.onChange(c === true)}
+                />
+                <Label htmlFor="confirm-dup-student">
+                  أؤكد أنه طالب مختلف وأريد المتابعة
+                </Label>
+              </div>
+            </Notice>
+          )}
+        />
       )}
       {dup.data && dup.data.hiddenCount > 0 && (
         <Notice tone="warning" title="يوجد طالب بالبيانات نفسها في فرع آخر">
@@ -175,140 +164,64 @@ export function StepStudent({
           </p>
         </Notice>
       )}
-      <FormField
-        control={control}
-        name="notes"
-        label="ملاحظات عامة"
-        hint="ملاحظات إدارية عادية. البيانات الصحية والخاصة تُكتب أدناه."
-        render={({ field, a11y }) => <Textarea {...field} {...a11y} rows={2} />}
-      />
-      {canSensitive && (
-        <CollapsibleSection
-          title="معلومات صحية وملاحظات خاصة"
-          description="اختيارية. تظهر فقط للمخولين. مثل: حساسية، مرض مزمن، أدوية، قيود استلام الطالب."
-        >
-          <SensitiveFields />
-        </CollapsibleSection>
-      )}
-      {canIdentity && (
-        <CollapsibleSection
-          title="بيانات الهوية"
-          description="اختيارية ولا تمنع التسجيل. تظهر فقط للمخولين، ويمكن إكمالها لاحقاً من ملف الطالب."
-        >
-          <IdentityFields residenceCountry={residenceCountry} />
-        </CollapsibleSection>
-      )}
+
+      <StepPlacement branch={branch} yearName={yearName} />
+
+      <fieldset className="grid gap-3">
+        <legend className="mb-1 text-small font-medium">
+          صورة الطالب <span className="text-muted-foreground">(اختيارية)</span>
+        </legend>
+        <FormPhotoField />
+      </fieldset>
+
+      <CollapsibleSection
+        title="معلومات إضافية (اختياري)"
+        description="هاتف الطالب، ملاحظات، الهوية، الصحة. يمكن إكمالها لاحقاً من ملف الطالب."
+      >
+        <div className="grid gap-6">
+          <FormField
+            control={control}
+            name="phone"
+            label="هاتف الطالب"
+            render={({ field, a11y }) => (
+              <PhoneInput {...field} {...a11y} className="sm:max-w-64" />
+            )}
+          />
+          <FormField
+            control={control}
+            name="notes"
+            label="ملاحظات عامة"
+            hint="ملاحظات إدارية عادية. البيانات الصحية والخاصة تُكتب في قسمها."
+            render={({ field, a11y }) => (
+              <Textarea {...field} {...a11y} rows={2} />
+            )}
+          />
+          {canIdentity && (
+            <section className="grid gap-3">
+              <h3 className="font-semibold">بيانات الهوية</h3>
+              <p className="text-caption text-muted-foreground">
+                لا تمنع التسجيل، وتظهر فقط للمخولين.
+              </p>
+              <IdentityFields residenceCountry={residenceCountry} />
+            </section>
+          )}
+          {canSensitive && (
+            <section className="grid gap-3">
+              <h3 className="font-semibold">معلومات صحية وملاحظات خاصة</h3>
+              <p className="text-caption text-muted-foreground">
+                تظهر فقط للمخولين. مثل: حساسية، مرض مزمن، أدوية، قيود استلام
+                الطالب.
+              </p>
+              <SensitiveFields />
+            </section>
+          )}
+        </div>
+      </CollapsibleSection>
     </div>
   );
 }
 
-/* ---------- step 2: guardians ---------- */
-
-export function StepGuardians() {
-  const {
-    control,
-    setValue,
-    formState: { errors },
-  } = useFormContext<RegisterFormInput>();
-  const { fields, append, remove } = useFieldArray({
-    control,
-    name: "guardians",
-    keyName: "rhfId",
-  });
-  const entries = useWatch({ control, name: "guardians" });
-
-  const payerKey = entries.find((e) => e.isPayer)?.key ?? "";
-  const setPayer = (key: string) =>
-    entries.forEach((e, i) =>
-      setValue(`guardians.${i}.isPayer`, e.key === key, { shouldDirty: true }),
-    );
-
-  const excludeIds = useMemo(
-    () => new Set(entries.flatMap((e) => (e.guardianId ? [e.guardianId] : []))),
-    [entries],
-  );
-  const excludePhones = useMemo(
-    () =>
-      new Set(
-        entries.flatMap((e) => {
-          const p = normalizePhone(e.phone);
-          return p ? [p] : [];
-        }),
-      ),
-    [entries],
-  );
-  const rootMessage = (errors.guardians as FieldErrors | undefined)?.message;
-  const message =
-    typeof rootMessage === "string"
-      ? rootMessage
-      : errors.guardians?.root?.message;
-
-  return (
-    <div className="grid gap-5">
-      <p className="text-small text-muted-foreground">
-        ابحث أولاً عن ولي الأمر برقم هاتفه: إن كان لديه أبناء مسجلون فاربطه ولا
-        تنشئ سجلاً جديداً. يلزم ولي أمر واحد على الأقل، وولي أمر واحد فقط يُحدَّد
-        كدافع للرسوم.
-      </p>
-
-      {entries.length > 0 && (
-        <RadioGroup
-          value={payerKey}
-          onValueChange={setPayer}
-          aria-label="الدافع للرسوم"
-        >
-          <ul className="grid gap-3">
-            {fields.map((f, i) => {
-              const entry = entries[i];
-              if (!entry) return null;
-              return (
-                <GuardianEntryCard
-                  key={f.rhfId}
-                  index={i}
-                  entry={entry}
-                  onRemove={() => {
-                    const wasPayer = entry.isPayer;
-                    remove(i);
-                    // The payer left: the first remaining guardian takes over.
-                    if (wasPayer) {
-                      const rest = entries.filter((_, j) => j !== i);
-                      rest.forEach((_, j) =>
-                        setValue(`guardians.${j}.isPayer`, j === 0),
-                      );
-                    }
-                  }}
-                />
-              );
-            })}
-          </ul>
-        </RadioGroup>
-      )}
-
-      {message && (
-        <p role="alert" className="text-caption font-medium text-destructive">
-          {message}
-        </p>
-      )}
-
-      {entries.length < MAX_GUARDIANS ? (
-        <GuardianPicker
-          excludeIds={excludeIds}
-          excludePhones={excludePhones}
-          isFirst={entries.length === 0}
-          makePayer={entries.length === 0}
-          relationFor={(which) => (which === "first" ? "father" : "mother")}
-          onAdd={(entry: GuardianEntry) =>
-            append(entry, { shouldFocus: false })
-          }
-        />
-      ) : (
-        <Notice tone="info">بلغت الحد الأقصى لأولياء الأمور.</Notice>
-      )}
-    </div>
-  );
-}
-
-/* ---------- step 3: placement ---------- */
+/* ---------- the class (inside step 2) ---------- */
 
 type PlacementProps = {
   branch: Branch | undefined;
@@ -338,16 +251,9 @@ export function StepPlacement({ branch, yearName }: PlacementProps) {
 
   return (
     <div className="grid gap-5">
-      <KeyValueList
-        columns={2}
-        items={[
-          { label: "الفرع", value: branch?.name },
-          { label: "العام الدراسي", value: yearName },
-        ]}
-      />
-      <p className="text-caption text-muted-foreground">
-        الفرع والعام يأتيان من شريط السياق أعلى الصفحة. لتسجيل طالب في فرع آخر
-        غيّر الفرع أولاً.
+      <p className="text-small text-muted-foreground">
+        الصف في {branch?.name ?? "الفرع المحدد"}، العام {yearName}. لتسجيله في
+        فرع آخر غيّر الفرع من أعلى الصفحة.
       </p>
 
       <div className="grid gap-5 sm:grid-cols-3">
@@ -493,27 +399,19 @@ export function SectionStatus({ section }: { section: SectionListItem }) {
   );
 }
 
-/* ---------- step 4: review ---------- */
+/* ---------- step 3: the summary above the save button ---------- */
 
-type ReviewProps = {
-  branch: Branch | undefined;
-  yearName: string;
-  sections: readonly SectionListItem[];
-  canSensitive: boolean;
-  /** After the save the new student would match itself; stop warning. */
-  saved?: boolean;
-};
-
-export function StepReview({
-  branch,
-  yearName,
+export function RegisterSummary({
   sections,
-  canSensitive,
-  saved = false,
-}: ReviewProps) {
+  fees,
+}: {
+  sections: readonly SectionListItem[];
+  /** The fees line ("المطلوب: …، مواعيد الدفع: 4"); null without fees. */
+  fees: ReactNode;
+}) {
   const { control } = useFormContext<RegisterFormInput>();
   const v = useWatch({ control });
-  const studentFullName = deriveFullName(
+  const name = deriveFullName(
     nameValuesToParts({
       firstName: v.firstName ?? "",
       fatherName: v.fatherName ?? "",
@@ -521,117 +419,27 @@ export function StepReview({
       familyName: v.familyName ?? "",
     }),
   );
-  const dup = useDuplicateStudentCheck({
-    fullName: studentFullName,
-    birthDate: (v.birthDate ?? "") as IsoDate | "",
-  });
   const section = sections.find((s) => s.id === v.sectionId);
   const guardians = (v.guardians ?? []) as GuardianEntry[];
-  const hasDuplicate = !saved && (dup.data?.matches.length ?? 0) > 0;
-  const sensitiveFilled =
-    canSensitive &&
-    hasSensitiveContent(
-      valuesToSensitive({
-        allergies: v.allergies ?? "",
-        chronicConditions: v.chronicConditions ?? "",
-        medications: v.medications ?? "",
-        pickupRestrictions: (v.pickupRestrictions ?? []).map((r) => ({
-          personName: r.personName ?? "",
-          reason: r.reason ?? "",
-        })),
-        otherNotes: v.otherNotes ?? "",
-      }),
-    );
-
+  const payer = guardians.find((g) => g.isPayer);
   return (
-    <div className="grid gap-6">
-      <section className="grid gap-3">
-        <h3 className="text-body font-semibold">بيانات الطالب</h3>
-        <KeyValueList
-          items={[
-            { label: "الاسم", value: studentFullName },
-            { label: "الجنس", value: v.gender ? genderLabels[v.gender] : null },
-            {
-              label: "تاريخ الميلاد",
-              value: v.birthDate ? formatDateAr(v.birthDate) : null,
-            },
-            {
-              label: "هاتف الطالب",
-              value: v.phone ? <PhoneText value={v.phone} /> : null,
-            },
-            { label: "ملاحظات", value: v.notes, wide: true },
-            ...(sensitiveFilled
-              ? [{ label: "بيانات حساسة", value: "ستُحفظ مع الملف", wide: true }]
-              : []),
-          ]}
-        />
-      </section>
-
-      <section className="grid gap-3">
-        <h3 className="text-body font-semibold">أولياء الأمور</h3>
-        <ul className="grid gap-2">
-          {guardians.map((g) => (
-            <li
-              key={g.key}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2"
-            >
-              <span>
-                {g.fullName}{" "}
-                <span className="text-muted-foreground">
-                  ({guardianRelationLabels[g.relation]}
-                  {g.isPayer ? "، الدافع للرسوم" : ""})
-                </span>
-              </span>
-              <PhoneText value={g.phone} className="text-muted-foreground" />
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="grid gap-3">
-        <h3 className="text-body font-semibold">التسجيل</h3>
-        <KeyValueList
-          items={[
-            { label: "الفرع", value: branch?.name },
-            { label: "العام الدراسي", value: yearName },
-            {
-              label: "الصف والشعبة",
-              value: section ? `${section.gradeName} - ${section.name}` : null,
-            },
-            {
-              label: "تاريخ البدء",
-              value: v.startDate ? formatDateAr(v.startDate) : null,
-            },
-          ]}
-        />
-        {section && <SectionStatus section={section} />}
-      </section>
-
-      {hasDuplicate && (
-        <FormField
-          control={control}
-          name="confirmDuplicateStudent"
-          label="تأكيد"
-          render={({ field }) => (
-            <Notice tone="warning" title="قد يكون الطالب مسجلاً من قبل">
-              <p>
-                يوجد طالب بالاسم وتاريخ الميلاد نفسيهما:{" "}
-                {dup.data?.matches.map((m) => m.fullName).join("، ")}
-              </p>
-              <div className="flex items-center gap-2 pt-1">
-                <Checkbox
-                  id="confirm-dup-student"
-                  checked={field.value}
-                  onCheckedChange={(c) => field.onChange(c === true)}
-                />
-                <Label htmlFor="confirm-dup-student">
-                  أؤكد أنه طالب مختلف وأريد المتابعة
-                </Label>
-              </div>
-            </Notice>
-          )}
-        />
-      )}
-    </div>
+    <section
+      aria-label="ملخص التسجيل"
+      className="grid gap-2 rounded-xl bg-muted/50 p-4 text-small"
+    >
+      <h3 className="text-base font-semibold">قبل الحفظ</h3>
+      <ul className="grid gap-1">
+        <li>
+          الطالب: <span className="font-medium">{name || "—"}</span>
+          {section && ` (${section.gradeName} - ${section.name})`}
+        </li>
+        <li>
+          ولي الأمر الدافع:{" "}
+          <span className="font-medium">{payer?.fullName ?? "—"}</span>
+          {payer?.mode === "new" && " (جديد)"}
+        </li>
+        {fees && <li>{fees}</li>}
+      </ul>
+    </section>
   );
 }

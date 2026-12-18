@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AppError } from "@/shared/errors";
 import { GuardianEntry, MAX_GUARDIANS } from "./guardianEntry";
 import {
   Gender,
@@ -114,6 +115,7 @@ export type RegisterFormValues = z.output<
 
 /** Fields validated when leaving each step. */
 export const STEP_FIELDS: readonly (readonly (keyof RegisterFormInput)[])[] = [
+  ["guardians"],
   [
     ...NAME_FIELDS,
     "gender",
@@ -122,11 +124,52 @@ export const STEP_FIELDS: readonly (readonly (keyof RegisterFormInput)[])[] = [
     "notes",
     "pickupRestrictions",
     ...IDENTITY_NAMES,
+    "sectionId",
+    "startDate",
   ],
-  ["guardians"],
-  ["sectionId", "startDate"],
   [],
 ];
+
+export const REGISTER_STEP_TITLES = [
+  "ولي الأمر",
+  "الطالب والصف",
+  "الرسوم والحفظ",
+] as const;
+
+/**
+ * Which step a failed save sends the user back to (DEC-028): the fees step
+ * says so; guardian problems go to step 1; the student and class to step 2.
+ */
+export function stepOfSaveError(error: unknown): {
+  step: 0 | 1 | 2;
+  message: string;
+} {
+  const message =
+    error instanceof Error ? error.message : "لم يُحفظ التسجيل. أعد المحاولة.";
+  const details: unknown =
+    error instanceof AppError ? error.details : undefined;
+  const rec =
+    typeof details === "object" && details !== null
+      ? (details as Record<string, unknown>)
+      : {};
+  if (rec.step === "fees") return { step: 2, message };
+  const paths = Array.isArray(details)
+    ? details.flatMap((d: unknown) =>
+        typeof d === "object" &&
+        d !== null &&
+        Array.isArray((d as { path?: unknown }).path)
+          ? [String((d as { path: unknown[] }).path[0])]
+          : [],
+      )
+    : [];
+  if (
+    paths.includes("guardians") ||
+    "guardianId" in rec ||
+    /ولي (ال)?أمر|الهاتف/.test(message)
+  )
+    return { step: 0, message };
+  return { step: 1, message };
+}
 
 export function toRegisterInput(
   v: RegisterFormValues,

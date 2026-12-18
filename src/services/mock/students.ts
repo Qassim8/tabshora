@@ -4,6 +4,7 @@ import type {
   GuardianChild,
   GuardianDetail,
   GuardianListItem,
+  GuardianLookup,
   Id,
   IdentityExportRow,
   IdentityReport,
@@ -657,6 +658,63 @@ export function mockStudents(k: Kernel): StudentsRepository {
           )
           .slice(0, 20)
           .map(shapeGuardian);
+      }),
+
+    lookupGuardians: (query) =>
+      k.run((): GuardianLookup[] => {
+        const f = k.access("view", "guardians");
+        if (query.trim().length < 2) return [];
+        const db = k.db();
+        const studentsF = accessFilter(f.actor.grants, "view", "students");
+        return db.guardians
+          .filter(
+            (g) =>
+              guardianReachable(g.id, f) &&
+              textOrPhone(query, [g.phone, g.altPhone], g.fullName),
+          )
+          .slice(0, 8)
+          .map((g) => {
+            const links = db.studentGuardians.filter(
+              (l) => l.guardianId === g.id && visible(l.studentId, studentsF),
+            );
+            const counts = new Map<GuardianLookup["relation"], number>();
+            for (const l of links)
+              counts.set(l.relation, (counts.get(l.relation) ?? 0) + 1);
+            const relation =
+              [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ??
+              "father";
+            const isPayer = links.some((l) => l.isPayer);
+            const payerIds = new Set(
+              links.flatMap((l) =>
+                db.studentGuardians
+                  .filter((p) => p.studentId === l.studentId && p.isPayer)
+                  .map((p) => p.guardianId),
+              ),
+            );
+            const payerId =
+              !isPayer && payerIds.size === 1 ? [...payerIds][0] : undefined;
+            const payer = db.guardians.find((x) => x.id === payerId);
+            return {
+              guardian: shapeGuardian(g),
+              relation,
+              isPayer,
+              payer: payer
+                ? { id: payer.id, fullName: payer.fullName, phone: payer.phone }
+                : null,
+              children: childrenOf(g.id, studentsF).map((c) => {
+                const enr = activeEnrollment(db, c.id);
+                const section = db.sections.find(
+                  (s) => s.id === enr?.sectionId,
+                );
+                return {
+                  ...c,
+                  gradeName:
+                    db.grades.find((x) => x.id === section?.gradeId)?.name ??
+                    null,
+                };
+              }),
+            };
+          });
       }),
 
     checkGuardianPhone: (phone, branchId) =>

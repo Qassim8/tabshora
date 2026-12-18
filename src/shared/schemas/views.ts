@@ -130,6 +130,24 @@ export const GuardianPhoneCheck = z.object({
 });
 export type GuardianPhoneCheck = z.infer<typeof GuardianPhoneCheck>;
 
+/**
+ * Step 1 of registration (DEC-028): a guardian found by phone or name, their
+ * children and who pays for them (the new child joins that payer).
+ */
+export const GuardianLookup = z.object({
+  guardian: Guardian,
+  /** Their usual relation to their children (father, mother…). */
+  relation: StudentGuardian.shape.relation,
+  /** Pays for at least one child. */
+  isPayer: z.boolean(),
+  /** The children's payer when it is someone else (one payer only). */
+  payer: z
+    .object({ id: Id, fullName: z.string(), phone: z.string() })
+    .nullable(),
+  children: z.array(ChildRef.extend({ gradeName: z.string().nullable() })),
+});
+export type GuardianLookup = z.infer<typeof GuardianLookup>;
+
 export const DuplicateStudentCheck = z.object({
   matches: z.array(
     ChildRef.extend({ birthDate: IsoDate, branchName: z.string().nullable() }),

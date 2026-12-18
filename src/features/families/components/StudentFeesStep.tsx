@@ -66,8 +66,8 @@ function Loaded({
           {header}
           <StudentFeesFields draft={draft} form={form} />
           <p className="text-caption text-muted-foreground">
-            «تخطي الآن» يترك الطالب بلا رسوم؛ تُحدَّد لاحقاً من ملفه أو بتطبيق قائمة
-            الأسعار.
+            «تخطي الآن» يترك الطالب بلا رسوم؛ تُحدَّد لاحقاً من ملفه أو بتطبيق أسعار
+            الصفوف.
           </p>
           <FormRootError />
         </Form>

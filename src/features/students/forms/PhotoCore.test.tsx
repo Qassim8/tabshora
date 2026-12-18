@@ -59,7 +59,14 @@ function renderUi(element: React.ReactNode) {
 describe("the student photo is core, not identity", () => {
   it("is offered in registration with the identity module off", async () => {
     expect(seed.db.school.enabledModules).not.toContain("identity");
-    renderUi(<RegisterStudentSheet open onOpenChange={() => undefined} />);
+    // The photo sits in step 2 (the student): start there with a known payer.
+    renderUi(
+      <RegisterStudentSheet
+        open
+        onOpenChange={() => undefined}
+        payerGuardianId={seed.db.familyAccounts[0]?.guardianId ?? null}
+      />,
+    );
     expect(
       await screen.findByRole("button", { name: "رفع صورة" }),
     ).toBeInTheDocument();
@@ -79,14 +86,19 @@ describe("the student photo is core, not identity", () => {
     );
     if (!student) throw new Error("no student");
     const user = renderUi(
-      <EditStudentSheet studentId={student.id} onOpenChange={() => undefined} />,
+      <EditStudentSheet
+        studentId={student.id}
+        onOpenChange={() => undefined}
+      />,
     );
     await screen.findByRole("button", { name: "رفع صورة" });
     await user.upload(
       screen.getByLabelText("اختيار ملف الصورة"),
       new File(["png"], "me.png", { type: "image/png" }),
     );
-    await user.click(await screen.findByRole("button", { name: "اعتماد القص" }));
+    await user.click(
+      await screen.findByRole("button", { name: "اعتماد القص" }),
+    );
     await screen.findByRole("button", { name: "تغيير الصورة" });
     await user.click(screen.getByRole("button", { name: /^حفظ/ }));
 

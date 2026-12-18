@@ -861,3 +861,33 @@ describe("register with fees in one step (DEC-028)", () => {
     expect(db.guardians).toHaveLength(guardians);
   });
 });
+
+describe("guardian lookup for registration (DEC-028)", () => {
+  it("finds a mother by phone and names the children's payer", async () => {
+    as("financeAffairs");
+    const link = db.studentGuardians.find(
+      (l) => l.relation === "mother" && !l.isPayer,
+    );
+    const mother = db.guardians.find((g) => g.id === link?.guardianId);
+    const payerLink = db.studentGuardians.find(
+      (l) => l.studentId === link?.studentId && l.isPayer,
+    );
+    if (!mother || !payerLink) throw new Error("seed: no non-payer mother");
+    const [hit] = await svc.students.lookupGuardians(mother.phone.slice(-7));
+    expect(hit?.guardian.id).toBe(mother.id);
+    expect(hit?.relation).toBe("mother");
+    expect(hit?.isPayer).toBe(false);
+    expect(hit?.payer?.id).toBe(payerLink.guardianId);
+    expect(hit?.children.map((c) => c.id)).toContain(link?.studentId);
+  });
+
+  it("marks a payer as such, without another payer", async () => {
+    as("financeAffairs");
+    const link = db.studentGuardians.find((l) => l.isPayer);
+    const g = db.guardians.find((x) => x.id === link?.guardianId);
+    const res = await svc.students.lookupGuardians(g?.fullName ?? "-");
+    const hit = res.find((r) => r.guardian.id === g?.id);
+    expect(hit?.isPayer).toBe(true);
+    expect(hit?.payer).toBeNull();
+  });
+});

@@ -2,11 +2,19 @@ import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import {
+  comingDates,
+  presetAmount,
+  rescheduleRemaining,
+  suggestSchedule,
+} from "@/shared/finance";
 import { siblingPositionText } from "@/shared/labels";
-import type {
-  DiscountPreset,
-  StudentFeesDraft,
-  StudentFeesInput,
+import {
+  ScheduleLine,
+  type DiscountPreset,
+  type RegistrationFeesInput,
+  type StudentFeesDraft,
+  type StudentFeesInput,
 } from "@/shared/schemas";
 
 const FeesForm = z
@@ -23,7 +31,8 @@ const FeesForm = z
       }),
     ),
     acceptedPresetIds: z.array(z.string()),
-    schedule: z.enum(["default", "redistribute", "keep"]),
+    /** The payment dates as edited here; null = proposed from the fees. */
+    customLines: z.array(ScheduleLine).nullable(),
   })
   .superRefine((v, ctx) => {
     v.items.forEach((item, i) => {
@@ -31,7 +40,7 @@ const FeesForm = z
         ctx.addIssue({
           code: "custom",
           path: ["items", i, "amountMinor"],
-          message: "أدخل المبلغ",
+          message: "اكتب المبلغ، أو أزل علامة الاختيار عن هذه الرسوم",
         });
     });
   });
@@ -52,11 +61,80 @@ export const suggestionsOf = (draft: StudentFeesDraft) =>
     .map((id) => draft.presets.find((p) => p.id === id))
     .filter((p): p is DiscountPreset => p !== undefined);
 
+type FeesValuesLike = Pick<FeesFormValues, "items" | "acceptedPresetIds">;
+
+/** What this student will owe for the year: the chosen fees after the discount. */
+export function studentNetOf(v: FeesValuesLike, draft: StudentFeesDraft) {
+  const gross = v.items
+    .filter((i) => i.included)
+    .reduce((s, i) => s + (i.amountMinor ?? 0), 0);
+  const target = targetItem(v.items);
+  const discount =
+    target && draft.canGrantDiscount
+      ? suggestionsOf(draft)
+          .filter((p) => v.acceptedPresetIds.includes(p.id))
+          .reduce((s, p) => s + presetAmount(p, target.amountMinor ?? 0), 0)
+      : 0;
+  return {
+    grossMinor: gross,
+    discountMinor: discount,
+    netMinor: gross + discount,
+  };
+}
+
+/** The payer's year once this student's fees are in (the family-wide dates). */
+export function payerYearOf(draft: StudentFeesDraft, studentNetMinor: number) {
+  const fam = draft.familySchedule;
+  return {
+    netMinor: (fam?.netMinor ?? 0) - draft.studentNetMinor + studentNetMinor,
+    paidMinor: fam?.paidMinor ?? 0,
+    current: fam?.lines ?? [],
+  };
+}
+
 /**
- * The fees form of one student: yearly items pre-filled from the price list
- * and editable (DEC-025), suggested discounts accepted or ignored, and what
- * happens to the family's schedule (DEC-026). `toInput` maps the values to
- * the service input.
+ * The payment dates proposed for the payer's year: their current dates with
+ * what is left spread over the coming ones; without dates yet, the school's
+ * default plan from the first due date.
+ */
+export function proposedLines(
+  draft: StudentFeesDraft,
+  studentNetMinor: number,
+): ScheduleLine[] {
+  const { netMinor, paidMinor, current } = payerYearOf(draft, studentNetMinor);
+  if (netMinor <= 0) return [];
+  if (current.length > 0)
+    return rescheduleRemaining(
+      current,
+      netMinor,
+      paidMinor,
+      comingDates(current, netMinor, paidMinor, draft.today),
+    );
+  const d = draft.defaultSchedule;
+  const plan = suggestSchedule(
+    Math.max(0, netMinor - paidMinor),
+    d.mode,
+    d.count,
+    d.intervalMonths,
+    draft.scheduleStart,
+  );
+  if (paidMinor <= 0 || plan.length === 0) return plan;
+  // Already paid something without dates: that part keeps a line today.
+  return [
+    { dueDate: draft.today, amountMinor: paidMinor, label: "ما دُفع" },
+    ...plan,
+  ];
+}
+
+/** The dates shown and saved: the edited ones, else the proposal. */
+export const linesOf = (v: FeesFormValues, draft: StudentFeesDraft) =>
+  v.customLines ?? proposedLines(draft, studentNetOf(v, draft).netMinor);
+
+/**
+ * The fees form of one student: yearly fees pre-filled from the grade prices
+ * and editable (DEC-025), suggested discounts accepted or ignored, and the
+ * payer's payment dates for the year (DEC-026/028). The same form serves the
+ * registration's fees step and the profile's fees sheet.
  */
 export function useStudentFeesForm(draft: StudentFeesDraft) {
   const defaults = useMemo<FeesFormValues>(
@@ -70,7 +148,7 @@ export function useStudentFeesForm(draft: StudentFeesDraft) {
         amountMinor: i.currentMinor ?? i.priceMinor,
       })),
       acceptedPresetIds: [],
-      schedule: draft.hasSchedule ? "redistribute" : "default",
+      customLines: null,
     }),
     [draft],
   );
@@ -78,15 +156,22 @@ export function useStudentFeesForm(draft: StudentFeesDraft) {
     resolver: zodResolver(FeesForm),
     defaultValues: defaults,
   });
-  const toInput = (v: FeesFormValues): StudentFeesInput => {
+
+  /** Without the student's ids (registration saves them together). */
+  const toFeesInput = (v: FeesFormValues): RegistrationFeesInput => {
     const chosen = v.items.filter((i) => i.included && i.amountMinor !== null);
-    if (chosen.length === 0) throw new Error("اختر بنداً واحداً على الأقل");
+    if (chosen.length === 0)
+      throw new Error("اختر نوع رسوم واحداً على الأقل واكتب مبلغه");
     const tgt = targetItem(v.items);
-    if (draft.studentId === null || draft.enrollmentId === null)
-      throw new Error("احفظ الطالب أولاً");
+    const net = studentNetOf(v, draft).netMinor;
+    const lines = linesOf(v, draft);
+    const { netMinor } = payerYearOf(draft, net);
+    if (lines.reduce((s, l) => s + l.amountMinor, 0) > netMinor)
+      throw new Error(
+        "مجموع مواعيد الدفع أكبر من المطلوب بعد تغيير الرسوم؛ اضغط «إعادة حساب المواعيد».",
+      );
+    const noDates = lines.length === 0 && !draft.hasSchedule;
     return {
-      studentId: draft.studentId,
-      enrollmentId: draft.enrollmentId,
       items: chosen.map((i) => ({
         feeItemId: i.feeItemId,
         amountMinor: i.amountMinor ?? 0,
@@ -105,9 +190,19 @@ export function useStudentFeesForm(draft: StudentFeesDraft) {
                 reason: `${p.name} (${siblingPositionText(draft.siblingOrder, draft.siblingOrderBy)})`,
               }))
           : [],
-      schedule: v.schedule,
-      scheduleLines: null,
+      schedule: noDates ? "default" : "keep",
+      scheduleLines: noDates ? null : lines,
     };
   };
-  return { form, toInput };
+
+  const toInput = (v: FeesFormValues): StudentFeesInput => {
+    if (draft.studentId === null || draft.enrollmentId === null)
+      throw new Error("احفظ الطالب أولاً");
+    return {
+      ...toFeesInput(v),
+      studentId: draft.studentId,
+      enrollmentId: draft.enrollmentId,
+    };
+  };
+  return { form, toInput, toFeesInput };
 }
