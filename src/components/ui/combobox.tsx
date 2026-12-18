@@ -21,6 +21,8 @@ type ComboboxOption = {
   label: string;
   description?: string;
   disabled?: boolean;
+  /** Options with the same group sit under one heading, in first-seen order. */
+  group?: string;
 };
 
 type ComboboxProps = Omit<
@@ -46,6 +48,16 @@ type ComboboxProps = Omit<
   emptyText?: string;
   clearable?: boolean;
 };
+
+/** Options by group heading ("" = none), keeping the given order. */
+function groupsOf(options: readonly ComboboxOption[]) {
+  const groups = new Map<string, ComboboxOption[]>();
+  for (const o of options) {
+    const key = o.group ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), o]);
+  }
+  return [...groups.entries()];
+}
 
 /** Searchable select (Popover + cmdk) with optional server-side search. */
 function Combobox({
@@ -152,32 +164,34 @@ function Combobox({
             ) : (
               <>
                 <CommandEmpty>{emptyText}</CommandEmpty>
-                <CommandGroup>
-                  {options.map((o) => (
-                    <CommandItem
-                      key={o.value}
-                      value={o.value}
-                      keywords={[o.label, o.description ?? ""]}
-                      disabled={o.disabled}
-                      onSelect={() => select(o)}
-                    >
-                      <CheckIcon
-                        className={cn(
-                          "size-4",
-                          o.value === value ? "opacity-100" : "opacity-0",
-                        )}
-                      />
-                      <span className="grid">
-                        <span>{o.label}</span>
-                        {o.description && (
-                          <span className="text-caption text-muted-foreground">
-                            {o.description}
-                          </span>
-                        )}
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
+                {groupsOf(options).map(([heading, items]) => (
+                  <CommandGroup key={heading} heading={heading || undefined}>
+                    {items.map((o) => (
+                      <CommandItem
+                        key={o.value}
+                        value={o.value}
+                        keywords={[o.label, o.description ?? "", o.group ?? ""]}
+                        disabled={o.disabled}
+                        onSelect={() => select(o)}
+                      >
+                        <CheckIcon
+                          className={cn(
+                            "size-4",
+                            o.value === value ? "opacity-100" : "opacity-0",
+                          )}
+                        />
+                        <span className="grid">
+                          <span>{o.label}</span>
+                          {o.description && (
+                            <span className="text-caption text-muted-foreground">
+                              {o.description}
+                            </span>
+                          )}
+                        </span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ))}
               </>
             )}
           </CommandList>

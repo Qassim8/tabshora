@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { Link } from "react-router";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Combobox } from "@/components/ui/combobox";
 import { DateInput } from "@/components/ui/date-input";
 import { FormField } from "@/components/ui/form-field";
 import { CollapsibleSection } from "@/components/ui/collapsible-section";
@@ -84,21 +86,29 @@ export function StepStudent({
           label="الجنس"
           required
           render={({ field, a11y }) => (
-            <Select
-              value={field.value ?? ""}
-              onValueChange={(v) => field.onChange(v)}
+            <div
+              role="radiogroup"
+              {...a11y}
+              className="grid grid-cols-2 gap-2"
             >
-              <SelectTrigger {...a11y} className="w-full">
-                <SelectValue placeholder="اختر" />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(genderLabels).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              {Object.entries(genderLabels).map(([value, label]) => (
+                <Button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={field.value === value}
+                  variant={field.value === value ? "secondary" : "outline"}
+                  className={
+                    field.value === value
+                      ? "border-primary text-primary"
+                      : undefined
+                  }
+                  onClick={() => field.onChange(value)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
           )}
         />
         <FormField
@@ -230,9 +240,9 @@ type PlacementProps = {
 
 export function StepPlacement({ branch, yearName }: PlacementProps) {
   const { control, setValue } = useFormContext<RegisterFormInput>();
-  const [stageId, gradeId, sectionId, gender] = useWatch({
+  const [gradeId, sectionId, gender] = useWatch({
     control,
-    name: ["stageId", "gradeId", "sectionId", "gender"],
+    name: ["gradeId", "sectionId", "gender"],
   });
   const stages = useStages();
   const grades = useGrades();
@@ -241,9 +251,18 @@ export function StepPlacement({ branch, yearName }: PlacementProps) {
   const stageOptions = (stages.data ?? [])
     .filter((s) => s.archivedAt === null)
     .sort((a, b) => a.order - b.order);
-  const gradeOptions = (grades.data ?? [])
-    .filter((g) => g.archivedAt === null && g.stageId === stageId)
-    .sort((a, b) => a.order - b.order);
+  // One list of grades under the stage headings; a stage with a single grade
+  // shows it directly (no heading), naming the stage beneath it.
+  const gradeChoices = stageOptions.flatMap((stage) => {
+    const own = (grades.data ?? [])
+      .filter((g) => g.archivedAt === null && g.stageId === stage.id)
+      .sort((a, b) => a.order - b.order);
+    return own.map((g) =>
+      own.length === 1
+        ? { value: g.id, label: g.name, description: stage.name }
+        : { value: g.id, label: g.name, group: stage.name },
+    );
+  });
   const sectionOptions = (sections.data?.items ?? [])
     .filter((s) => s.archivedAt === null && s.gradeId === gradeId)
     .sort((a, b) => a.name.localeCompare(b.name, "ar"));
@@ -257,35 +276,18 @@ export function StepPlacement({ branch, yearName }: PlacementProps) {
       </p>
 
       <div className="grid gap-5 sm:grid-cols-3">
-        <div className="grid content-start gap-2">
-          <Label htmlFor="reg-stage">المرحلة</Label>
-          <Select
-            value={stageId}
-            onValueChange={(v) => {
-              setValue("stageId", v);
-              setValue("gradeId", "");
-              setValue("sectionId", "");
-            }}
-          >
-            <SelectTrigger id="reg-stage" className="w-full">
-              <SelectValue placeholder="اختر المرحلة" />
-            </SelectTrigger>
-            <SelectContent>
-              {stageOptions.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {s.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid content-start gap-2">
+        <div className="grid content-start gap-2 sm:col-span-2">
           <Label htmlFor="reg-grade">الصف</Label>
-          <Select
-            value={gradeId}
-            disabled={!stageId}
-            onValueChange={(v) => {
-              setValue("gradeId", v);
+          <Combobox
+            id="reg-grade"
+            value={gradeId || null}
+            placeholder="اختر الصف"
+            searchPlaceholder="ابحث عن صف…"
+            options={gradeChoices}
+            onChange={(v) => {
+              const g = (grades.data ?? []).find((x) => x.id === v);
+              setValue("stageId", g?.stageId ?? "");
+              setValue("gradeId", v ?? "");
               // One usable section: pick it (two clicks fewer, DEC-028).
               const usable = (sections.data?.items ?? []).filter(
                 (x) =>
@@ -298,18 +300,7 @@ export function StepPlacement({ branch, yearName }: PlacementProps) {
                 usable.length === 1 ? (usable[0]?.id ?? "") : "",
               );
             }}
-          >
-            <SelectTrigger id="reg-grade" className="w-full">
-              <SelectValue placeholder="اختر الصف" />
-            </SelectTrigger>
-            <SelectContent>
-              {gradeOptions.map((g) => (
-                <SelectItem key={g.id} value={g.id}>
-                  {g.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         </div>
         <FormField
           control={control}

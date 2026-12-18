@@ -101,7 +101,7 @@ async function fillStudent(user: User, name: string) {
   await retype(user, /اسم الأب/, father);
   await retype(user, /اسم الجد/, "");
   await retype(user, /اسم العائلة/, family);
-  await pick(user, /الجنس/, "أنثى");
+  await user.click(screen.getByRole("radio", { name: "أنثى" }));
   await user.type(screen.getByLabelText(/تاريخ الميلاد/), "2020-03-14");
 }
 
@@ -120,8 +120,8 @@ async function newGuardian(user: User, name: string, phone: string) {
 }
 
 async function placeIn(user: User, place: ReturnType<typeof femaleSection>) {
-  await pick(user, /المرحلة/, place.stage.name);
-  await pick(user, /الصف/, place.grade.name);
+  // One list of grades under the stage headings, searchable.
+  await pick(user, /^الصف$/, new RegExp(`^${place.grade.name}`));
   await pick(user, /الشعبة/, new RegExp(`^${place.section.name}`));
 }
 
@@ -149,7 +149,7 @@ describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
     expect(screen.getByLabelText(/اسم الجد/)).toHaveValue("علي");
     expect(screen.getByLabelText(/اسم العائلة/)).toHaveValue("الغامدي");
     await user.type(screen.getByLabelText(/الاسم الأول/), "ليان");
-    await pick(user, /الجنس/, "أنثى");
+    await user.click(screen.getByRole("radio", { name: "أنثى" }));
     await user.type(screen.getByLabelText(/تاريخ الميلاد/), "2020-03-14");
     await placeIn(user, place);
     await user.click(screen.getByRole("button", { name: "التالي" }));
@@ -285,6 +285,35 @@ describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
       "الطالب والصف",
     );
   }, 20000);
+
+  it("lists the grades under stage headings and finds one by typing", async () => {
+    const place = femaleSection();
+    const { user } = renderSheet();
+    await newGuardian(user, "سامي علي الغامدي", "0501112266");
+    await user.click(await screen.findByRole("combobox", { name: /^الصف$/ }));
+    const list = await screen.findByRole("listbox");
+    const groups = within(list).getAllByRole("group");
+    expect(groups.length).toBeGreaterThan(0);
+    await user.keyboard(place.grade.name);
+    expect(
+      await within(list).findByRole("option", {
+        name: new RegExp(place.grade.name),
+      }),
+    ).toBeInTheDocument();
+  }, 30000);
+
+  it("gender is two visible buttons", async () => {
+    const { user } = renderSheet();
+    await newGuardian(user, "سامي علي الغامدي", "0501112277");
+    const girl = await screen.findByRole("radio", { name: "أنثى" });
+    expect(girl).toHaveAttribute("aria-checked", "false");
+    await user.click(girl);
+    expect(girl).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "ذكر" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  }, 30000);
 
   it("asks before closing with unsaved edits", async () => {
     const { user } = renderSheet();
