@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
-import { EyeIcon, ListChecksIcon } from "lucide-react";
+import { EyeIcon, ListChecksIcon, MessageCircleIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { PageContainer } from "@/components/ui/page-container";
@@ -22,6 +22,7 @@ import {
 } from "@/shared/schemas";
 import { ApplyPriceListSheet } from "../components/ApplyPriceListSheet";
 import { FamilyCard } from "../components/FamilyCard";
+import { reminderUrl } from "../lib/reminder";
 import { FamilyFilterButtons } from "../components/FamilyFilterButtons";
 import { MoneyStack } from "../components/MoneyStack";
 
@@ -221,6 +222,18 @@ export default function FamiliesListPage() {
                   icon: <EyeIcon />,
                   onSelect: (f) =>
                     void navigate(`/families/${f.familyAccountId}`),
+                },
+                {
+                  label: "تذكير عبر واتساب",
+                  icon: <MessageCircleIcon />,
+                  onSelect: (f) => {
+                    const url = reminderUrl(
+                      f.guardianPhone,
+                      f.guardianName,
+                      f.summaries,
+                    );
+                    if (url) window.open(url, "_blank", "noopener");
+                  },
                 },
               ]}
               empty={

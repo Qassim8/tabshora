@@ -90,6 +90,8 @@ const Dashboard = () => {
         icon: <LuWallet />,
         title: "المتأخر",
         number: formatMoney(money(c.overdueMinor, c.currency)),
+        // One click to who owes it (DEC-028).
+        to: "/families?filter=overdue",
         percent: null,
         iconColor: "text-rose-600",
         iconBg: "bg-rose-600/15",

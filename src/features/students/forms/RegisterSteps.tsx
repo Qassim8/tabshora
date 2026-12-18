@@ -286,7 +286,17 @@ export function StepPlacement({ branch, yearName }: PlacementProps) {
             disabled={!stageId}
             onValueChange={(v) => {
               setValue("gradeId", v);
-              setValue("sectionId", "");
+              // One usable section: pick it (two clicks fewer, DEC-028).
+              const usable = (sections.data?.items ?? []).filter(
+                (x) =>
+                  x.archivedAt === null &&
+                  x.gradeId === v &&
+                  sectionProblem(gender, x, branch?.genderPolicy) === null,
+              );
+              setValue(
+                "sectionId",
+                usable.length === 1 ? (usable[0]?.id ?? "") : "",
+              );
             }}
           >
             <SelectTrigger id="reg-grade" className="w-full">
@@ -309,7 +319,7 @@ export function StepPlacement({ branch, yearName }: PlacementProps) {
           render={({ field, a11y }) => (
             <Select
               value={field.value}
-              disabled={!gradeId}
+              disabled={!gradeId || sectionOptions.length === 0}
               onValueChange={field.onChange}
             >
               <SelectTrigger {...a11y} className="w-full">
@@ -341,6 +351,12 @@ export function StepPlacement({ branch, yearName }: PlacementProps) {
         />
       </div>
 
+      {gradeId && sections.data && sectionOptions.length === 0 && (
+        <p className="text-small text-warning">
+          لا توجد شعب لهذا الصف في {branch?.name ?? "هذا الفرع"}. اختر صفاً آخر،
+          أو اطلب من مسؤول المدرسة إضافة شعبة.
+        </p>
+      )}
       {selected && <SectionStatus section={selected} />}
 
       <FormField

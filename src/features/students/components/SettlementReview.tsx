@@ -91,7 +91,7 @@ export function SettlementReview({ preview, mode }: SettlementReviewProps) {
       )}
 
       {mode === "withdraw" && remaining.length > 0 && !waive && (
-        <Notice tone="info" title="يبقى المتبقي ديناً على الأسرة">
+        <Notice tone="info" title="يبقى المتبقي على ولي الأمر الدافع">
           <p>
             سياسة الانسحاب: احتساب الرسوم كاملة. المتبقي على هذا الطالب يبقى في
             ولي الأمر ويظهر في المتأخرات بحسب مواعيد الدفع.

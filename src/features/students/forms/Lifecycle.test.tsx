@@ -120,7 +120,7 @@ describe("withdrawal from the profile", () => {
       screen.getByRole("button", { name: "التالي: الحساب النهائي" }),
     );
     expect(
-      await screen.findByText("يبقى المتبقي ديناً على الأسرة"),
+      await screen.findByText("يبقى المتبقي على ولي الأمر الدافع"),
     ).toBeInTheDocument();
     expect(screen.getByText("حصته من المدفوع")).toBeInTheDocument();
 

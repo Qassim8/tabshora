@@ -154,7 +154,9 @@ function planFor(
       },
     );
   } catch (e) {
-    throw validation(e instanceof Error ? e.message : "توزيع غير صالح");
+    throw validation(
+      e instanceof Error ? e.message : "تعذّر احتساب الدفعة على الرسوم",
+    );
   }
 }
 

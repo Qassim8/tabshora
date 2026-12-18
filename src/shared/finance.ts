@@ -551,6 +551,37 @@ export function rescheduleRemaining(
   return out;
 }
 
+/**
+ * A new child's fees join the payer's dates (DEC-028): the extra amount is
+ * split over the lines still to come, and lines already due keep their
+ * amounts, so what is overdue stays overdue (only «تغيير التقسيط» moves
+ * it). With no line to come, one line a month after `asOf` takes it all.
+ */
+export function addToComingLines(
+  lines: readonly ScheduleLine[],
+  extraMinor: number,
+  asOf: IsoDate,
+): ScheduleLine[] {
+  const sorted = sortLines(lines).map((l) => ({ ...l }));
+  if (extraMinor <= 0) return sorted;
+  const coming = sorted.filter((l) => l.dueDate > asOf);
+  if (coming.length === 0)
+    return [
+      ...sorted,
+      {
+        dueDate: addMonths(asOf, 1),
+        amountMinor: extraMinor,
+        label: scheduleLineLabel(sorted.length + 1),
+      },
+    ];
+  const part = Math.floor(extraMinor / coming.length);
+  coming.forEach((l, i) => {
+    l.amountMinor +=
+      i === coming.length - 1 ? extraMinor - part * (coming.length - 1) : part;
+  });
+  return sorted;
+}
+
 /** Dates for "spread the rest over N payments", one per interval from `start`. */
 export const datesFrom = (
   start: IsoDate,

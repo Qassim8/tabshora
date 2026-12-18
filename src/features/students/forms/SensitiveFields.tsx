@@ -72,7 +72,7 @@ export function SensitiveFields() {
             />
             <IconButton
               icon={<Trash2Icon />}
-              label={`حذف القيد ${index + 1}`}
+              label={`حذف الشرط ${index + 1}`}
               type="button"
               className="sm:mt-6"
               onClick={() => restrictions.remove(index)}

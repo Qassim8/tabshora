@@ -40,10 +40,10 @@ export function saveFeeItem(
       (f) => f.id !== id && f.archivedAt === null && f.name.trim() === name,
     )
   )
-    throw conflict("يوجد بند بالاسم نفسه");
+    throw conflict("يوجد نوع رسوم بالاسم نفسه");
   if (id) {
     const row = db.feeItems.find((f) => f.id === id);
-    if (!row) throw notFound("بند الرسوم");
+    if (!row) throw notFound("نوع الرسوم");
     const before = { ...row };
     row.name = name;
     row.kind = parsed.data.kind;
@@ -80,7 +80,7 @@ export function saveFeeItem(
 
 export function archiveFeeItem(ctx: OpContext, id: Id): FeeItem {
   const row = ctx.db.feeItems.find((f) => f.id === id);
-  if (!row) throw notFound("بند الرسوم");
+  if (!row) throw notFound("نوع الرسوم");
   if (row.archivedAt) return row;
   row.archivedAt = ctx.now;
   row.updatedAt = ctx.now;
@@ -121,7 +121,7 @@ export function savePriceList(
   for (const e of input.entries) {
     if (!db.grades.some((g) => g.id === e.gradeId)) throw notFound("الصف");
     if (!db.feeItems.some((f) => f.id === e.feeItemId))
-      throw notFound("بند الرسوم");
+      throw notFound("نوع الرسوم");
     const idx = db.priceListEntries.findIndex(
       (x) =>
         x.academicYearId === input.academicYearId &&

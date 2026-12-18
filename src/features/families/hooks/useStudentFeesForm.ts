@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
+  addToComingLines,
   comingDates,
   presetAmount,
   rescheduleRemaining,
@@ -103,13 +104,19 @@ export function proposedLines(
 ): ScheduleLine[] {
   const { netMinor, paidMinor, current } = payerYearOf(draft, studentNetMinor);
   if (netMinor <= 0) return [];
-  if (current.length > 0)
-    return rescheduleRemaining(
-      current,
-      netMinor,
-      paidMinor,
-      comingDates(current, netMinor, paidMinor, draft.today),
-    );
+  if (current.length > 0) {
+    const extra = netMinor - current.reduce((t, l) => t + l.amountMinor, 0);
+    // More to pay (a new child, a raise): onto the coming dates only, so what
+    // is overdue stays overdue. Less: spread the new total over the dates.
+    return extra >= 0
+      ? addToComingLines(current, extra, draft.today)
+      : rescheduleRemaining(
+          current,
+          netMinor,
+          paidMinor,
+          comingDates(current, netMinor, paidMinor, draft.today),
+        );
+  }
   const d = draft.defaultSchedule;
   const plan = suggestSchedule(
     Math.max(0, netMinor - paidMinor),

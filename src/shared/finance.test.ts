@@ -8,6 +8,7 @@ import {
   balanceOfCharge,
   CANCEL_EXCEEDS_FAMILY_PAID,
   chargeStatus,
+  addToComingLines,
   comingDates,
   familyAccountSummary,
   familyStanding,
@@ -667,5 +668,26 @@ describe("planRebalance", () => {
     expect(plan.allocations).toEqual([
       { paymentId: id(202), chargeId: id(2), amountMinor: 600 },
     ]);
+  });
+});
+
+describe("addToComingLines (DEC-028)", () => {
+  const lines = [
+    { dueDate: "2026-09-01", amountMinor: 3400, label: "الدفعة 1" },
+    { dueDate: "2026-11-01", amountMinor: 3400, label: "الدفعة 2" },
+    { dueDate: "2027-01-01", amountMinor: 3400, label: "الدفعة 3" },
+    { dueDate: "2027-03-01", amountMinor: 3400, label: "الدفعة 4" },
+  ];
+
+  it("adds a new child's fees to the coming dates and leaves past ones", () => {
+    const out = addToComingLines(lines, 1001, "2026-12-19");
+    expect(out.map((l) => l.amountMinor)).toEqual([3400, 3400, 3900, 3901]);
+    expect(out.reduce((t, l) => t + l.amountMinor, 0)).toBe(13600 + 1001);
+  });
+
+  it("adds a line a month later when no date is left", () => {
+    const out = addToComingLines(lines, 500, "2027-04-01");
+    expect(out).toHaveLength(5);
+    expect(out[4]).toMatchObject({ dueDate: "2027-05-01", amountMinor: 500 });
   });
 });

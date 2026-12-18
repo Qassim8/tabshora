@@ -930,7 +930,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
         if (enr.status !== "withdrawn") throw validation("الطالب ليس منسحباً");
         if (db.school.financePolicy.withdrawalPolicy !== "waive_unpaid")
           throw validation(
-            "سياسة الانسحاب الحالية تُبقي المتبقي ديناً على الأسرة",
+            "سياسة الانسحاب الحالية تُبقي المتبقي على ولي الأمر الدافع",
           );
         k.require("cancel", "fees", { branchId: enr.branchId });
         k.transaction(() => {

@@ -241,7 +241,7 @@ export function DiscountPresetSheet({
         control={form.control}
         name="siblingOrderAtLeast"
         label="يُقترح تلقائياً"
-        hint="يظهر اقتراحاً عند تسجيل الابن بهذا الترتيب في الأسرة أو بعده، ولا يُطبَّق إلا إذا اختاره المستخدم."
+        hint="يظهر اقتراحاً عند تسجيل الابن بهذا الترتيب بين أبناء ولي الأمر أو بعده، ولا يُطبَّق إلا إذا اختاره المستخدم."
         render={({ field, a11y }) => (
           <Select
             value={field.value === null ? NO_ORDER : String(field.value)}

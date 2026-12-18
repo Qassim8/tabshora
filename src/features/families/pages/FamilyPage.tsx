@@ -25,11 +25,11 @@ import {
   preferredContactLabels,
 } from "@/shared/labels";
 import { money } from "@/shared/money";
-import { whatsappUrl } from "@/shared/phone";
 import type { ChargeView, FamilyChild, FamilyDetail } from "@/shared/schemas";
 import { AddDiscountSheet } from "../components/AddDiscountSheet";
 import { ChargesTable } from "../components/ChargesTable";
 import { DiscountAlerts } from "../components/DiscountAlerts";
+import { reminderUrl } from "../lib/reminder";
 import { FamilyFigures } from "../components/FamilyFigures";
 import { FamilyLog } from "../components/FamilyLog";
 import { OpeningBalanceSheet } from "../components/OpeningBalanceSheet";
@@ -80,7 +80,7 @@ function FamilyView({ family }: { family: FamilyDetail }) {
   const canAddChild = usePermission("create", "students");
   const { can, guardian } = family;
   const payer = guardian.fullName;
-  const wa = whatsappUrl(guardian.phone);
+  const wa = reminderUrl(guardian.phone, payer, family.summaries);
   const onDiscount = can.grantDiscount
     ? (v: ChargeView) => setDiscountFor(v.charge.id)
     : undefined;

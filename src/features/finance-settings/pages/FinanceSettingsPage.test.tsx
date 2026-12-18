@@ -103,7 +103,7 @@ describe("finance settings page", () => {
     });
     expect(byEnrollment).toBeChecked();
     expect(
-      screen.getByText(/الابن الرابع هو رابع من سُجِّل من أبناء الأسرة/),
+      screen.getByText(/الابن الرابع هو رابع من سُجِّل من أبناء ولي الأمر/),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /حسب العمر/ }));
     await user.click(screen.getByRole("button", { name: "حفظ السياسات" }));

@@ -45,8 +45,8 @@ import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
 import { branchCurrency, effectiveAllocations } from "./queries";
 
-export const REALLOCATION_REASON = "إعادة توزيع بعد خصم/إلغاء";
-export const CREDIT_REASON = "استخدام رصيد الأسرة على بنود جديدة";
+export const REALLOCATION_REASON = "إعادة حساب المدفوع بعد خصم أو إلغاء";
+export const CREDIT_REASON = "استخدام رصيد ولي الأمر على رسوم جديدة";
 
 /* ---------- lookups ---------- */
 
@@ -95,7 +95,7 @@ export function familyOrThrow(db: MockDb, id: Id): FamilyAccount {
 
 export function chargeOrThrow(db: MockDb, id: Id): Charge {
   const c = db.charges.find((x) => x.id === id);
-  if (!c) throw notFound("بند الرسوم");
+  if (!c) throw notFound("نوع الرسوم");
   return c;
 }
 
@@ -338,7 +338,8 @@ function pushDiscount(
   spec: DiscountSpec,
 ): ChargeAdjustment {
   const { db } = ctx;
-  if (charge.lifecycle === "cancelled") throw conflict("لا يُخصم على بند ملغى");
+  if (charge.lifecycle === "cancelled")
+    throw conflict("لا يُخصم على رسوم ملغاة");
   if (spec.presetId && !db.discountPresets.some((p) => p.id === spec.presetId))
     throw notFound("الخصم الجاهز");
   const amountMinor = discountAmount(charge, spec);
@@ -658,13 +659,13 @@ export function setStudentFees(
   const family = ensureFamilyAccount(ctx, payer);
   const currency = branchCurrency(db, enrollment.branchId);
   if (new Set(input.items.map((i) => i.feeItemId)).size !== input.items.length)
-    throw validation("لا يتكرر بند الرسوم للطالب في العام نفسه");
+    throw validation("لا يتكرر نوع الرسوم للطالب في العام نفسه");
 
   const touched: Id[] = [];
   const changes: { chargeId: Id; before: number | null; after: number }[] = [];
   for (const item of input.items) {
     const fee = db.feeItems.find((f) => f.id === item.feeItemId);
-    if (!fee) throw notFound("بند الرسوم");
+    if (!fee) throw notFound("نوع الرسوم");
     const existing = activeFeeCharge(
       db,
       input.studentId,
@@ -731,7 +732,7 @@ export function setStudentFees(
       enrollment.academicYearId,
       currency,
     );
-    if (!charge) throw validation("الخصم على بند غير موجود للطالب");
+    if (!charge) throw validation("الخصم على رسوم غير موجودة للطالب");
     discounts.push(pushDiscount(ctx, charge, d));
   }
 

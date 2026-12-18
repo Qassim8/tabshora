@@ -160,6 +160,7 @@ export function PaymentDates({
                     editable={editable && !editing}
                     onEdit={() => open(i)}
                     tapToEdit={isPhone && editable}
+                    stacked={isPhone}
                   />
                 )}
               </li>
@@ -260,20 +261,34 @@ function LineRow({
   editable,
   onEdit,
   tapToEdit,
+  stacked,
 }: {
   line: ReturnType<typeof scheduleStatus>["lines"][number];
   currency: CurrencyCode;
   editable: boolean;
   onEdit: () => void;
   tapToEdit: boolean;
+  /** Phones: the date on its own line, the amount and status below it. */
+  stacked: boolean;
 }) {
   const body = (
     <>
-      <span className="grid min-w-0 gap-0.5 text-start">
+      <span
+        className={cn(
+          "grid min-w-0 gap-0.5 text-start",
+          // On phones the date has the whole first line (no three-line wrap).
+          stacked && "col-span-2",
+        )}
+      >
         <span className="font-medium">{formatDateAr(l.dueDate)}</span>
         <span className="text-small text-muted-foreground">{l.label}</span>
       </span>
-      <span className="grid justify-items-end gap-1">
+      <span
+        className={cn(
+          "grid gap-1",
+          stacked ? "justify-items-start" : "justify-items-end",
+        )}
+      >
         <MoneyText
           value={money(l.effectiveMinor, cur)}
           className="text-base font-semibold"
@@ -287,8 +302,10 @@ function LineRow({
       <StatusBadge kind="scheduleLine" status={l.state} />
     </>
   );
-  const grid =
-    "grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-2";
+  const grid = cn(
+    "grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-2",
+    stacked && "grid-cols-[minmax(0,1fr)_auto] gap-y-1 py-3",
+  );
   if (tapToEdit)
     return (
       <button
@@ -305,9 +322,14 @@ function LineRow({
       </button>
     );
   return (
-    <div className={cn(grid, "sm:grid-cols-[minmax(0,1fr)_auto_7rem_2.25rem]")}>
+    <div
+      className={cn(
+        grid,
+        !stacked && "sm:grid-cols-[minmax(0,1fr)_auto_7rem_2.25rem]",
+      )}
+    >
       {body}
-      {editable ? (
+      {stacked ? null : editable ? (
         <Button
           type="button"
           variant="ghost"
