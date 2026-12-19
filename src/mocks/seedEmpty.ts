@@ -11,6 +11,7 @@ import {
 } from "@/shared/schemas";
 import { createRng } from "./rng";
 import { demoCurrencies, emptyTables, seedRoles, SEED } from "./seed";
+import { DEFAULT_EXPENSE_CATEGORIES } from "@/shared/schemas";
 import type { MockDb } from "./types";
 
 export type EmptySeed = { db: MockDb; ownerId: Id };
@@ -69,5 +70,13 @@ export function buildEmptySeed(): EmptySeed {
     scopeId: null,
     ...audit,
   });
+  // A new school starts with the default expense categories (DEC-030).
+  for (const name of DEFAULT_EXPENSE_CATEGORIES)
+    db.expenseCategories.push({
+      id: newId(),
+      name,
+      archivedAt: null,
+      ...audit,
+    });
   return { db, ownerId };
 }

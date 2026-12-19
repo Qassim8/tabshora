@@ -2,7 +2,6 @@ import type {
   DiscountAlert,
   FamilyFilter,
   IsoDate,
-  CashMovement,
   Charge,
   ChargeView,
   CurrencyCode,
@@ -95,7 +94,6 @@ import {
 import { branchCurrency } from "@/mocks/ops/queries";
 import type { MockDb } from "@/mocks/types";
 import type {
-  CashRepository,
   FamilyListParams,
   FinanceRepository,
   FinanceSettingsRepository,
@@ -1364,77 +1362,3 @@ export function mockFinanceSettings(k: Kernel): FinanceSettingsRepository {
   };
 }
 
-/* ---------- cash ---------- */
-
-export function mockCash(k: Kernel): CashRepository {
-  const signed = (m: CashMovement) =>
-    m.direction === "in" ? m.amountMinor : -m.amountMinor;
-
-  return {
-    listCashboxes: ({ branchId }) =>
-      k.run(() => {
-        const f = k.access("view", "cashboxes");
-        const db = k.db();
-        return db.cashboxes
-          .filter(
-            (c) =>
-              c.archivedAt === null &&
-              allows(f, { branchId: c.branchId }) &&
-              (branchId === null || c.branchId === branchId),
-          )
-          .map((c) => ({
-            ...c,
-            balance: money(
-              db.cashMovements
-                .filter((m) => m.cashboxId === c.id)
-                .reduce((s, m) => s + signed(m), 0),
-              c.currency,
-            ),
-          }));
-      }),
-
-    listMovements: (params) =>
-      k.run(() => {
-        const db = k.db();
-        const box = db.cashboxes.find((c) => c.id === params.cashboxId);
-        if (!box) throw notFound("الصندوق");
-        k.require("view", "cashboxes", { branchId: box.branchId });
-        const rows = db.cashMovements.filter(
-          (m) =>
-            m.cashboxId === box.id &&
-            (!params.from || m.occurredOn >= params.from) &&
-            (!params.to || m.occurredOn <= params.to),
-        );
-        return page(
-          rows,
-          { sortBy: "occurredOn", sortDir: "desc", ...params },
-          {
-            occurredOn: byText((m) => m.occurredOn + m.createdAt),
-          },
-        );
-      }),
-
-    listExpenses: (params) =>
-      k.run(() => {
-        const f = k.access("view", "expenses");
-        const rows = k
-          .db()
-          .expenses.filter(
-            (e) =>
-              allows(f, { branchId: e.branchId }) &&
-              (params.branchId === null || e.branchId === params.branchId) &&
-              (!params.categoryId || e.categoryId === params.categoryId) &&
-              (!params.from || e.date >= params.from) &&
-              (!params.to || e.date <= params.to) &&
-              matchesSearch(params.search ?? "", e.description),
-          );
-        return page(
-          rows,
-          { sortBy: "date", sortDir: "desc", ...params },
-          {
-            date: byText((e) => e.date),
-          },
-        );
-      }),
-  };
-}

@@ -38,6 +38,10 @@ import type {
   CancelChargeInput,
   CancelPaymentInput,
   CashboxWithBalance,
+  CashDayClosingItem,
+  CashDayView,
+  CashOverviewItem,
+  ExpenseCategoryList,
   ChangePayerInput,
   Charge,
   ChargeAdjustment,
@@ -61,6 +65,14 @@ import type {
   StudentFeesDraft,
   StudentFeesInput,
   CashMovement,
+  CancelExpenseInput,
+  CashDayClosing,
+  CloseCashDayInput,
+  CreateExpenseInput,
+  ExpenseCategory,
+  ExpenseCategoryInput,
+  ReopenCashDayInput,
+  UpdateExpenseInput,
   CreatePaymentInput,
   Currency,
   CurrentUser,
@@ -662,10 +674,37 @@ export type MovementListParams = ListParams & {
 export type ExpenseListParams = ListParams &
   BranchFilter & { categoryId?: Id; from?: IsoDate; to?: IsoDate };
 
+export type ClosingListParams = ListParams & { cashboxId: Id };
+
+/**
+ * The cash drawer of a branch (DEC-030): expenses, the day's expected cash
+ * and its closing. Expected cash is never stored; a closing freezes it.
+ */
 export interface CashRepository {
   listCashboxes(filter: BranchFilter): Promise<CashboxWithBalance[]>;
   listMovements(params: MovementListParams): Promise<Paginated<CashMovement>>;
   listExpenses(params: ExpenseListParams): Promise<Paginated<Expense>>;
+  /** Each visible cashbox today and the days left to close (home card). */
+  overview(filter: BranchFilter): Promise<CashOverviewItem[]>;
+  /** One day of one cashbox: figures, lines, closing and what may be done. */
+  getDay(params: { cashboxId: Id; date?: IsoDate }): Promise<CashDayView>;
+  /** Closed days, newest first; reopened rows included (the reopen log). */
+  listClosings(
+    params: ClosingListParams,
+  ): Promise<Paginated<CashDayClosingItem>>;
+  listExpenseCategories(): Promise<ExpenseCategoryList>;
+  createExpenseCategory(input: ExpenseCategoryInput): Promise<ExpenseCategory>;
+  setExpenseCategoryActive(id: Id, active: boolean): Promise<ExpenseCategory>;
+  /** Only a category no expense used; a used one is switched off. */
+  deleteExpenseCategory(id: Id): Promise<void>;
+  createExpense(input: CreateExpenseInput): Promise<Expense>;
+  /** While the expense's day is open; by who recorded it (or the accountant). */
+  updateExpense(id: Id, input: UpdateExpenseInput): Promise<Expense>;
+  /** Before closing: who recorded it; after: the accountant, on today. */
+  cancelExpense(id: Id, input: CancelExpenseInput): Promise<Expense>;
+  closeDay(input: CloseCashDayInput): Promise<CashDayClosing>;
+  /** The last closed day only, with a reason. */
+  reopenDay(closingId: Id, input: ReopenCashDayInput): Promise<CashDayClosing>;
 }
 
 /* ---------- attendance ---------- */

@@ -9,6 +9,7 @@ import type {
   AuditListParams,
   EmployeeListParams,
   FamilyListParams,
+  ClosingListParams,
   ExpenseListParams,
   GuardianListParams,
   IdentityReportParams,
@@ -153,6 +154,12 @@ export const queryKeys = {
       ["cash", "movements", s.userId, p] as const,
     expenses: (s: QueryScope, p: Omit2<ExpenseListParams, "branchId">) =>
       ["cash", "expenses", s, p] as const,
+    overview: (s: QueryScope) => ["cash", "overview", s] as const,
+    day: (s: QueryScope, cashboxId: Id, date: IsoDate | null) =>
+      ["cash", "day", s.userId, cashboxId, date] as const,
+    closings: (s: QueryScope, p: ClosingListParams) =>
+      ["cash", "closings", s.userId, p] as const,
+    categories: (s: QueryScope) => ["cash", "categories", s.userId] as const,
   },
   attendance: {
     all: ["attendance"] as const,

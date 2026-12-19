@@ -10,6 +10,13 @@ import type {
   ApplyPriceListInput,
   CancelChargeInput,
   CancelPaymentInput,
+  CancelExpenseInput,
+  CloseCashDayInput,
+  CreateExpenseInput,
+  ExpenseCategoryInput,
+  IsoDate,
+  ReopenCashDayInput,
+  UpdateExpenseInput,
   ChangePayerInput,
   CopyPriceListInput,
   CreateFeeItemInput,
@@ -27,6 +34,7 @@ import type {
 } from "@/shared/schemas";
 import {
   services,
+  type ClosingListParams,
   type ExpenseListParams,
   type FamilyListParams,
   type RegistrationFeesParams,
@@ -358,3 +366,93 @@ export function useExpenses(params: Omit<ExpenseListParams, "branchId"> = {}) {
     placeholderData: keepPreviousData,
   });
 }
+
+/* ---------- the cash day (DEC-030) ---------- */
+
+/** Each visible cashbox today and the days still to close (home card). */
+export function useCashOverview(opts: { enabled?: boolean } = {}) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.cash.overview(s),
+    queryFn: () => services.cash.overview({ branchId: s.branchId }),
+    enabled: s.userId !== null && (opts.enabled ?? true),
+  });
+}
+
+/** One day of a cashbox (today when no date). */
+export function useCashDay(cashboxId: Id | null, date: IsoDate | null = null) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.cash.day(s, cashboxId ?? "", date),
+    queryFn: () =>
+      services.cash.getDay({
+        cashboxId: cashboxId ?? "",
+        date: date ?? undefined,
+      }),
+    enabled: s.userId !== null && cashboxId !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCashClosings(params: ClosingListParams | null) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.cash.closings(s, params ?? { cashboxId: "" }),
+    queryFn: () => services.cash.listClosings(params ?? { cashboxId: "" }),
+    enabled: s.userId !== null && params !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useExpenseCategories() {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.cash.categories(s),
+    queryFn: () => services.cash.listExpenseCategories(),
+    enabled: s.userId !== null,
+  });
+}
+
+/** Cash moved or a day closed: the cash views, the dashboard and the log. */
+const cashMutation = <T, R>(fn: (input: T) => Promise<R>) =>
+  function useCashMutation() {
+    const qc = useQueryClient();
+    return useMutation({
+      mutationFn: fn,
+      onSuccess: () =>
+        Promise.all([
+          qc.invalidateQueries({ queryKey: queryKeys.cash.all }),
+          qc.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+          qc.invalidateQueries({ queryKey: queryKeys.audit.all }),
+        ]),
+    });
+  };
+
+export const useCreateExpense = cashMutation((input: CreateExpenseInput) =>
+  services.cash.createExpense(input),
+);
+export const useUpdateExpense = cashMutation(
+  ({ id, input }: { id: Id; input: UpdateExpenseInput }) =>
+    services.cash.updateExpense(id, input),
+);
+export const useCancelExpense = cashMutation(
+  ({ id, input }: { id: Id; input: CancelExpenseInput }) =>
+    services.cash.cancelExpense(id, input),
+);
+export const useCloseCashDay = cashMutation((input: CloseCashDayInput) =>
+  services.cash.closeDay(input),
+);
+export const useReopenCashDay = cashMutation(
+  ({ id, input }: { id: Id; input: ReopenCashDayInput }) =>
+    services.cash.reopenDay(id, input),
+);
+export const useCreateExpenseCategory = cashMutation(
+  (input: ExpenseCategoryInput) => services.cash.createExpenseCategory(input),
+);
+export const useSetExpenseCategoryActive = cashMutation(
+  ({ id, active }: { id: Id; active: boolean }) =>
+    services.cash.setExpenseCategoryActive(id, active),
+);
+export const useDeleteExpenseCategory = cashMutation((id: Id) =>
+  services.cash.deleteExpenseCategory(id),
+);

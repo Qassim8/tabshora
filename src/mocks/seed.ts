@@ -158,6 +158,7 @@ const ALL_RESOURCES: Resource[] = [
   "payments",
   "cashboxes",
   "expenses",
+  "expense_categories",
   "attendance",
   "transport",
   "employees",
@@ -175,6 +176,7 @@ const ALL_ACTIONS: PermissionAction[] = [
   "export",
   "backdate",
   "refund",
+  "close",
 ];
 
 type RoleDef = {
@@ -235,7 +237,7 @@ const ROLE_DEFS: RoleDef[] = [
   },
   {
     key: "accountant",
-    name: "محاسب / أمين صندوق",
+    name: "المحاسب",
     grants: [
       ["branches", ["view"]],
       ["academic", ["view"]],
@@ -246,8 +248,10 @@ const ROLE_DEFS: RoleDef[] = [
         "payments",
         ["view", "create", "approve", "cancel", "export", "backdate", "refund"],
       ],
-      ["cashboxes", ["view", "create", "update"]],
+      ["cashboxes", ["view", "create", "update", "close"]],
+      // «cancel» = cancelling after the day closed, or anyone's expense.
       ["expenses", ["view", "create", "update", "cancel"]],
+      ["expense_categories", ["view", "create", "update"]],
       ["reports", ["view", "export"]],
     ],
   },
@@ -283,7 +287,11 @@ const ROLE_DEFS: RoleDef[] = [
       ["enrollments", ["view", "create", "update"]],
       ["fees", ["view", "create", "update", "cancel"]],
       ["payments", ["view", "create", "approve", "cancel"]],
-      ["cashboxes", ["view"]],
+      // Records and edits own expenses while the day is open; closes the
+      // day and reopens the last one (DEC-030). No categories, no
+      // cancelling after closing, no reports.
+      ["expenses", ["view", "create", "update"]],
+      ["cashboxes", ["view", "close"]],
     ],
   },
   {
@@ -796,7 +804,10 @@ export function buildSeed(): Seed {
 
   /* ---------- roles, permissions, users ---------- */
 
-  const roleByKey = seedRoles(db, newId, base("2025-06-01"));
+  // Roles take ids from their own generator: a permission added later
+  // never shifts the names and ids of the rest of the demo data.
+  const roleRng = createRng(SEED + 3);
+  const roleByKey = seedRoles(db, () => roleRng.uuid(), base("2025-06-01"));
   const mkUser = (
     id: Id,
     fullName: string,

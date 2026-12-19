@@ -4,8 +4,8 @@ import { mockAcademic, mockSchool, mockSession } from "./core";
 import { mockPlatforms } from "./platforms";
 import { mockEnrollments } from "./enrollments";
 import { mockAttachments, mockGuardians, mockStudents } from "./students";
+import { mockCash } from "./cash";
 import {
-  mockCash,
   mockFinance,
   mockFinanceSettings,
   mockPublicReceipts,

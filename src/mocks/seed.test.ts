@@ -183,7 +183,7 @@ describe("seed", () => {
 
   it("has the payer docs/usability-test.md names, in Riyadh", () => {
     const g = db.guardians.find((x) => x.id === sc.guardianWithThreeChildren);
-    expect(g?.fullName).toBe("إبراهيم عبدالرحمن العتيبي");
+    expect(g?.fullName).toBe("خالد عبدالعزيز الدوسري");
     expect(db.users.some((u) => u.fullName === "سارة عبد الرحيم")).toBe(true);
   });
 
