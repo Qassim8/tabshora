@@ -133,10 +133,11 @@ describe("past receipts", () => {
 describe("/payments", () => {
   it("lists receipts with the period total, and filters the cancelled ones", async () => {
     const user = userEvent.setup();
-    show("/payments");
+    show("/payments?from=any&to=any");
     const table = await screen.findByRole("table", { name: "الإيصالات" }, { timeout: 4000 });
     expect(within(table).getAllByRole("row").length).toBeGreaterThan(2);
     expect(screen.getByRole("region", { name: "مجموع الفترة" })).toHaveTextContent("عدد الإيصالات");
+    await user.click(screen.getByRole("button", { name: /تصفية أكثر/ }));
     await user.click(screen.getByRole("button", { name: "ملغى" }));
     await waitFor(() =>
       expect(within(screen.getByRole("table", { name: "الإيصالات" })).queryAllByText("مدفوع")).toHaveLength(0),

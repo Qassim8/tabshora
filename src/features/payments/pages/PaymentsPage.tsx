@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { EyeIcon, PrinterIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { DataTable } from "@/components/ui/data-table";
 import { DateInput } from "@/components/ui/date-input";
 import { Field } from "@/components/ui/form-field";
@@ -22,6 +23,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { SearchField, Toolbar } from "@/components/ui/toolbar";
 import { usePayments } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useToday } from "@/hooks/useToday";
 import { cn } from "@/lib/utils";
 import { formatDateAr } from "@/shared/dates";
 import { paymentMethodLabels, paymentStatusLabels } from "@/shared/labels";
@@ -36,28 +38,47 @@ import {
 import { ReceiptSheet } from "../components/ReceiptSheet";
 
 const ALL = "__all__";
+/** A date bound the user emptied on purpose (no bound), unlike a missing one (today). */
+const ANY = "any";
 const STATUSES: PaymentStatus[] = ["approved", "cancelled", "refunded"];
 
 const methodText = (p: PaymentListItem) => {
   const m = [...new Set(p.methods)];
   return m.length > 1 ? "مختلط" : paymentMethodLabels[m[0] ?? "cash"];
 };
-const parsed = <T,>(schema: { safeParse: (v: unknown) => { success: boolean; data?: T } }, v: string | null) => {
+const parsed = <T,>(
+  schema: { safeParse: (v: unknown) => { success: boolean; data?: T } },
+  v: string | null,
+) => {
   const r = schema.safeParse(v);
   return r.success ? r.data : undefined;
 };
 
 /**
  * «الإيصالات»: every receipt the user may see, newest first, with the
- * period's total. Filters by date, method, employee and state; searches by
- * receipt number or the payer's name. A row opens the receipt (reprint,
- * send, cancel).
+ * period's total. Search and the dates stay in sight (today's receipts by
+ * default; a search looks in every date unless dates were chosen); method,
+ * employee and state are folded under «تصفية أكثر» (DEC-028). A row opens
+ * the receipt (reprint, send, cancel).
  */
 export default function PaymentsPage() {
   const [params, setParams] = useSearchParams();
+  const today = useToday();
   const q = params.get("q") ?? "";
-  const from = parsed<string>(IsoDate, params.get("from"));
-  const to = parsed<string>(IsoDate, params.get("to"));
+  const fromParam = params.get("from");
+  const toParam = params.get("to");
+  // No date chosen: today, or every date while searching.
+  const datesDefault = fromParam === null && toParam === null;
+  const bound = (v: string | null) =>
+    v === null
+      ? q !== "" && datesDefault
+        ? undefined
+        : today
+      : v === ANY
+        ? undefined
+        : parsed<string>(IsoDate, v);
+  const from = bound(fromParam);
+  const to = bound(toParam);
   const status = parsed<PaymentStatus>(PaymentStatus, params.get("status"));
   const method = parsed<PaymentMethod>(PaymentMethod, params.get("method"));
   const receivedBy = params.get("by") ?? undefined;
@@ -90,8 +111,8 @@ export default function PaymentsPage() {
     method,
     receivedBy,
   });
-  const isFiltered =
-    q !== "" || !!from || !!to || !!status || !!method || !!receivedBy;
+  const moreFilters = [status, method, receivedBy].filter(Boolean).length;
+  const isFiltered = q !== "" || !datesDefault || moreFilters > 0;
 
   const columns = useMemo<ColumnDef<PaymentListItem>[]>(
     () => [
@@ -182,78 +203,125 @@ export default function PaymentsPage() {
               variant="ghost"
               size="sm"
               onClick={() =>
-                set({ q: null, from: null, to: null, status: null, method: null, by: null })
+                set({
+                  q: null,
+                  from: null,
+                  to: null,
+                  status: null,
+                  method: null,
+                  by: null,
+                })
               }
             >
               مسح
             </Button>
           )}
         </Toolbar>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:max-w-xl">
           <Field label="من تاريخ">
             {(a11y) => (
-              <DateInput {...a11y} value={from ?? null} onChange={(d) => set({ from: d })} max={to} />
+              <DateInput
+                {...a11y}
+                value={from ?? null}
+                onChange={(d) => set({ from: d ?? ANY })}
+                max={to}
+              />
             )}
           </Field>
           <Field label="إلى تاريخ">
             {(a11y) => (
-              <DateInput {...a11y} value={to ?? null} onChange={(d) => set({ to: d })} min={from} />
-            )}
-          </Field>
-          <Field label="طريقة الدفع">
-            {(a11y) => (
-              <Select value={method ?? ALL} onValueChange={(v) => set({ method: v })}>
-                <SelectTrigger {...a11y} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>الكل</SelectItem>
-                  {PaymentMethod.options.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {paymentMethodLabels[m]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </Field>
-          <Field label="الموظف">
-            {(a11y) => (
-              <Select value={receivedBy ?? ALL} onValueChange={(v) => set({ by: v })}>
-                <SelectTrigger {...a11y} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>الكل</SelectItem>
-                  {(payments.data?.receivers ?? []).map((r) => (
-                    <SelectItem key={r.id} value={r.id}>
-                      {r.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <DateInput
+                {...a11y}
+                value={to ?? null}
+                onChange={(d) => set({ to: d ?? ANY })}
+                min={from}
+              />
             )}
           </Field>
         </div>
-        <div role="group" aria-label="حالة الإيصال" className="flex flex-wrap gap-2">
-          {[undefined, ...STATUSES].map((s) => {
-            const on = status === s;
-            return (
-              <button
-                key={s ?? "all"}
-                type="button"
-                aria-pressed={on}
-                onClick={() => set({ status: s ?? null })}
-                className={cn(
-                  "inline-flex h-11 items-center rounded-full border px-4 text-small font-medium transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none md:h-9",
-                  on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
-                )}
-              >
-                {s ? paymentStatusLabels[s] : "الكل"}
-              </button>
-            );
-          })}
-        </div>
+        {q !== "" && datesDefault && (
+          <p className="text-small text-muted-foreground">
+            يبحث في كل التواريخ.
+          </p>
+        )}
+        <CollapsibleSection
+          title="تصفية أكثر"
+          description="طريقة الدفع والموظف وحالة الإيصال"
+          badge={
+            moreFilters > 0 ? (
+              <span className="tabular">({moreFilters})</span>
+            ) : undefined
+          }
+          defaultOpen={moreFilters > 0}
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="طريقة الدفع">
+              {(a11y) => (
+                <Select
+                  value={method ?? ALL}
+                  onValueChange={(v) => set({ method: v })}
+                >
+                  <SelectTrigger {...a11y} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>الكل</SelectItem>
+                    {PaymentMethod.options.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {paymentMethodLabels[m]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+            <Field label="الموظف">
+              {(a11y) => (
+                <Select
+                  value={receivedBy ?? ALL}
+                  onValueChange={(v) => set({ by: v })}
+                >
+                  <SelectTrigger {...a11y} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>الكل</SelectItem>
+                    {(payments.data?.receivers ?? []).map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+          </div>
+          <div
+            role="group"
+            aria-label="حالة الإيصال"
+            className="flex flex-wrap gap-2"
+          >
+            {[undefined, ...STATUSES].map((s) => {
+              const on = status === s;
+              return (
+                <button
+                  key={s ?? "all"}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => set({ status: s ?? null })}
+                  className={cn(
+                    "inline-flex h-11 items-center rounded-full border px-4 text-small font-medium transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none md:h-9",
+                    on
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "bg-card hover:bg-accent",
+                  )}
+                >
+                  {s ? paymentStatusLabels[s] : "الكل"}
+                </button>
+              );
+            })}
+          </div>
+        </CollapsibleSection>
         {payments.data && <PeriodTotal data={payments.data} />}
         <QueryState query={payments}>
           {(data) => (
@@ -281,11 +349,13 @@ export default function PaymentsPage() {
               ]}
               empty={
                 <EmptyState
-                  title={isFiltered ? "لا إيصالات مطابقة" : "لا إيصالات بعد"}
+                  title={
+                    isFiltered ? "لا إيصالات مطابقة" : "لا إيصالات اليوم"
+                  }
                   description={
                     isFiltered
                       ? "وسّع الفترة أو اختر «الكل»."
-                      : "تظهر هنا الإيصالات عند استلام أول دفعة."
+                      : "اختر «من تاريخ» أبكر لترى إيصالات الأيام السابقة."
                   }
                 />
               }
@@ -304,7 +374,10 @@ export default function PaymentsPage() {
                     <span>
                       {formatDateAr(p.receivedOn)} · {methodText(p)}
                     </span>
-                    <MoneyText value={p.total} className="text-base font-semibold text-foreground" />
+                    <MoneyText
+                      value={p.total}
+                      className="text-base font-semibold text-foreground"
+                    />
                   </span>
                 </button>
               )}
@@ -334,7 +407,10 @@ function PeriodTotal({ data }: { data: PaymentListResult }) {
       <span className="text-small text-muted-foreground">مجموع الفترة</span>
       {data.totals.map((t) => (
         <span key={t.currency} className="flex items-baseline gap-2">
-          <MoneyText value={money(t.amountMinor, t.currency)} className="text-lead font-bold" />
+          <MoneyText
+            value={money(t.amountMinor, t.currency)}
+            className="text-lead font-bold"
+          />
           <span className="text-small text-muted-foreground">
             عدد الإيصالات: <span className="tabular">{t.count}</span>
           </span>

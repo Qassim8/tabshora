@@ -181,6 +181,22 @@ describe("seed", () => {
     expect(kids).toHaveLength(3);
   });
 
+  it("has the payer docs/usability-test.md names, in Riyadh", () => {
+    const g = db.guardians.find((x) => x.id === sc.guardianWithThreeChildren);
+    expect(g?.fullName).toBe("إبراهيم عبدالرحمن العتيبي");
+    expect(db.users.some((u) => u.fullName === "سارة عبد الرحيم")).toBe(true);
+  });
+
+  it("keeps payment states as stored values; «مدفوع» is only the label", () => {
+    expect(S.PaymentStatus.options).toEqual([
+      "draft",
+      "approved",
+      "cancelled",
+      "refunded",
+    ]);
+    expect(db.payments.some((p) => p.status === "approved")).toBe(true);
+  });
+
   it("has a withdrawn student whose remaining stays family debt (keep_full)", () => {
     const st = db.students.find((s) => s.id === sc.withdrawnStudent);
     expect(st?.status).toBe("withdrawn");
