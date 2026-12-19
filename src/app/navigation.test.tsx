@@ -73,7 +73,7 @@ describe("navSections", () => {
   it("never lists planned pages outside development", () => {
     const all = [grant("payments"), grant("reports")];
     expect(ids(navSections(all, { includePlanned: false }))).not.toContain(
-      "payments",
+      "reports",
     );
     expect(ids(navSections(all, { includePlanned: true }))).toEqual(
       expect.arrayContaining(["payments", "reports"]),
@@ -148,7 +148,7 @@ describe("<SidebarNav> per user", () => {
     ).toBeInTheDocument();
   });
 
-  it("gives المسؤول المالي وشؤون الطلاب three plain links, no group titles", async () => {
+  it("gives المسؤول المالي وشؤون الطلاب four plain links, no group titles", async () => {
     renderAs(seed.users.financeAffairs);
     await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
     const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
@@ -156,7 +156,7 @@ describe("<SidebarNav> per user", () => {
       within(nav)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["الرئيسية", "تحصيل الرسوم", "الطلاب"]);
+    ).toEqual(["الرئيسية", "تحصيل الرسوم", "الإيصالات", "الطلاب"]);
     expect(within(nav).queryByRole("heading")).not.toBeInTheDocument();
   });
 });

@@ -80,6 +80,16 @@ export const routes: RouteObject[] = [
       Component: (await import("./pages/Login")).default,
     }),
   },
+  {
+    // The receipt's QR (DEC-029): public, no session, no shell.
+    path: "/r/:token",
+    handle: { title: "التحقق من إيصال" } satisfies RouteHandle,
+    errorElement: <RouteError />,
+    lazy: async () => ({
+      Component: (await import("@/features/payments/pages/VerifyReceiptPage"))
+        .default,
+    }),
+  },
   { path: "/dashboard/*", element: <LegacyRedirect /> },
   { path: "/classes", element: <Navigate to="/academic/sections" replace /> },
   {

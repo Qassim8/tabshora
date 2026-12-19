@@ -303,7 +303,8 @@ export const appRoutes: readonly AppRoute[] = [
     icon: ReceiptIcon,
     group: "finance",
     permission: view("payments"),
-    status: "planned",
+    status: "ready",
+    page: () => import("@/features/payments/pages/PaymentsPage"),
   },
   {
     id: "arrears",

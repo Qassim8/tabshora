@@ -15,11 +15,12 @@ import type { CurrencyCode } from "@/shared/schemas";
 import { toBranchFilter, useAppContext } from "@/stores/appContext";
 import { ApplyPriceListSheet } from "@/features/families/components/ApplyPriceListSheet";
 import { FeeItemsSection } from "../components/FeeItemsSection";
+import { MessagesSection } from "../components/MessagesSection";
 import { PoliciesSection } from "../components/PoliciesSection";
 import { PresetsSection } from "../components/PresetsSection";
 import { PriceListSection } from "../components/PriceListSection";
 
-const TABS = ["items", "prices", "presets", "policies"] as const;
+const TABS = ["items", "prices", "presets", "policies", "messages"] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (v: string | null): v is Tab =>
   (TABS as readonly string[]).includes(v ?? "");
@@ -67,7 +68,7 @@ export default function FinanceSettingsPage() {
     <PageContainer>
       <PageHeader
         title="إعدادات المالية"
-        description="أنواع الرسوم وأسعار الصفوف، والخصومات الجاهزة، وسياسات الانسحاب والاسترداد."
+        description="أنواع الرسوم وأسعار الصفوف، والخصومات الجاهزة، وسياسات الانسحاب والاسترداد، ورسائل واتساب."
         breadcrumb={[{ label: "الإعدادات", to: "/settings" }]}
       />
       <QueryState query={settings}>
@@ -79,6 +80,7 @@ export default function FinanceSettingsPage() {
                 <TabsTrigger value="prices">أسعار الصفوف</TabsTrigger>
                 <TabsTrigger value="presets">الخصومات الجاهزة</TabsTrigger>
                 <TabsTrigger value="policies">السياسات</TabsTrigger>
+                <TabsTrigger value="messages">رسائل واتساب</TabsTrigger>
               </TabsList>
             </div>
             <TabsContent value="items">
@@ -121,6 +123,14 @@ export default function FinanceSettingsPage() {
               <PoliciesSection
                 policy={s.policy}
                 roles={s.roles}
+                canEdit={canEdit}
+              />
+            </TabsContent>
+            <TabsContent value="messages">
+              <MessagesSection
+                templates={s.templates}
+                schoolName={school.data?.name ?? ""}
+                currency={schoolCurrency}
                 canEdit={canEdit}
               />
             </TabsContent>

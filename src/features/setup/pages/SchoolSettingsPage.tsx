@@ -220,6 +220,27 @@ function SchoolForm({ school }: { school: SchoolSettings }) {
               <Textarea {...field} {...a11y} rows={2} disabled={!canEdit} />
             )}
           />
+          <FormField
+            control={form.control}
+            name="receiptPaperSize"
+            label="مقاس الإيصال الافتراضي"
+            hint="يمكن تغييره عند كل طباعة."
+            render={({ field, a11y }) => (
+              <Select
+                value={field.value}
+                onValueChange={field.onChange}
+                disabled={!canEdit}
+              >
+                <SelectTrigger {...a11y} className="w-full sm:w-72">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="a4">ورق A4</SelectItem>
+                  <SelectItem value="thermal80">طابعة حرارية 80 مم</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+          />
         </PageSection>
 
         <PageSection title="الإعدادات الإقليمية">

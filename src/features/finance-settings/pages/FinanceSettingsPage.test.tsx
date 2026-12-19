@@ -127,3 +127,28 @@ describe("finance settings page", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("WhatsApp messages", () => {
+  it("edits the receipt message with a variable button and shows how it reads", async () => {
+    const user = userEvent.setup();
+    show("/settings/finance?tab=messages");
+    const field = await screen.findByRole("textbox", { name: "رسالة الإيصال" });
+    const preview = screen.getByTestId("preview-receipt");
+    expect(preview).toHaveTextContent("مرحباً أ. عبدالله محمد الشهري");
+    await user.clear(field);
+    await user.type(field, "شكراً ");
+    await user.click(
+      within(screen.getByLabelText("متغيرات رسالة الإيصال")).getByRole("button", {
+        name: "{الاسم}",
+      }),
+    );
+    await user.type(field, " على دفع المبلغ في الموعد");
+    expect(preview).toHaveTextContent("شكراً عبدالله محمد الشهري على دفع المبلغ في الموعد");
+    await user.click(screen.getByRole("button", { name: "حفظ الرسائل" }));
+    await waitFor(() =>
+      expect(seed.db.school.messageTemplates.receipt).toBe(
+        "شكراً {الاسم} على دفع المبلغ في الموعد",
+      ),
+    );
+  });
+});

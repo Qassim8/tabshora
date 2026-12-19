@@ -573,6 +573,15 @@ export const ReceiptView = z.object({
   /** The receipt's verification page, absolute. */
   verifyPath: z.string().nullable(),
   can: z.object({ cancel: z.boolean(), refund: z.boolean() }),
+  /** The payer's current name and phone (WhatsApp goes to today's number). */
+  payerName: z.string(),
+  payerPhone: z.string(),
+  /** What is left on the payer now, all years, in the receipt's currency. */
+  remainingNowMinor: z.int(),
+  /** What would be left if this receipt were cancelled (the confirm text). */
+  remainingAfterCancelMinor: z.int(),
+  /** Still held by the school: amount − refunds (the refund limit). */
+  heldMinor: z.int(),
 });
 export type ReceiptView = z.infer<typeof ReceiptView>;
 

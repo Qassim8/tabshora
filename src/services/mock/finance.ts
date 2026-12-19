@@ -61,7 +61,9 @@ import {
   ledgerOf,
   mayGrantDiscount,
   openChargesOf,
+  creditOf,
   paymentAmountMinor,
+  paymentHeldMinor,
   paymentRefundedMinor,
   payerGuardianId,
   saveSchedule,
@@ -1170,9 +1172,25 @@ export function mockFinance(k: Kernel): FinanceRepository {
         const db = k.db();
         const target = { branchId: payment.branchId };
         const refundedMinor = paymentRefundedMinor(db, payment.id);
+        const family = familyOrThrow(db, payment.familyAccountId);
+        const guardian = db.guardians.find((g) => g.id === family.guardianId);
+        const remainingNowMinor = openChargesOf(
+          db,
+          family.id,
+          payment.currency,
+        ).reduce((sum, c) => sum + Math.max(0, c.balanceMinor), 0);
+        const heldMinor = paymentHeldMinor(db, payment.id);
+        // Cancelling first uses up the payer's credit, then reopens fees.
+        const credit = creditOf(db, family.id).get(payment.currency) ?? 0;
         return {
           payment,
           refundedMinor,
+          payerName: guardian?.fullName ?? payment.receipt.payer.fullName,
+          payerPhone: guardian?.phone ?? payment.receipt.payer.phone,
+          remainingNowMinor,
+          remainingAfterCancelMinor:
+            remainingNowMinor + Math.max(0, heldMinor - credit),
+          heldMinor,
           verifyPath: payment.verificationToken
             ? `/r/${payment.verificationToken}`
             : null,

@@ -255,6 +255,29 @@ export function PoliciesSection({
 
             <FormField
               control={form.control}
+              name="payrollDeductionForAll"
+              label="الخصم من الراتب لكل أولياء الأمور"
+              render={({ field, a11y }) => (
+                <div className="flex items-start gap-3 rounded-lg border p-3">
+                  <Switch
+                    {...a11y}
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    aria-describedby={`${formId}-payroll-help`}
+                  />
+                  <span
+                    id={`${formId}-payroll-help`}
+                    className="text-small text-muted-foreground"
+                  >
+                    بدونه تظهر طريقة «خصم من الراتب» عند استلام دفعة لأولياء
+                    الأمور الذين على أبنائهم خصم «أبناء الموظفين» فقط.
+                  </span>
+                </div>
+              )}
+            />
+
+            <FormField
+              control={form.control}
               name="defaultSchedule.mode"
               label="مواعيد الدفع الافتراضية"
               render={({ field, a11y }) => (

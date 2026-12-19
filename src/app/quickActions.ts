@@ -1,4 +1,5 @@
 import {
+  BanknoteIcon,
   FileUpIcon,
   SearchIcon,
   UserPlusIcon,
@@ -17,8 +18,12 @@ export type QuickAction = {
   key: string;
   label: string;
   icon: LucideIcon;
-  /** A page to open, or a command handled by the dashboard. */
-  target: { route: string } | { command: "search" };
+  /**
+   * A page to open, or a command handled by the dashboard: the command
+   * palette, or the home page's payer search (focused; the fees list when
+   * the home page has none).
+   */
+  target: { route: string } | { command: "search" | "payer-search" };
   permission: { resource: Resource; action: PermissionAction } | null;
   module: ModuleKey;
   /** Lower comes first. */
@@ -27,7 +32,20 @@ export type QuickAction = {
   built: boolean;
 };
 
+/** The home page's «who came to pay?» field. */
+export const PAYER_SEARCH_ID = "payer-search";
+
 export const quickActions: readonly QuickAction[] = [
+  {
+    key: "receive-payment",
+    label: "استلام دفعة",
+    icon: BanknoteIcon,
+    target: { command: "payer-search" },
+    permission: { resource: "payments", action: "create" },
+    module: "fees",
+    priority: 5,
+    built: true,
+  },
   {
     key: "register-student",
     label: "تسجيل طالب",

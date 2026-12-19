@@ -131,7 +131,7 @@ export const adjustmentKindLabels: Record<AdjustmentKind, string> = {
 
 export const paymentStatusLabels: Record<PaymentStatus, string> = {
   draft: "مسودة",
-  approved: "معتمد",
+  approved: "مدفوع",
   cancelled: "ملغى",
   refunded: "مسترد",
 };

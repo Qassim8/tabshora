@@ -1,8 +1,8 @@
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useGrants } from "@/auth/usePermission";
 import { useEnabledModules } from "@/hooks/useModule";
 import { useCommandPalette } from "@/stores/commandPalette";
-import { quickActionsFor } from "./quickActions";
+import { PAYER_SEARCH_ID, quickActionsFor, type QuickAction } from "./quickActions";
 
 const tile =
   "flex min-h-16 items-center gap-3 rounded-xl border bg-card px-5 py-4 text-body font-medium shadow-xs transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none max-sm:w-full";
@@ -12,7 +12,16 @@ export function QuickActionsBar() {
   const grants = useGrants();
   const { enabled } = useEnabledModules();
   const openSearch = useCommandPalette((s) => s.setOpen);
+  const navigate = useNavigate();
   const actions = quickActionsFor(grants, enabled);
+  const run = (target: Exclude<QuickAction["target"], { route: string }>) => {
+    if (target.command === "search") return openSearch(true);
+    const field = document.getElementById(PAYER_SEARCH_ID);
+    if (field instanceof HTMLInputElement) {
+      field.scrollIntoView({ block: "center", behavior: "smooth" });
+      field.focus({ preventScroll: true });
+    } else void navigate("/families");
+  };
   if (actions.length === 0) return null;
   return (
     <section aria-label="إجراءات سريعة" className="grid gap-3">
@@ -20,6 +29,7 @@ export function QuickActionsBar() {
       <div className="flex flex-wrap gap-3 max-sm:grid">
         {actions.map((a) => {
           const Icon = a.icon;
+          const target = a.target;
           const inner = (
             <>
               <span className="grid size-10 place-items-center rounded-lg bg-primary-subtle text-primary">
@@ -28,8 +38,8 @@ export function QuickActionsBar() {
               {a.label}
             </>
           );
-          return "route" in a.target ? (
-            <Link key={a.key} to={a.target.route} className={tile}>
+          return "route" in target ? (
+            <Link key={a.key} to={target.route} className={tile}>
               {inner}
             </Link>
           ) : (
@@ -37,7 +47,7 @@ export function QuickActionsBar() {
               key={a.key}
               type="button"
               className={tile}
-              onClick={() => openSearch(true)}
+              onClick={() => run(target)}
             >
               {inner}
             </button>

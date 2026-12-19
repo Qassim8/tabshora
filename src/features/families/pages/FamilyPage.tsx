@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
-import { MessageCircleIcon, PencilIcon, UserPlusIcon } from "lucide-react";
+import {
+  EyeIcon,
+  MessageCircleIcon,
+  PencilIcon,
+  PrinterIcon,
+  SendIcon,
+  UserPlusIcon,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CollapsibleSection } from "@/components/ui/collapsible-section";
@@ -24,10 +31,12 @@ import {
   useSchoolSettings,
 } from "@/hooks/queries";
 import { ReceivePaymentButton } from "@/features/payments/components/ReceivePaymentButton";
+import { ReceiptSheet } from "@/features/payments/components/ReceiptSheet";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
 import { formatDateAr } from "@/shared/dates";
 import {
   guardianRelationLabels,
+  paymentMethodLabels,
   preferredContactLabels,
 } from "@/shared/labels";
 import { money } from "@/shared/money";
@@ -484,6 +493,12 @@ function ChildCard({
   );
 }
 
+type ReceiptIntent = "view" | "print" | "send";
+
+/**
+ * «الدفعات السابقة»: each receipt with its number, date, amount, how it was
+ * paid and its state, and «عرض»، «طباعة»، «إرسال» (from the frozen copy).
+ */
 function PastPayments({
   payments,
   isVisible,
@@ -491,49 +506,105 @@ function PastPayments({
   payments: FamilyDetail["payments"];
   isVisible: (currency: string) => boolean;
 }) {
+  const [open, setOpen] = useState<{ id: string; intent: ReceiptIntent } | null>(
+    null,
+  );
   const shown = payments.filter(
     (p) => isVisible(p.payment.currency) && p.payment.status !== "draft",
   );
   if (shown.length === 0)
     return <p className="text-muted-foreground">لا دفعات بعد.</p>;
   return (
-    <ul className="grid gap-2">
-      {shown.map(({ payment: p, amountMinor }) => {
-        const cancelled = p.status === "cancelled";
-        return (
-          <li
-            key={p.id}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-card px-4 py-3"
-          >
-            <span className="grid gap-0.5">
-              <span className="font-medium">{formatDateAr(p.receivedOn)}</span>
-              <span className="text-small text-muted-foreground">
-                {p.number ? (
-                  <>
-                    إيصال رقم <bdi className="tabular">{p.number}</bdi>
-                  </>
-                ) : (
-                  "إيصال بانتظار الاعتماد"
-                )}
-                {cancelled &&
-                  p.cancelReason &&
-                  ` (سبب الإلغاء: ${p.cancelReason})`}
+    <>
+      <ul className="grid gap-2" aria-label="الدفعات السابقة">
+        {shown.map(({ payment: p, amountMinor, lines, refundedMinor }) => {
+          const cancelled = p.status === "cancelled";
+          const methods = [...new Set(lines.map((l) => l.method))];
+          const methodText =
+            methods.length > 1
+              ? "مختلط"
+              : paymentMethodLabels[methods[0] ?? "cash"];
+          return (
+            <li
+              key={p.id}
+              className="grid gap-3 rounded-xl border bg-card px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
+            >
+              <span className="grid gap-0.5">
+                <span className="font-medium">
+                  {p.number ? (
+                    <>
+                      إيصال رقم <bdi className="tabular">{p.number}</bdi>
+                    </>
+                  ) : (
+                    "إيصال بانتظار الاعتماد"
+                  )}
+                </span>
+                <span className="text-small text-muted-foreground">
+                  {formatDateAr(p.receivedOn)} · {methodText}
+                  {cancelled &&
+                    p.cancelReason &&
+                    ` · سبب الإلغاء: ${p.cancelReason}`}
+                </span>
               </span>
-            </span>
-            <span className="grid justify-items-end gap-1">
-              <MoneyText
-                value={money(amountMinor, p.currency)}
-                className={
-                  cancelled
-                    ? "text-muted-foreground line-through"
-                    : "text-base font-semibold"
-                }
-              />
-              {cancelled && <StatusBadge kind="payment" status={p.status} />}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+              <span className="flex items-center gap-2 sm:grid sm:justify-items-end sm:gap-1">
+                <MoneyText
+                  value={money(amountMinor, p.currency)}
+                  className={
+                    cancelled
+                      ? "text-muted-foreground line-through"
+                      : "text-base font-semibold"
+                  }
+                />
+                <StatusBadge kind="payment" status={p.status} />
+                {refundedMinor > 0 && !cancelled && (
+                  <span className="text-caption text-muted-foreground">
+                    استُرد{" "}
+                    <MoneyText value={money(refundedMinor, p.currency)} />
+                  </span>
+                )}
+              </span>
+              {p.number && (
+                <span className="flex gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`عرض الإيصال ${p.number}`}
+                    onClick={() => setOpen({ id: p.id, intent: "view" })}
+                  >
+                    <EyeIcon />
+                    عرض
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`طباعة الإيصال ${p.number}`}
+                    onClick={() => setOpen({ id: p.id, intent: "print" })}
+                  >
+                    <PrinterIcon />
+                    طباعة
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`إرسال الإيصال ${p.number}`}
+                    onClick={() => setOpen({ id: p.id, intent: "send" })}
+                  >
+                    <SendIcon />
+                    إرسال
+                  </Button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {open && (
+        <ReceiptSheet
+          paymentId={open.id}
+          autoPrint={open.intent === "print"}
+          onOpenChange={(o) => !o && setOpen(null)}
+        />
+      )}
+    </>
   );
 }

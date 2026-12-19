@@ -4,6 +4,7 @@ import { SearchIcon, XIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFamilies } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { PAYER_SEARCH_ID } from "@/app/quickActions";
 import { FamilyCard } from "./FamilyCard";
 
 const SHOWN = 6;
@@ -34,6 +35,7 @@ export function FamilySearch() {
           className="pointer-events-none absolute start-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
         />
         <input
+          id={PAYER_SEARCH_ID}
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
