@@ -13,7 +13,9 @@ import type {
   FamilyLogEntry,
   FamilySchedule,
   Id,
+  PaymentDraft,
   PaymentListItem,
+  ReceiptView,
   ShareSummary,
   StudentAccount,
   StudentFeesDraft,
@@ -40,6 +42,8 @@ import {
   approvePayment,
   cancelPayment,
   createPayment,
+  payrollDeductionAllowed,
+  refundPayment,
 } from "@/mocks/ops/payments";
 import {
   addDiscount,
@@ -56,7 +60,9 @@ import {
   familySummaries,
   ledgerOf,
   mayGrantDiscount,
+  openChargesOf,
   paymentAmountMinor,
+  paymentRefundedMinor,
   payerGuardianId,
   saveSchedule,
   scheduleOf,
@@ -75,6 +81,7 @@ import {
   saveFeeItem,
   savePriceList,
   updateFinancePolicy,
+  updateMessageTemplates,
 } from "@/mocks/ops/financeSettings";
 import {
   alertTargetCharge,
@@ -90,6 +97,7 @@ import type {
   FamilyListParams,
   FinanceRepository,
   FinanceSettingsRepository,
+  PublicReceiptsRepository,
 } from "../contracts";
 import { byNumber, byText, page, type Kernel } from "./kernel";
 
@@ -721,6 +729,10 @@ export function mockFinance(k: Kernel): FinanceRepository {
           branches.some((branchId) =>
             can(grants, action, "fees", { branchId }),
           );
+        const payMay = (action: "create" | "cancel" | "refund") =>
+          branches.some((branchId) =>
+            can(grants, action, "payments", { branchId }),
+          );
         const payments = db.payments
           .filter((p) => p.familyAccountId === family.id)
           .sort((a, b) => b.receivedOn.localeCompare(a.receivedOn))
@@ -731,6 +743,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
               (a) => a.paymentId === payment.id,
             ),
             amountMinor: paymentAmountMinor(db, payment.id),
+            refundedMinor: paymentRefundedMinor(db, payment.id),
           }));
         const branchMay = (
           action: "view" | "update",
@@ -785,6 +798,11 @@ export function mockFinance(k: Kernel): FinanceRepository {
             editSchedule: may("update"),
             openingBalance:
               may("update") && db.school.financePolicy.allowOpeningBalance,
+            receivePayment: payMay("create"),
+            cancelPayment: payMay("cancel"),
+            refundPayment:
+              payMay("refund") &&
+              db.school.financePolicy.refundPolicy === "manual",
           },
           refundPolicy: db.school.financePolicy.refundPolicy,
           siblingOrderBy: db.school.financePolicy.siblingOrderBy,
@@ -992,16 +1010,26 @@ export function mockFinance(k: Kernel): FinanceRepository {
       k.run(() => {
         const f = k.access("view", "payments");
         const db = k.db();
-        const rows: PaymentListItem[] = db.payments
+        const userName = (id: Id | null) =>
+          db.users.find((u) => u.id === id)?.fullName ?? "—";
+        const visible = db.payments.filter(
+          (p) =>
+            p.status !== "draft" &&
+            allows(f, { branchId: p.branchId }) &&
+            (params.branchId === null || p.branchId === params.branchId),
+        );
+        const receivers = new Map<Id, string>();
+        for (const p of visible)
+          if (p.approvedBy) receivers.set(p.approvedBy, userName(p.approvedBy));
+        const rows: PaymentListItem[] = visible
           .filter(
             (p) =>
-              allows(f, { branchId: p.branchId }) &&
-              (params.branchId === null || p.branchId === params.branchId) &&
               (!params.status || p.status === params.status) &&
               (!params.familyAccountId ||
                 p.familyAccountId === params.familyAccountId) &&
               (!params.from || p.receivedOn >= params.from) &&
-              (!params.to || p.receivedOn <= params.to),
+              (!params.to || p.receivedOn <= params.to) &&
+              (!params.receivedBy || p.approvedBy === params.receivedBy),
           )
           .map((p) => {
             const family = db.familyAccounts.find(
@@ -1010,23 +1038,155 @@ export function mockFinance(k: Kernel): FinanceRepository {
             const guardian = db.guardians.find(
               (g) => g.id === family?.guardianId,
             );
+            const lines = db.paymentLines.filter((l) => l.paymentId === p.id);
             return {
               ...p,
               payerName: guardian?.fullName ?? "",
               total: money(paymentAmountMinor(db, p.id), p.currency),
+              methods: [...new Set(lines.map((l) => l.method))],
+              receivedByName: userName(p.approvedBy),
+              refundedMinor: paymentRefundedMinor(db, p.id),
             };
           })
-          .filter((p) =>
-            matchesSearch(params.search ?? "", p.payerName, p.number),
+          .filter(
+            (p) =>
+              (!params.method || p.methods.includes(params.method)) &&
+              matchesSearch(params.search ?? "", p.payerName, p.number),
           );
-        return page(
-          rows,
-          { sortBy: "receivedOn", sortDir: "desc", ...params },
-          {
-            receivedOn: byText((p) => p.receivedOn + p.createdAt),
-            number: byText((p) => p.number),
-          },
+        const totals = new Map<
+          string,
+          { currency: string; amountMinor: number; count: number }
+        >();
+        for (const p of rows) {
+          if (p.status === "cancelled") continue;
+          const t = totals.get(p.currency) ?? {
+            currency: p.currency,
+            amountMinor: 0,
+            count: 0,
+          };
+          t.amountMinor += p.total.amountMinor - p.refundedMinor;
+          t.count += 1;
+          totals.set(p.currency, t);
+        }
+        return {
+          ...page(
+            rows,
+            { sortBy: "receivedOn", sortDir: "desc", ...params },
+            {
+              receivedOn: byText(
+                (p) => p.receivedOn + (p.approvedAt ?? p.createdAt),
+              ),
+              number: byText((p) => p.number),
+            },
+          ),
+          totals: [...totals.values()].sort((a, b) =>
+            a.currency.localeCompare(b.currency),
+          ),
+          receivers: [...receivers.entries()]
+            .map(([id, name]) => ({ id, name }))
+            .sort((a, b) => a.name.localeCompare(b.name, "ar")),
+        };
+      }),
+
+    getPaymentDraft: (familyAccountId, academicYearId, branchId) =>
+      k.run((): PaymentDraft => {
+        const { grants } = k.require("create", "payments", { branchId });
+        const family = reachableFamily(familyAccountId);
+        const db = k.db();
+        const guardian = db.guardians.find((g) => g.id === family.guardianId);
+        if (!guardian) throw notFound("ولي الأمر");
+        const today = k.today(branchId);
+        const summaries = familySummaries(
+          db,
+          family.id,
+          today,
+          academicYearId,
         );
+        const boxes = db.cashboxes.filter(
+          (c) => c.branchId === branchId && c.archivedAt === null,
+        );
+        const currencies = [...new Set(boxes.map((c) => c.currency))].sort();
+        const options = currencies.map((currency) => {
+          const summary = summaries.find((x) => x.currency === currency);
+          const remainingMinor = openChargesOf(db, family.id, currency).reduce(
+            (sum, c) => sum + Math.max(0, c.balanceMinor),
+            0,
+          );
+          let nextDue: PaymentDraft["options"][number]["nextDue"] = null;
+          const schedule = scheduleOf(db, family.id, academicYearId, currency);
+          if (schedule && schedule.lines.length > 0) {
+            const { netMinor, paidMinor } = yearNetPaid(
+              db,
+              family.id,
+              academicYearId,
+              currency,
+              today,
+            );
+            const line = scheduleStatus(
+              schedule.lines,
+              netMinor,
+              paidMinor,
+              today,
+            ).lines.find((l) => l.remainingMinor > 0 && l.dueDate > today);
+            if (line)
+              nextDue = {
+                dueDate: line.dueDate,
+                amountMinor: line.remainingMinor,
+              };
+          }
+          return {
+            currency,
+            cashboxes: boxes
+              .filter((c) => c.currency === currency)
+              .map((c) => ({ id: c.id, name: c.name, methods: c.methods })),
+            remainingMinor,
+            overdueMinor: summary?.hasSchedule ? summary.overdueMinor : 0,
+            hasSchedule: summary?.hasSchedule ?? false,
+            nextDue,
+            creditMinor: summary?.creditMinor ?? 0,
+          };
+        });
+        return {
+          familyAccountId: family.id,
+          payerName: guardian.fullName,
+          payerPhone: guardian.phone,
+          branchId,
+          today,
+          options,
+          payrollAllowed: payrollDeductionAllowed(db, family.id),
+          canBackdate: can(grants, "backdate", "payments", { branchId }),
+          refundPolicy: db.school.financePolicy.refundPolicy,
+        };
+      }),
+
+    getReceipt: (id) =>
+      k.run((): ReceiptView => {
+        const payment = paymentOrThrow(id);
+        const { grants } = k.require("view", "payments", {
+          branchId: payment.branchId,
+        });
+        if (payment.status === "draft" || !payment.receipt)
+          throw notFound("الإيصال");
+        const db = k.db();
+        const target = { branchId: payment.branchId };
+        const refundedMinor = paymentRefundedMinor(db, payment.id);
+        return {
+          payment,
+          refundedMinor,
+          verifyPath: payment.verificationToken
+            ? `/r/${payment.verificationToken}`
+            : null,
+          can: {
+            cancel:
+              payment.status === "approved" &&
+              refundedMinor === 0 &&
+              can(grants, "cancel", "payments", target),
+            refund:
+              payment.status === "approved" &&
+              db.school.financePolicy.refundPolicy === "manual" &&
+              can(grants, "refund", "payments", target),
+          },
+        };
       }),
 
     createPayment: (input) =>
@@ -1037,6 +1197,13 @@ export function mockFinance(k: Kernel): FinanceRepository {
         if (input.approve)
           k.require("approve", "payments", { branchId: box.branchId });
         reachableFamily(input.familyAccountId);
+        // A repeat of a saved request (double click, retry) is answered
+        // before the date check, which may have moved past midnight.
+        const repeat = k
+          .db()
+          .payments.find((p) => p.idempotencyKey === input.idempotencyKey);
+        if (!repeat && input.receivedOn < k.today(box.branchId))
+          k.require("backdate", "payments", { branchId: box.branchId });
         return k.transaction(() =>
           createPayment(k.opContext(box.branchId), input),
         );
@@ -1056,6 +1223,43 @@ export function mockFinance(k: Kernel): FinanceRepository {
         return k.transaction(() =>
           cancelPayment(k.opContext(branchId), id, input),
         );
+      }),
+
+    refundPayment: (id, input) =>
+      k.run(() => {
+        const { branchId } = paymentOrThrow(id);
+        k.require("refund", "payments", { branchId });
+        return k.transaction(() =>
+          refundPayment(k.opContext(branchId), id, input),
+        );
+      }),
+  };
+}
+
+/* ---------- public receipt check (/r/:token) ---------- */
+
+/**
+ * No session: anyone holding the QR may check the receipt. Only what proves
+ * it is returned; the real server rate-limits this route.
+ */
+export function mockPublicReceipts(k: Kernel): PublicReceiptsRepository {
+  return {
+    verify: (token) =>
+      k.run(() => {
+        const db = k.db();
+        const p =
+          token.length >= 16
+            ? db.payments.find((x) => x.verificationToken === token)
+            : undefined;
+        if (!p || !p.receipt || !p.number) throw notFound("الإيصال");
+        return {
+          status: p.status,
+          schoolName: p.receipt.school.name,
+          number: p.number,
+          receivedOn: p.receivedOn,
+          amount: money(p.receipt.amountMinor, p.currency),
+          payerFirstName: p.receipt.payer.fullName.split(/\s+/)[0] ?? "",
+        };
       }),
   };
 }
@@ -1078,6 +1282,7 @@ export function mockFinanceSettings(k: Kernel): FinanceSettingsRepository {
           feeItems: db.feeItems,
           presets: db.discountPresets,
           policy: db.school.financePolicy,
+          templates: db.school.messageTemplates,
           roles: db.roles.map((r) => ({ key: r.key, name: r.name })),
         };
       }),
@@ -1129,6 +1334,13 @@ export function mockFinanceSettings(k: Kernel): FinanceSettingsRepository {
         write();
         return k.transaction(() =>
           updateFinancePolicy(k.opContext(null), policy),
+        );
+      }),
+    updateMessageTemplates: (input) =>
+      k.run(() => {
+        write();
+        return k.transaction(() =>
+          updateMessageTemplates(k.opContext(null), input),
         );
       }),
   };

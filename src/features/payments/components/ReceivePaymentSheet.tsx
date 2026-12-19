@@ -1,0 +1,735 @@
+import { useMemo, useState } from "react";
+import {
+  FormProvider,
+  useFieldArray,
+  useForm,
+  useFormState,
+  useWatch,
+} from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
+import {
+  CheckCircle2Icon,
+  ImageIcon,
+  PlusIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
+import { Form, FormRootError } from "@/components/ui/form";
+import { Field, FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
+import { MoneyText } from "@/components/ui/money-text";
+import { Notice } from "@/components/ui/notice";
+import { QueryState } from "@/components/ui/query-state";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { SheetPanel, useRequestSheetClose } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SubmitButton } from "@/components/ui/submit-button";
+import {
+  useCreatePayment,
+  usePaymentDraft,
+  useSchoolSettings,
+  useUploadAttachment,
+} from "@/hooks/queries";
+import { useToday } from "@/hooks/useToday";
+import { blobToDataUrl, shrinkToJpeg } from "@/lib/image";
+import { cn } from "@/lib/utils";
+import { formatDateAr } from "@/shared/dates";
+import { paymentMethodLabels } from "@/shared/labels";
+import { receiptMessage } from "@/shared/messages";
+import { money } from "@/shared/money";
+import {
+  DEFAULT_MESSAGE_TEMPLATES,
+  type Id,
+  type Payment,
+  type PaymentDraft,
+  type PaymentDraftOption,
+  type PaymentMethod,
+} from "@/shared/schemas";
+import {
+  emptyPaymentValues,
+  mixedDifference,
+  paymentModeLabels,
+  receivePaymentSchema,
+  toCreatePaymentInput,
+  type PaymentMode,
+  type ReceivePaymentValues,
+} from "../forms/receivePayment";
+import { useReceiptOutput } from "../hooks/useReceiptOutput";
+import { receiptDocData } from "../lib/receiptData";
+import { ReceiptButtons, ReceiptPreview } from "./ReceiptPreview";
+
+/** Methods a cashbox takes that this payer may use. */
+function methodsFor(draft: PaymentDraft, box: { methods: PaymentMethod[] }) {
+  return box.methods.filter(
+    (m) => m !== "payroll_deduction" || draft.payrollAllowed,
+  );
+}
+
+function modesFor(methods: PaymentMethod[]): PaymentMode[] {
+  const out: PaymentMode[] = [];
+  if (methods.includes("cash")) out.push("cash");
+  if (methods.includes("bank_transfer")) out.push("bank_transfer");
+  if (methods.length >= 2) out.push("mixed");
+  if (methods.includes("payroll_deduction")) out.push("payroll_deduction");
+  return out;
+}
+
+/**
+ * «استلام دفعة» (DEC-028): one sheet, full screen on a phone. The amount
+ * (with one-tap suggestions), how it was paid, the date and a note, a line
+ * with what is left after it, and one button that saves, approves and
+ * issues the receipt. The request key is made when the sheet opens, so a
+ * double click or a retry never makes two receipts. Then the receipt shows
+ * with «طباعة»، «إرسال عبر واتساب»، «تم».
+ */
+export function ReceivePaymentSheet({
+  familyAccountId,
+  onOpenChange,
+}: {
+  familyAccountId: Id;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const draft = usePaymentDraft(familyAccountId);
+  const [saved, setSaved] = useState<Payment | null>(null);
+
+  if (saved)
+    return (
+      <PaymentSuccess
+        payment={saved}
+        phone={draft.data?.payerPhone ?? saved.receipt?.payer.phone ?? ""}
+        onClose={() => onOpenChange(false)}
+      />
+    );
+  const title = draft.data
+    ? `استلام دفعة من ${draft.data.payerName}`
+    : "استلام دفعة";
+  return draft.data ? (
+    <PaymentFormPanel
+      title={title}
+      draft={draft.data}
+      onOpenChange={onOpenChange}
+      onSaved={setSaved}
+    />
+  ) : (
+    <SheetPanel open onOpenChange={onOpenChange} title={title} size="lg">
+      <QueryState
+        query={draft}
+        loading={
+          <div className="grid gap-4">
+            <Skeleton className="h-16 rounded-xl" />
+            <Skeleton className="h-11 rounded-xl" />
+            <Skeleton className="h-24 rounded-xl" />
+          </div>
+        }
+      >
+        {() => null}
+      </QueryState>
+    </SheetPanel>
+  );
+}
+
+function CancelButton() {
+  const requestClose = useRequestSheetClose();
+  return (
+    <Button type="button" variant="ghost" size="lg" onClick={requestClose}>
+      إلغاء
+    </Button>
+  );
+}
+
+function PaymentFormPanel({
+  title,
+  draft,
+  onOpenChange,
+  onSaved,
+}: {
+  title: string;
+  draft: PaymentDraft;
+  onOpenChange: (open: boolean) => void;
+  onSaved: (p: Payment) => void;
+}) {
+  const today = useToday();
+  const create = useCreatePayment();
+  // One key per opening: a double click or a retry returns the same receipt.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [currency, setCurrency] = useState(draft.options[0]?.currency ?? "");
+  const option: PaymentDraftOption | undefined =
+    draft.options.find((o) => o.currency === currency) ?? draft.options[0];
+  const [cashboxId, setCashboxId] = useState(option?.cashboxes[0]?.id ?? "");
+  const box =
+    option?.cashboxes.find((b) => b.id === cashboxId) ?? option?.cashboxes[0];
+  const methods = box ? methodsFor(draft, box) : [];
+  const modes = modesFor(methods);
+
+  const schema = useMemo(
+    () =>
+      receivePaymentSchema(
+        option
+          ? {
+              currency: option.currency,
+              remainingMinor: option.remainingMinor,
+              allowCredit: draft.refundPolicy === "family_credit",
+              payerName: draft.payerName,
+              today: draft.today,
+              canBackdate: draft.canBackdate,
+            }
+          : null,
+      ),
+    [option, draft],
+  );
+  const form = useForm<ReceivePaymentValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      ...emptyPaymentValues(draft.today || today),
+      mode: modes[0] ?? "cash",
+    },
+  });
+
+  if (!option || !box)
+    return (
+      <SheetPanel open onOpenChange={onOpenChange} title={title} size="lg">
+        <Notice tone="warning" title="لا صندوق لاستلام الدفعات في هذا الفرع">
+          اطلب من مالك المدرسة إضافة صندوق للفرع، ثم أعد المحاولة.
+        </Notice>
+      </SheetPanel>
+    );
+
+  const onSubmit = async (v: ReceivePaymentValues) => {
+    const payment = await create.mutateAsync(
+      toCreatePaymentInput(v, {
+        idempotencyKey,
+        familyAccountId: draft.familyAccountId,
+        cashboxId: box.id,
+        currency: option.currency,
+      }),
+    );
+    onSaved(payment);
+  };
+
+  return (
+    <FormProvider {...form}>
+      <SheetPanel
+        open
+        onOpenChange={onOpenChange}
+        title={title}
+        size="lg"
+        footer={
+          <>
+            <CancelButton />
+            <SubmitButton
+              form="receive-payment-form"
+              size="lg"
+              needsBranch
+              className="max-sm:flex-1"
+            >
+              استلام وإصدار الإيصال
+            </SubmitButton>
+          </>
+        }
+      >
+        <Form id="receive-payment-form" form={form} onSubmit={onSubmit}>
+          {draft.options.length > 1 && (
+            <Field label="العملة">
+              {(a11y) => (
+                <Select
+                  value={option.currency}
+                  onValueChange={(c) => {
+                    setCurrency(c);
+                    const next = draft.options.find((o) => o.currency === c);
+                    setCashboxId(next?.cashboxes[0]?.id ?? "");
+                  }}
+                >
+                  <SelectTrigger {...a11y} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {draft.options.map((o) => (
+                      <SelectItem key={o.currency} value={o.currency}>
+                        {o.currency}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+          )}
+          <AmountField option={option} payerName={draft.payerName} />
+          <MethodField modes={modes} methods={methods} currency={option.currency} />
+          <MoneyAfter option={option} refundPolicy={draft.refundPolicy} payerName={draft.payerName} />
+          <FormField
+            control={form.control}
+            name="notes"
+            label="ملاحظة (اختيارية)"
+            render={({ field, a11y }) => (
+              <Input
+                {...field}
+                {...a11y}
+                placeholder="مثل: قسط شهر يونيو"
+                maxLength={200}
+              />
+            )}
+          />
+          <DateField today={draft.today} canBackdate={draft.canBackdate} />
+          {option.cashboxes.length > 1 && (
+            <Field label="الصندوق">
+              {(a11y) => (
+                <Select value={box.id} onValueChange={setCashboxId}>
+                  <SelectTrigger {...a11y} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {option.cashboxes.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+          )}
+          <FormRootError />
+        </Form>
+      </SheetPanel>
+    </FormProvider>
+  );
+}
+
+function AmountField({
+  option,
+  payerName,
+}: {
+  option: PaymentDraftOption;
+  payerName: string;
+}) {
+  const c = option.currency;
+  const suggestions = [
+    option.overdueMinor > 0 && { label: "المتأخر", amountMinor: option.overdueMinor },
+    option.nextDue && { label: "الدفعة القادمة", amountMinor: option.nextDue.amountMinor },
+    option.remainingMinor > 0 && { label: "كامل المتبقي", amountMinor: option.remainingMinor },
+  ].filter((s): s is { label: string; amountMinor: number } => Boolean(s));
+  return (
+    <FormField<ReceivePaymentValues, "amountMinor">
+      name="amountMinor"
+      label="المبلغ المستلم"
+      required
+      hint={
+        option.remainingMinor > 0 ? (
+          <>
+            المتبقي على {payerName}:{" "}
+            <MoneyText value={money(option.remainingMinor, c)} />
+          </>
+        ) : (
+          `لا متبقٍ على ${payerName}.`
+        )
+      }
+      render={({ field, a11y }) => (
+        <div className="grid gap-3">
+          <MoneyInput
+            {...a11y}
+            currency={c}
+            value={field.value}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            autoFocus
+            className="h-16 rounded-xl"
+            inputClassName="text-3xl font-bold md:text-3xl"
+          />
+          {suggestions.length > 0 && (
+            <div className="flex flex-wrap gap-2" aria-label="مبالغ مقترحة">
+              {suggestions.map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => field.onChange(s.amountMinor)}
+                  className={cn(
+                    "inline-flex min-h-11 items-center gap-1 rounded-full border bg-card px-4 text-small font-medium transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9",
+                    field.value === s.amountMinor && "border-primary bg-primary-subtle",
+                  )}
+                >
+                  {s.label} (<MoneyText value={money(s.amountMinor, c)} />)
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    />
+  );
+}
+
+function MethodField({
+  modes,
+  methods,
+  currency,
+}: {
+  modes: PaymentMode[];
+  methods: PaymentMethod[];
+  currency: string;
+}) {
+  const mode = useWatch<ReceivePaymentValues, "mode">({ name: "mode" });
+  return (
+    <div className="grid gap-4">
+      <FormField<ReceivePaymentValues, "mode">
+        name="mode"
+        label="طريقة الدفع"
+        render={({ field, a11y }) => (
+          <div
+            role="radiogroup"
+            aria-labelledby={`${a11y.id}-label`}
+            id={a11y.id}
+            className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+          >
+            {modes.map((m) => {
+              const on = field.value === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => field.onChange(m)}
+                  className={cn(
+                    "min-h-12 rounded-xl border-2 px-3 text-body font-semibold transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+                    on
+                      ? "border-primary bg-primary-subtle text-primary"
+                      : "bg-card hover:bg-accent",
+                  )}
+                >
+                  {paymentModeLabels[m]}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      />
+      {mode === "bank_transfer" && <TransferFields />}
+      {mode === "mixed" && <MixedLines methods={methods} currency={currency} />}
+    </div>
+  );
+}
+
+function TransferFields() {
+  return (
+    <div className="grid gap-4 rounded-xl border bg-muted/40 p-4 sm:grid-cols-2">
+      <FormField<ReceivePaymentValues, "reference">
+        name="reference"
+        label="رقم المرجع (اختياري)"
+        render={({ field, a11y }) => (
+          <Input {...field} {...a11y} dir="ltr" className="text-end" autoComplete="off" />
+        )}
+      />
+      <NoticeUpload />
+    </div>
+  );
+}
+
+/** The transfer notice: a photo, shrunk before upload. Optional. */
+function NoticeUpload() {
+  const upload = useUploadAttachment();
+  const [name, setName] = useState<string | null>(null);
+  return (
+    <FormField<ReceivePaymentValues, "attachmentId">
+      name="attachmentId"
+      label="صورة الإشعار (اختيارية)"
+      render={({ field, a11y }) =>
+        field.value ? (
+          <div className="flex min-h-11 items-center justify-between gap-2 rounded-md border bg-card px-3">
+            <span className="flex min-w-0 items-center gap-2 text-small">
+              <ImageIcon className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{name ?? "صورة الإشعار"}</span>
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="إزالة صورة الإشعار"
+              onClick={() => field.onChange(null)}
+            >
+              <XIcon />
+            </Button>
+          </div>
+        ) : (
+          <Input
+            {...a11y}
+            type="file"
+            accept="image/jpeg,image/png"
+            disabled={upload.isPending}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              try {
+                const url = await blobToDataUrl(file);
+                const jpeg = await blobToDataUrl(await shrinkToJpeg(url));
+                const { id } = await upload.mutateAsync({
+                  fileName: file.name,
+                  mimeType: "image/jpeg",
+                  dataUrl: jpeg,
+                });
+                setName(file.name);
+                field.onChange(id);
+              } catch {
+                toast.error("تعذّر رفع الصورة. جرّب صورة أخرى أو تابع بدونها.");
+              }
+            }}
+          />
+        )
+      }
+    />
+  );
+}
+
+function MixedLines({
+  methods,
+  currency,
+}: {
+  methods: PaymentMethod[];
+  currency: string;
+}) {
+  const { fields, append, remove } = useFieldArray<ReceivePaymentValues, "mixed">({
+    name: "mixed",
+  });
+  const [amountMinor, mixed] = useWatch<ReceivePaymentValues, ["amountMinor", "mixed"]>({
+    name: ["amountMinor", "mixed"],
+  });
+  const diff = mixedDifference({ amountMinor, mixed });
+  return (
+    <div className="grid gap-3 rounded-xl border bg-muted/40 p-4">
+      {fields.map((f, i) => (
+        <div key={f.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+          <FormField<ReceivePaymentValues, `mixed.${number}.method`>
+            name={`mixed.${i}.method`}
+            label={`الطريقة ${i + 1}`}
+            render={({ field, a11y }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger {...a11y} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {methods.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {paymentMethodLabels[m]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+          <FormField<ReceivePaymentValues, `mixed.${number}.amountMinor`>
+            name={`mixed.${i}.amountMinor`}
+            label="المبلغ"
+            render={({ field, a11y }) => (
+              <MoneyInput
+                {...a11y}
+                currency={currency}
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+              />
+            )}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`حذف الطريقة ${i + 1}`}
+            disabled={fields.length <= 2}
+            onClick={() => remove(i)}
+          >
+            <Trash2Icon />
+          </Button>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            append({
+              method: methods.find((m) => !mixed.some((l) => l.method === m)) ?? methods[0] ?? "cash",
+              amountMinor: diff !== null && diff < 0 ? -diff : null,
+            })
+          }
+        >
+          <PlusIcon />
+          إضافة طريقة
+        </Button>
+        <p
+          aria-live="polite"
+          className={cn(
+            "text-small font-medium",
+            diff === 0 ? "text-success" : "text-destructive",
+          )}
+        >
+          {diff === null ? (
+            <span className="text-muted-foreground">اكتب المبلغ أولاً</span>
+          ) : diff === 0 ? (
+            <span className="inline-flex items-center gap-1">
+              <CheckCircle2Icon className="size-4" aria-hidden />
+              المجموع يساوي المبلغ
+            </span>
+          ) : (
+            <>
+              الفرق: <MoneyText value={money(Math.abs(diff), currency)} />{" "}
+              {diff < 0 ? "ناقص" : "زائد"}
+            </>
+          )}
+        </p>
+      </div>
+      <MixedError />
+    </div>
+  );
+}
+
+/** The list-level message («ينقص …»), apart from the row errors. */
+function MixedError() {
+  const { errors } = useFormState<ReceivePaymentValues>({ name: "mixed" });
+  const e = errors.mixed;
+  const message = e?.message ?? e?.root?.message ?? null;
+  return message ? (
+    <p role="alert" className="text-caption font-medium text-destructive">
+      {message}
+    </p>
+  ) : null;
+}
+
+function MoneyAfter({
+  option,
+  refundPolicy,
+  payerName,
+}: {
+  option: PaymentDraftOption;
+  refundPolicy: PaymentDraft["refundPolicy"];
+  payerName: string;
+}) {
+  const amount = useWatch<ReceivePaymentValues, "amountMinor">({ name: "amountMinor" });
+  if (amount === null) return null;
+  const c = option.currency;
+  const left = option.remainingMinor - amount;
+  if (left >= 0)
+    return (
+      <p className="rounded-xl bg-muted px-4 py-3 text-body" aria-live="polite">
+        المتبقي بعد هذه الدفعة:{" "}
+        <MoneyText value={money(left, c)} className="text-lead font-bold" />
+      </p>
+    );
+  return refundPolicy === "family_credit" ? (
+    <Notice tone="info">
+      المبلغ أكبر من المتبقي؛ سيصبح{" "}
+      <MoneyText value={money(-left, c)} className="font-bold" /> رصيداً لولي
+      الأمر يُستخدم في رسوم قادمة.
+    </Notice>
+  ) : (
+    <Notice tone="danger">
+      المبلغ أكبر من المتبقي على {payerName} (
+      <MoneyText value={money(option.remainingMinor, c)} />
+      ). اكتب مبلغاً لا يزيد عليه.
+    </Notice>
+  );
+}
+
+function DateField({ today, canBackdate }: { today: string; canBackdate: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const value = useWatch<ReceivePaymentValues, "receivedOn">({ name: "receivedOn" });
+  if (!editing)
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-muted-foreground">
+        <span>
+          التاريخ:{" "}
+          <span className="font-medium text-foreground">
+            {value === today ? `اليوم، ${formatDateAr(today)}` : formatDateAr(value)}
+          </span>
+        </span>
+        {canBackdate && (
+          <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => setEditing(true)}>
+            تغيير التاريخ
+          </Button>
+        )}
+      </div>
+    );
+  return (
+    <FormField<ReceivePaymentValues, "receivedOn">
+      name="receivedOn"
+      label="تاريخ الدفعة"
+      hint="التاريخ السابق يُكتب في سجل العمليات."
+      render={({ field, a11y }) => (
+        <DateInput
+          {...a11y}
+          value={field.value}
+          onChange={(d) => field.onChange(d ?? today)}
+          max={today}
+        />
+      )}
+    />
+  );
+}
+
+/** After saving: the receipt and the three big buttons. */
+function PaymentSuccess({
+  payment,
+  phone,
+  onClose,
+}: {
+  payment: Payment;
+  phone: string;
+  onClose: () => void;
+}) {
+  const school = useSchoolSettings().data;
+  const data = receiptDocData(payment);
+  const out = useReceiptOutput(data, school?.receiptPaperSize ?? "a4");
+  const text =
+    payment.receipt &&
+    receiptMessage(
+      school?.messageTemplates.receipt ?? DEFAULT_MESSAGE_TEMPLATES.receipt,
+      payment.receipt,
+      payment,
+    );
+  return (
+    <SheetPanel
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title="تم استلام الدفعة"
+      size="lg"
+      footer={
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          <ReceiptButtons
+            pdf={out.pdf}
+            onPrint={out.print}
+            canWhatsApp={Boolean(text && phone)}
+            onWhatsApp={() => text && out.sendWhatsApp(text, phone)}
+          />
+          <Button size="lg" onClick={onClose} className="max-sm:w-full">
+            تم
+          </Button>
+        </div>
+      }
+    >
+      <div className="grid gap-4">
+        <p className="flex items-center gap-2 text-lead font-semibold text-success" role="status">
+          <CheckCircle2Icon className="size-6 shrink-0" aria-hidden />
+          <span>
+            استُلم{" "}
+            <MoneyText value={money(payment.receipt?.amountMinor ?? 0, payment.currency)} />{" "}
+            — إيصال رقم <bdi className="tabular">{payment.number}</bdi>
+          </span>
+        </p>
+        {data && (
+          <ReceiptPreview data={data} paper={out.paper} onPaperChange={out.setPaper} />
+        )}
+        {out.copy}
+      </div>
+    </SheetPanel>
+  );
+}

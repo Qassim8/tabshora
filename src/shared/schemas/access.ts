@@ -34,6 +34,10 @@ export const PermissionAction = z.enum([
   "approve",
   "cancel",
   "export",
+  /** payments: a receipt dated before today (owner, accountant). */
+  "backdate",
+  /** payments: give money back from a receipt (refundPolicy = manual). */
+  "refund",
 ]);
 export type PermissionAction = z.infer<typeof PermissionAction>;
 

@@ -13,7 +13,12 @@ import {
   paginated,
 } from "./common";
 import { Grade, Section, Stage } from "./academic";
-import { Branch, DefaultSchedule, SiblingOrderBy } from "./school";
+import {
+  Branch,
+  DefaultSchedule,
+  RefundPolicy,
+  SiblingOrderBy,
+} from "./school";
 import { Employee } from "./staff";
 import { Enrollment, Guardian, Student, StudentGuardian } from "./students";
 import {
@@ -24,7 +29,9 @@ import {
   Payment,
   PaymentAllocation,
   PaymentLine,
+  PaymentMethod,
   PaymentSchedule,
+  PaymentStatus,
   ScheduleLine,
 } from "./fees";
 import { AuditLog, Grant, Role, User } from "./access";
@@ -337,6 +344,8 @@ export const FamilyDetail = z.object({
       lines: z.array(PaymentLine),
       allocations: z.array(PaymentAllocation),
       amountMinor: z.int(),
+      /** Given back so far (refundPolicy = manual). */
+      refundedMinor: z.int(),
     }),
   ),
   log: z.array(FamilyLogEntry),
@@ -346,6 +355,12 @@ export const FamilyDetail = z.object({
     cancelCharge: z.boolean(),
     editSchedule: z.boolean(),
     openingBalance: z.boolean(),
+    /** payments:create in a branch of the family. */
+    receivePayment: z.boolean(),
+    /** payments:cancel. */
+    cancelPayment: z.boolean(),
+    /** payments:refund and refundPolicy = manual. */
+    refundPayment: z.boolean(),
   }),
   refundPolicy: z.enum(["none", "manual", "family_credit"]),
   siblingOrderBy: SiblingOrderBy,
@@ -499,8 +514,81 @@ export const PaymentListItem = Payment.extend({
   /** The payer guardian (the receipt is the family's). */
   payerName: z.string(),
   total: Money,
+  /** How it was paid (one per line; mixed = several). */
+  methods: z.array(PaymentMethod),
+  /** Who took the money. */
+  receivedByName: z.string(),
+  refundedMinor: z.int(),
 });
 export type PaymentListItem = z.infer<typeof PaymentListItem>;
+
+/** A page of receipts with the period's total per currency (cancelled left out). */
+export const PaymentListResult = paginated(PaymentListItem).extend({
+  totals: z.array(
+    z.object({ currency: CurrencyCode, amountMinor: z.int(), count: z.int() }),
+  ),
+  /** Everyone who took a receipt the caller can see (the employee filter). */
+  receivers: z.array(z.object({ id: Id, name: z.string() })),
+});
+export type PaymentListResult = z.infer<typeof PaymentListResult>;
+
+/** One currency the collector may take money in, with the family's figures. */
+export const PaymentDraftOption = z.object({
+  currency: CurrencyCode,
+  cashboxes: z.array(
+    z.object({ id: Id, name: z.string(), methods: z.array(PaymentMethod) }),
+  ),
+  /** Everything still open (all years): the most a payment may be. */
+  remainingMinor: z.int(),
+  overdueMinor: z.int(),
+  hasSchedule: z.boolean(),
+  nextDue: z
+    .object({ dueDate: IsoDate, amountMinor: z.int().positive() })
+    .nullable(),
+  creditMinor: z.int(),
+});
+export type PaymentDraftOption = z.infer<typeof PaymentDraftOption>;
+
+/** What the «استلام دفعة» sheet needs for one payer in one branch. */
+export const PaymentDraft = z.object({
+  familyAccountId: Id,
+  payerName: z.string(),
+  payerPhone: z.string(),
+  branchId: Id,
+  /** "Today" in the branch's zone (DEC-011). */
+  today: IsoDate,
+  options: z.array(PaymentDraftOption),
+  /** «خصم من الراتب» may be offered (staff child or policy). */
+  payrollAllowed: z.boolean(),
+  /** payments:backdate in the branch. */
+  canBackdate: z.boolean(),
+  refundPolicy: RefundPolicy,
+});
+export type PaymentDraft = z.infer<typeof PaymentDraft>;
+
+/** A receipt to show, print or send again: the frozen copy plus its state now. */
+export const ReceiptView = z.object({
+  payment: Payment,
+  refundedMinor: z.int(),
+  /** The receipt's verification page, absolute. */
+  verifyPath: z.string().nullable(),
+  can: z.object({ cancel: z.boolean(), refund: z.boolean() }),
+});
+export type ReceiptView = z.infer<typeof ReceiptView>;
+
+/**
+ * The public /r/:token page: only what proves the receipt (no phone, no
+ * children, no balances), and the payer's first name.
+ */
+export const ReceiptVerification = z.object({
+  status: PaymentStatus,
+  schoolName: z.string(),
+  number: z.string(),
+  receivedOn: IsoDate,
+  amount: Money,
+  payerFirstName: z.string(),
+});
+export type ReceiptVerification = z.infer<typeof ReceiptVerification>;
 
 export const CashboxWithBalance = Cashbox.extend({
   balance: Money,

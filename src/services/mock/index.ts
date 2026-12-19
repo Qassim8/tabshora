@@ -4,7 +4,12 @@ import { mockAcademic, mockSchool, mockSession } from "./core";
 import { mockPlatforms } from "./platforms";
 import { mockEnrollments } from "./enrollments";
 import { mockAttachments, mockGuardians, mockStudents } from "./students";
-import { mockCash, mockFinance, mockFinanceSettings } from "./finance";
+import {
+  mockCash,
+  mockFinance,
+  mockFinanceSettings,
+  mockPublicReceipts,
+} from "./finance";
 import {
   mockAttendance,
   mockAudit,
@@ -28,6 +33,7 @@ export function createMockServices(opts: MockOptions): Services {
     guardians: mockGuardians(k),
     finance: guardedByModule(k, "fees", mockFinance(k)),
     financeSettings: guardedByModule(k, "fees", mockFinanceSettings(k)),
+    publicReceipts: guardedByModule(k, "fees", mockPublicReceipts(k)),
     cash: guardedByModule(k, "cash", mockCash(k)),
     attendance: guardedByModule(k, "attendance", mockAttendance(k)),
     transport: guardedByModule(k, "transport", mockTransport(k)),

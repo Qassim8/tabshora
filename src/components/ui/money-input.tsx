@@ -19,6 +19,8 @@ type MoneyInputProps = Omit<
   onChange: (amountMinor: number | null) => void;
   /** Largest number of integer digits accepted. */
   maxIntegerDigits?: number;
+  /** Classes for the text field itself (a large amount field). */
+  inputClassName?: string;
 };
 
 /** "" -> null; otherwise exact minor units (throws on invalid text). */
@@ -51,6 +53,7 @@ function MoneyInput({
   onChange,
   maxIntegerDigits = 12,
   className,
+  inputClassName,
   id,
   onBlur,
   "aria-describedby": describedBy,
@@ -115,7 +118,10 @@ function MoneyInput({
         aria-describedby={
           [describedBy, symbolId].filter(Boolean).join(" ") || undefined
         }
-        className="tabular min-w-0 flex-1 bg-transparent px-3 text-end text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed md:text-sm"
+        className={cn(
+          "tabular min-w-0 flex-1 bg-transparent px-3 text-end text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed md:text-sm",
+          inputClassName,
+        )}
         {...props}
       />
       <span

@@ -16,6 +16,8 @@ import type {
   CreatePaymentInput,
   DiscountPresetInput,
   FinancePolicy,
+  MessageTemplates,
+  RefundPaymentInput,
   DiscountSuggestionInput,
   Id,
   OpeningBalanceInput,
@@ -237,6 +239,44 @@ export const useCancelPayment = moneyMutation(
   ({ id, input }: { id: Id; input: CancelPaymentInput }) =>
     services.finance.cancelPayment(id, input),
 );
+export const useRefundPayment = moneyMutation(
+  ({ id, input }: { id: Id; input: RefundPaymentInput }) =>
+    services.finance.refundPayment(id, input),
+);
+
+/** The «استلام دفعة» sheet's figures for a payer in the selected branch. */
+export function usePaymentDraft(familyId: Id | null) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.paymentDraft(s, familyId ?? ""),
+    queryFn: () =>
+      services.finance.getPaymentDraft(
+        familyId ?? "",
+        yearOf(s),
+        s.branchId ?? "",
+      ),
+    enabled: hasYear(s) && familyId !== null && s.branchId !== null,
+  });
+}
+
+/** A saved receipt (its frozen copy), to show, print or send again. */
+export function useReceipt(paymentId: Id | null) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.receipt(s, paymentId ?? ""),
+    queryFn: () => services.finance.getReceipt(paymentId ?? ""),
+    enabled: s.userId !== null && paymentId !== null,
+  });
+}
+
+/** The public QR page: no session needed. */
+export function useReceiptVerification(token: string) {
+  return useQuery({
+    queryKey: queryKeys.finance.verify(token),
+    queryFn: () => services.publicReceipts.verify(token),
+    retry: false,
+  });
+}
 
 /* ---------- finance settings (owner) ---------- */
 
@@ -281,6 +321,10 @@ export const useArchiveDiscountPreset = moneyMutation((id: Id) =>
 );
 export const useUpdateFinancePolicy = moneyMutation((policy: FinancePolicy) =>
   services.financeSettings.updatePolicy(policy),
+);
+export const useUpdateMessageTemplates = moneyMutation(
+  (input: MessageTemplates) =>
+    services.financeSettings.updateMessageTemplates(input),
 );
 
 /* ---------- cash ---------- */

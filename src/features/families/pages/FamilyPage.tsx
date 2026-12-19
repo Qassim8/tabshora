@@ -17,7 +17,13 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { WriteButton } from "@/components/ui/write-button";
 import { usePermission } from "@/auth/usePermission";
 import { EditGuardianSheet } from "@/features/students/forms/EditGuardianSheet";
-import { useCancelCharge, useFamily, useSaveSchedule } from "@/hooks/queries";
+import {
+  useCancelCharge,
+  useFamily,
+  useSaveSchedule,
+  useSchoolSettings,
+} from "@/hooks/queries";
+import { ReceivePaymentButton } from "@/features/payments/components/ReceivePaymentButton";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
 import { formatDateAr } from "@/shared/dates";
 import {
@@ -80,7 +86,8 @@ function FamilyView({ family }: { family: FamilyDetail }) {
   const canAddChild = usePermission("create", "students");
   const { can, guardian } = family;
   const payer = guardian.fullName;
-  const wa = reminderUrl(guardian.phone, payer, family.summaries);
+  const school = useSchoolSettings().data;
+  const wa = reminderUrl(guardian.phone, payer, family.summaries, school);
   const onDiscount = can.grantDiscount
     ? (v: ChargeView) => setDiscountFor(v.charge.id)
     : undefined;
@@ -113,7 +120,13 @@ function FamilyView({ family }: { family: FamilyDetail }) {
         payerName={payer}
       />
 
-      {/* Reserved: the big «استلام دفعة» button goes here (collection screen, next release step). */}
+      {can.receivePayment && (
+        <ReceivePaymentButton
+          familyAccountId={family.account.id}
+          size="lg"
+          className="h-14 w-full text-lead sm:w-auto sm:justify-self-start sm:px-8 max-md:h-14"
+        />
+      )}
 
       <PageSection
         title={`أبناء ${payer}`}

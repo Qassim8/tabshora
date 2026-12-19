@@ -25,6 +25,8 @@ export type Cashbox = z.infer<typeof Cashbox>;
 export const CashMovementKind = z.enum([
   "payment",
   "payment_reversal",
+  /** Money given back from a receipt (refundPolicy = manual). */
+  "refund",
   "expense",
   "expense_reversal",
   "opening",

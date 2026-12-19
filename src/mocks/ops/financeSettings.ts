@@ -10,6 +10,7 @@ import {
   CreateFeeItemInput,
   DiscountPresetInput,
   FinancePolicy,
+  MessageTemplates,
   SavePriceListInput,
   type DiscountPreset,
   type FeeItem,
@@ -420,6 +421,29 @@ export function updateFinancePolicy(
   db.school.updatedAt = ctx.now;
   writeAudit(ctx, {
     action: "finance.policy",
+    entityType: "school",
+    entityId: db.school.id,
+    branchId: null,
+    before,
+    after: parsed.data,
+  });
+  return parsed.data;
+}
+
+/** The WhatsApp texts (receipt, reminder): owner, with an audit entry. */
+export function updateMessageTemplates(
+  ctx: OpContext,
+  raw: MessageTemplates,
+): MessageTemplates {
+  const parsed = MessageTemplates.safeParse(raw);
+  if (!parsed.success)
+    throw validation("راجع نص الرسائل", parsed.error.issues);
+  const { db } = ctx;
+  const before = structuredClone(db.school.messageTemplates);
+  db.school.messageTemplates = parsed.data;
+  db.school.updatedAt = ctx.now;
+  writeAudit(ctx, {
+    action: "finance.templates",
     entityType: "school",
     entityId: db.school.id,
     branchId: null,

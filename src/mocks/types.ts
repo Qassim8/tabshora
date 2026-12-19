@@ -30,6 +30,7 @@ import type {
   Payment,
   PaymentAllocation,
   PaymentLine,
+  PaymentRefund,
   Permission,
   Role,
   RouteStop,
@@ -81,6 +82,8 @@ export type MockDb = {
   payments: Payment[];
   paymentLines: PaymentLine[];
   paymentAllocations: PaymentAllocation[];
+  /** Money given back from receipts (refundPolicy = manual). */
+  paymentRefunds: PaymentRefund[];
   cashboxes: Cashbox[];
   cashMovements: CashMovement[];
   expenseCategories: ExpenseCategory[];
@@ -120,4 +123,6 @@ export type OpContext = {
   now: IsoDateTime;
   today: IsoDate;
   newId: () => Id;
+  /** Unguessable token (receipt verification); random when not given. */
+  newToken?: () => string;
 };

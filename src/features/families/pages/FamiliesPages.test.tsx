@@ -69,7 +69,7 @@ describe("families pages", () => {
     expect(screen.queryByText("مسدد")).not.toBeInTheDocument();
   });
 
-  it("shows the payer's figures, children and payment dates, without a payment button", async () => {
+  it("shows the payer's figures, children, payment dates and one «استلام دفعة» button", async () => {
     const user = userEvent.setup();
     const family = threeKids();
     const payer = guardianOf(family.guardianId);
@@ -95,8 +95,15 @@ describe("families pages", () => {
       expect.stringMatching(/^https:\/\/wa\.me\/\d+$/),
     );
     expect(
-      screen.queryByRole("button", { name: /تسجيل دفعة|استلام دفعة/ }),
+      screen.queryByRole("button", { name: /تسجيل دفعة/ }),
     ).not.toBeInTheDocument();
+    // One big button; on «كل الفروع» it waits for a branch.
+    const receive = await screen.findByRole(
+      "button",
+      { name: "استلام دفعة" },
+      { timeout: 4000 },
+    );
+    expect(receive).toBeDisabled();
     // Discounts are folded under «تفاصيل أكثر».
     expect(
       screen.queryByRole("button", { name: "إضافة خصم" }),

@@ -1,0 +1,129 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { createQueryClient } from "@/lib/queryClient";
+import { setActorProvider } from "@/services";
+import { resetDb } from "@/mocks/db";
+import type { Seed } from "@/mocks/seed";
+import { useAppContext } from "@/stores/appContext";
+import { UiProviders } from "@/test/render";
+import FamilyPage from "@/features/families/pages/FamilyPage";
+
+// The PDF is a picture of the page: jsdom cannot draw, so it is stubbed.
+vi.mock("../lib/receiptOutput", async (orig) => ({
+  ...(await orig<typeof import("../lib/receiptOutput")>()),
+  receiptPdf: vi.fn(
+    async () => new File(["%PDF-1.4"], "r.pdf", { type: "application/pdf" }),
+  ),
+}));
+
+let seed: Seed;
+beforeEach(() => {
+  seed = resetDb("all");
+  setActorProvider(() => useAppContext.getState().currentUserId);
+});
+
+const show = (familyId: string, who: keyof Seed["users"] = "financeAffairs") => {
+  useAppContext.setState({
+    currentUserId: seed.users[who],
+    branch: seed.scenarios.branches.riyadh,
+    academicYearId: seed.scenarios.currentYear,
+  });
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <UiProviders>
+        <MemoryRouter initialEntries={[`/families/${familyId}`]}>
+          <Routes>
+            <Route path="/families/:familyId" element={<FamilyPage />} />
+          </Routes>
+        </MemoryRouter>
+      </UiProviders>
+    </QueryClientProvider>,
+  );
+};
+
+const openSheet = async () => {
+  const user = userEvent.setup();
+  show(seed.scenarios.families.threeKids);
+  // Re-queried: the button is re-created once it becomes enabled.
+  const enabled = () => {
+    const b = screen.getByRole("button", { name: "استلام دفعة" });
+    expect(b).toBeEnabled();
+    return b;
+  };
+  await waitFor(enabled, { timeout: 4000 });
+  await user.click(enabled());
+  const dialog = await screen.findByRole("dialog", { name: /^استلام دفعة من/ });
+  await within(dialog).findByRole(
+    "button",
+    { name: "استلام وإصدار الإيصال" },
+    { timeout: 4000 },
+  );
+  return { user, dialog };
+};
+
+describe("<ReceivePaymentSheet>", () => {
+  it("takes cash in a few taps and shows the receipt with print and WhatsApp", async () => {
+    const { user, dialog } = await openSheet();
+    const before = seed.db.payments.length;
+    // One-tap suggestion fills the amount; the line under says what is left.
+    await user.click(within(dialog).getByRole("button", { name: /^كامل المتبقي/ }));
+    expect(within(dialog).getByText(/المتبقي بعد هذه الدفعة/)).toBeInTheDocument();
+    await user.clear(within(dialog).getByRole("textbox", { name: /المبلغ المستلم/ }));
+    await user.type(within(dialog).getByRole("textbox", { name: /المبلغ المستلم/ }), "1000");
+    expect(within(dialog).getByRole("radio", { name: "نقداً" })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(dialog).getByRole("button", { name: "استلام وإصدار الإيصال" }));
+
+    const done = await screen.findByRole(
+      "dialog",
+      { name: "تم استلام الدفعة" },
+      { timeout: 4000 },
+    );
+    expect(seed.db.payments.length).toBe(before + 1);
+    const saved = seed.db.payments.at(-1);
+    expect(saved?.status).toBe("approved");
+    expect(saved?.receipt?.amountMinor).toBe(100000);
+    expect(within(done).getByRole("article", { name: /^إيصال رقم/ })).toBeInTheDocument();
+    expect(within(done).getByRole("button", { name: "طباعة" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(done).getByRole("button", { name: "إرسال عبر واتساب" })).toBeEnabled(),
+    );
+    expect(within(done).getByRole("button", { name: "تم" })).toBeInTheDocument();
+  });
+
+  it("checks mixed lines against the amount and shows the difference live", async () => {
+    const { user, dialog } = await openSheet();
+    await user.type(within(dialog).getByRole("textbox", { name: /المبلغ المستلم/ }), "1000");
+    await user.click(within(dialog).getByRole("radio", { name: "مختلط" }));
+    const amounts = within(dialog).getAllByRole("textbox", { name: /^المبلغ$/ });
+    await user.type(amounts[0]!, "600");
+    await user.type(amounts[1]!, "300");
+    expect(within(dialog).getByText(/الفرق/)).toHaveTextContent("ناقص");
+    const before = seed.db.payments.length;
+    await user.click(within(dialog).getByRole("button", { name: "استلام وإصدار الإيصال" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("ينقص");
+    expect(seed.db.payments.length).toBe(before);
+    await user.clear(amounts[1]!);
+    await user.type(amounts[1]!, "400");
+    expect(within(dialog).getByText("المجموع يساوي المبلغ")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "استلام وإصدار الإيصال" }));
+    await screen.findByRole("dialog", { name: "تم استلام الدفعة" }, { timeout: 4000 });
+    expect(seed.db.payments.at(-1)?.status).toBe("approved");
+    expect(seed.db.paymentLines.filter((l) => l.paymentId === seed.db.payments.at(-1)?.id)).toHaveLength(2);
+  });
+
+  it("refuses more than is left and hides the date change without the right", async () => {
+    const { user, dialog } = await openSheet();
+    expect(within(dialog).queryByRole("button", { name: "تغيير التاريخ" })).not.toBeInTheDocument();
+    await user.type(within(dialog).getByRole("textbox", { name: /المبلغ المستلم/ }), "99999999");
+    expect(within(dialog).getAllByText(/أكبر من المتبقي/).length).toBeGreaterThan(0);
+    const before = seed.db.payments.length;
+    await user.click(within(dialog).getByRole("button", { name: "استلام وإصدار الإيصال" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("textbox", { name: /المبلغ المستلم/ })).toHaveAttribute("aria-invalid", "true"),
+    );
+    expect(seed.db.payments.length).toBe(before);
+  });
+});

@@ -1,24 +1,46 @@
 import {
   CancelPaymentInput,
   CreatePaymentInput,
+  RefundPaymentInput,
   type CashMovement,
   type Id,
   type Payment,
   type PaymentAllocation,
   type PaymentLine,
+  type PaymentRefund,
   type RateSnapshot,
 } from "@/shared/schemas";
 import { conflict, notFound, validation } from "@/shared/errors";
 import { allocatePayment } from "@/shared/finance";
-import type { OpContext } from "../types";
+import { formatMoney, money } from "@/shared/money";
+import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
 import {
   familyOrThrow,
   openChargesOf,
   paymentAmountMinor,
+  paymentHeldMinor,
+  paymentRefundedMinor,
   settleFamily,
 } from "./family";
 import { findRate } from "./queries";
+import { buildReceiptSnapshot, randomToken } from "./receipts";
+
+/**
+ * «خصم من الراتب» is offered to a family with a staff-child discount, or to
+ * everyone when the finance policy says so.
+ */
+export function payrollDeductionAllowed(db: MockDb, familyId: Id): boolean {
+  if (db.school.financePolicy.payrollDeductionForAll) return true;
+  const charges = new Set(
+    db.charges
+      .filter((c) => c.familyAccountId === familyId && c.lifecycle === "active")
+      .map((c) => c.id),
+  );
+  return db.chargeAdjustments.some(
+    (a) => a.kind === "staff_child" && charges.has(a.chargeId),
+  );
+}
 
 const paymentTotal = (lines: readonly Pick<PaymentLine, "amountMinor">[]) =>
   lines.reduce((s, l) => s + l.amountMinor, 0);
@@ -38,6 +60,8 @@ export function createPayment(
     throw validation("راجع بيانات الإيصال", parsed.error.issues);
   const input = parsed.data;
   const { db } = ctx;
+  if (input.receivedOn > ctx.today)
+    throw validation("لا يُسجَّل إيصال بتاريخ بعد اليوم");
 
   const existing = db.payments.find(
     (p) => p.idempotencyKey === input.idempotencyKey,
@@ -71,7 +95,19 @@ export function createPayment(
   for (const l of input.lines) {
     if (!cashbox.methods.includes(l.method))
       throw validation("طريقة الدفع غير مقبولة في هذا الصندوق");
+    if (
+      l.attachmentId !== null &&
+      !db.attachments.some((a) => a.id === l.attachmentId)
+    )
+      throw validation("صورة الإشعار غير موجودة؛ أرفقها من جديد");
   }
+  if (
+    input.lines.some((l) => l.method === "payroll_deduction") &&
+    !payrollDeductionAllowed(db, family.id)
+  )
+    throw validation(
+      "الخصم من الراتب لأبناء الموظفين فقط؛ اختر طريقة دفع أخرى",
+    );
 
   let exchangeRate: RateSnapshot | null = null;
   const ref = db.school.referenceCurrency;
@@ -103,6 +139,8 @@ export function createPayment(
     receivedOn: input.receivedOn,
     notes: input.notes,
     idempotencyKey: input.idempotencyKey,
+    verificationToken: null,
+    receipt: null,
     approvedBy: null,
     approvedAt: null,
     cancelReason: null,
@@ -122,8 +160,8 @@ export function createPayment(
       amountMinor: l.amountMinor,
       rateToChargeCurrency: null,
       convertedAmountMinor: null,
-      reference: l.reference,
-      attachmentId: null,
+      reference: l.reference || null,
+      attachmentId: l.attachmentId,
     });
   }
   writeAudit(ctx, {
@@ -133,6 +171,17 @@ export function createPayment(
     branchId,
     after: payment,
   });
+  // Dated before today: allowed with payments:backdate (checked by the
+  // service) and always written down.
+  if (input.receivedOn < ctx.today)
+    writeAudit(ctx, {
+      action: "payment.backdate",
+      entityType: "payment",
+      entityId: payment.id,
+      branchId,
+      before: { today: ctx.today },
+      after: { receivedOn: input.receivedOn },
+    });
 
   return input.approve ? approvePayment(ctx, payment.id) : payment;
 }
@@ -224,6 +273,8 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
     };
     db.cashMovements.push(movement);
   }
+  payment.verificationToken = ctx.newToken?.() ?? randomToken();
+  payment.receipt = buildReceiptSnapshot(db, payment, ctx.actorId, ctx.today);
   writeAudit(ctx, {
     action: "payment.approve",
     entityType: "payment",
@@ -253,6 +304,8 @@ export function cancelPayment(
   if (!payment) throw notFound("الإيصال");
   if (payment.status === "cancelled") throw conflict("الإيصال ملغى من قبل");
   if (payment.status === "refunded") throw conflict("لا يُلغى سند مسترد");
+  if (paymentRefundedMinor(db, payment.id) > 0)
+    throw conflict("لا يُلغى إيصال سُجّل عليه استرداد");
 
   const before = { ...payment };
   if (payment.status === "approved") {
@@ -315,4 +368,105 @@ export function cancelPayment(
     reason: parsed.data.reason,
   });
   return payment;
+}
+
+/**
+ * Gives money back from an approved receipt (refundPolicy = manual only):
+ * first what the receipt holds unused, then what it paid on charges, newest
+ * first, so the family owes that again. Nothing is edited: a refund row,
+ * reversal rows and a cash movement out, with the reason in the audit log.
+ * Fully refunded = status «مسترد».
+ */
+export function refundPayment(
+  ctx: OpContext,
+  paymentId: Id,
+  raw: RefundPaymentInput,
+): PaymentRefund {
+  const parsed = RefundPaymentInput.safeParse(raw);
+  if (!parsed.success)
+    throw validation("راجع مبلغ الاسترداد وسببه", parsed.error.issues);
+  const { amountMinor, reason } = parsed.data;
+  const { db } = ctx;
+  if (db.school.financePolicy.refundPolicy !== "manual")
+    throw conflict("الاسترداد غير مفعّل في سياسات المالية");
+  const payment = db.payments.find((p) => p.id === paymentId);
+  if (!payment) throw notFound("الإيصال");
+  if (payment.status !== "approved")
+    throw conflict("لا يُسترد إلا من إيصال مدفوع غير ملغى");
+  const held = paymentHeldMinor(db, payment.id);
+  if (amountMinor > held)
+    throw validation(
+      `المبلغ أكبر مما بقي من الإيصال (${formatMoney(money(held, payment.currency))})`,
+    );
+
+  const mine = db.paymentAllocations.filter((a) => a.paymentId === payment.id);
+  const live = mine
+    .filter((a) => a.reversesAllocationId === null)
+    .map((a) => ({
+      row: a,
+      left:
+        a.amountMinor +
+        mine
+          .filter((x) => x.reversesAllocationId === a.id)
+          .reduce((s, x) => s + x.amountMinor, 0),
+    }))
+    .filter((x) => x.left > 0);
+  const used = live.reduce((s, x) => s + x.left, 0);
+  let toReverse = Math.max(0, amountMinor - (held - used));
+  for (const { row, left } of [...live].reverse()) {
+    if (toReverse <= 0) break;
+    const take = Math.min(left, toReverse);
+    toReverse -= take;
+    db.paymentAllocations.push({
+      id: ctx.newId(),
+      paymentId: payment.id,
+      chargeId: row.chargeId,
+      amountMinor: -take,
+      reversesAllocationId: row.id,
+      createdBy: ctx.actorId,
+      createdAt: ctx.now,
+    });
+  }
+
+  const refund: PaymentRefund = {
+    id: ctx.newId(),
+    paymentId: payment.id,
+    amountMinor,
+    currency: payment.currency,
+    reason,
+    refundedOn: ctx.today,
+    createdBy: ctx.actorId,
+    createdAt: ctx.now,
+  };
+  db.paymentRefunds.push(refund);
+  db.cashMovements.push({
+    id: ctx.newId(),
+    cashboxId: payment.cashboxId,
+    branchId: payment.branchId,
+    direction: "out",
+    kind: "refund",
+    amountMinor,
+    currency: payment.currency,
+    sourceType: "payment",
+    sourceId: payment.id,
+    occurredOn: ctx.today,
+    reversesMovementId: null,
+    createdBy: ctx.actorId,
+    createdAt: ctx.now,
+  });
+  const before = { ...payment };
+  if (amountMinor === held) {
+    payment.status = "refunded";
+    payment.updatedAt = ctx.now;
+  }
+  writeAudit(ctx, {
+    action: "payment.refund",
+    entityType: "payment",
+    entityId: payment.id,
+    branchId: payment.branchId,
+    before,
+    after: { ...payment, refund },
+    reason,
+  });
+  return refund;
 }

@@ -13,7 +13,11 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { SearchField, Toolbar } from "@/components/ui/toolbar";
 import { usePermission } from "@/auth/usePermission";
 import { WriteButton } from "@/components/ui/write-button";
-import { useFamilies, useFamilyCounts } from "@/hooks/queries";
+import {
+  useFamilies,
+  useFamilyCounts,
+  useSchoolSettings,
+} from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   FamilyFilter,
@@ -23,6 +27,7 @@ import {
 import { ApplyPriceListSheet } from "../components/ApplyPriceListSheet";
 import { FamilyCard } from "../components/FamilyCard";
 import { reminderUrl } from "../lib/reminder";
+import { ReceivePaymentButton } from "@/features/payments/components/ReceivePaymentButton";
 import { FamilyFilterButtons } from "../components/FamilyFilterButtons";
 import { MoneyStack } from "../components/MoneyStack";
 
@@ -46,6 +51,7 @@ const overdue = pick("overdueMinor");
  */
 export default function FamiliesListPage() {
   const navigate = useNavigate();
+  const school = useSchoolSettings().data;
   const canApply = usePermission("update", "fees");
   const [applying, setApplying] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -157,6 +163,18 @@ export default function FamiliesListPage() {
           <StatusBadge kind="standing" status={row.original.standing} />
         ),
       },
+      {
+        id: "receive",
+        header: () => <span className="sr-only">استلام دفعة</span>,
+        enableHiding: false,
+        cell: ({ row }) => (
+          <ReceivePaymentButton
+            familyAccountId={row.original.familyAccountId}
+            size="sm"
+            variant="outline"
+          />
+        ),
+      },
     ],
     [],
   );
@@ -231,6 +249,7 @@ export default function FamiliesListPage() {
                       f.guardianPhone,
                       f.guardianName,
                       f.summaries,
+                      school,
                     );
                     if (url) window.open(url, "_blank", "noopener");
                   },

@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { ChevronLeftIcon } from "lucide-react";
 import { PhoneText } from "@/components/ui/phone-text";
 import { cn } from "@/lib/utils";
+import { ReceivePaymentButton } from "@/features/payments/components/ReceivePaymentButton";
 import type { FamilyListItem } from "@/shared/schemas";
 import { MoneyStack } from "./MoneyStack";
 
@@ -10,30 +11,37 @@ const amounts = (f: FamilyListItem, key: "remainingMinor" | "overdueMinor") =>
 
 /**
  * A payer and their children with what is left and what is late (DEC-028):
- * the result of "who came to pay?". The whole card opens the payer's page.
+ * the result of "who came to pay?". The whole card opens the payer's page;
+ * «استلام دفعة» sits on top of it (a sibling of the link, not inside it).
  */
 export function FamilyCard({
   family: f,
   className,
+  receive = true,
 }: {
   family: FamilyListItem;
   className?: string;
+  /** Show «استلام دفعة» (when the user may take payments). */
+  receive?: boolean;
 }) {
   const shown = f.children.slice(0, 4);
   const more = f.children.length - shown.length;
   return (
-    <Link
-      to={`/families/${f.familyAccountId}`}
+    <article
+      aria-label={f.guardianName}
       className={cn(
-        "group grid gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+        "group relative grid gap-3 rounded-xl border bg-card p-4 transition-colors has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50 hover:border-primary/50 hover:bg-accent/40",
         className,
       )}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="grid min-w-0 gap-0.5">
-          <span className="truncate text-base font-semibold">
+          <Link
+            to={`/families/${f.familyAccountId}`}
+            className="truncate text-base font-semibold outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']"
+          >
             {f.guardianName}
-          </span>
+          </Link>
           <PhoneText
             value={f.guardianPhone}
             className="text-small text-muted-foreground"
@@ -83,6 +91,13 @@ export function FamilyCard({
           </dd>
         </div>
       </dl>
-    </Link>
+      {receive && (
+        <ReceivePaymentButton
+          familyAccountId={f.familyAccountId}
+          size="lg"
+          className="relative z-10 w-full"
+        />
+      )}
+    </article>
   );
 }

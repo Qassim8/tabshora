@@ -9,6 +9,9 @@ type UiState = {
   /** Users who dismissed the finished setup card (per browser). */
   setupHiddenFor: string[];
   hideSetup: (userId: string) => void;
+  /** The thermal printer tip was shown once (paper 80 mm, no header/footer). */
+  thermalTipSeen: boolean;
+  markThermalTipSeen: () => void;
 };
 
 export const useUiStore = create<UiState>()(
@@ -22,6 +25,8 @@ export const useUiStore = create<UiState>()(
         set((s) => ({
           setupHiddenFor: [...new Set([...s.setupHiddenFor, userId])],
         })),
+      thermalTipSeen: false,
+      markThermalTipSeen: () => set({ thermalTipSeen: true }),
     }),
     {
       name: "tabshora.ui",

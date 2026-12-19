@@ -105,6 +105,16 @@ export const paymentAmountMinor = (db: MockDb, paymentId: Id) =>
     .filter((l) => l.paymentId === paymentId)
     .reduce((s, l) => s + (l.convertedAmountMinor ?? l.amountMinor), 0);
 
+/** Given back from a receipt so far (refundPolicy = manual). */
+export const paymentRefundedMinor = (db: MockDb, paymentId: Id) =>
+  db.paymentRefunds
+    .filter((r) => r.paymentId === paymentId)
+    .reduce((s, r) => s + r.amountMinor, 0);
+
+/** What the school still holds of a receipt: its amount less refunds. */
+export const paymentHeldMinor = (db: MockDb, paymentId: Id) =>
+  paymentAmountMinor(db, paymentId) - paymentRefundedMinor(db, paymentId);
+
 /** Effective allocations with their payment's date (for "paid up to"). */
 export function datedAllocations(db: MockDb): AllocationLike[] {
   const dateOf = new Map(db.payments.map((p) => [p.id, p.receivedOn]));
@@ -132,7 +142,7 @@ export function creditOf(db: MockDb, familyId: Id): Map<CurrencyCode, number> {
     const used = rows
       .filter((a) => a.paymentId === p.id)
       .reduce((s, a) => s + a.amountMinor, 0);
-    const left = paymentAmountMinor(db, p.id) - used;
+    const left = paymentHeldMinor(db, p.id) - used;
     if (left > 0) out.set(p.currency, (out.get(p.currency) ?? 0) + left);
   }
   return out;
@@ -244,7 +254,7 @@ export function settleFamily(
     payments: approved.map((p) => ({
       id: p.id,
       receivedOn: p.receivedOn,
-      amountMinor: paymentAmountMinor(db, p.id),
+      amountMinor: paymentHeldMinor(db, p.id),
     })),
     consumeCredit: refundPolicy === "family_credit",
   });

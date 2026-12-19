@@ -104,9 +104,16 @@ import type {
   IsoDate,
   ListParams,
   Paginated,
+  MessageTemplates,
   Payment,
-  PaymentListItem,
+  PaymentDraft,
+  PaymentListResult,
+  PaymentMethod,
+  PaymentRefund,
   PaymentStatus,
+  ReceiptVerification,
+  ReceiptView,
+  RefundPaymentInput,
   RegisterStudentInput,
   RouteListItem,
   SaveAttendanceInput,
@@ -489,6 +496,9 @@ export type PaymentListParams = ListParams &
     familyAccountId?: Id;
     from?: IsoDate;
     to?: IsoDate;
+    method?: PaymentMethod;
+    /** Who took the money (the approving user). */
+    receivedBy?: Id;
     sortBy?: "receivedOn" | "number";
   };
 
@@ -580,18 +590,46 @@ export interface FinanceRepository {
   ): Promise<PriceListApplyRow[]>;
   /** `fees:update` in each student's branch. */
   applyPriceList(input: ApplyPriceListInput): Promise<{ applied: number }>;
-  listPayments(params: PaymentListParams): Promise<Paginated<PaymentListItem>>;
-  /** Idempotent on input.idempotencyKey; allocated automatically on approval. */
+  /** `payments:view`; with the period's totals per currency. */
+  listPayments(params: PaymentListParams): Promise<PaymentListResult>;
+  /**
+   * What the «استلام دفعة» sheet needs for a payer in a branch: the
+   * cashboxes, what is left, late and next, and what the caller may do.
+   * `payments:create` in the branch.
+   */
+  getPaymentDraft(
+    familyAccountId: Id,
+    academicYearId: Id,
+    branchId: Id,
+  ): Promise<PaymentDraft>;
+  /**
+   * Idempotent on input.idempotencyKey; allocated automatically on approval
+   * (which freezes the receipt and gives it its verification token). A date
+   * before today needs `payments:backdate`; after today is refused.
+   */
   createPayment(input: CreatePaymentInput): Promise<Payment>;
   approvePayment(id: Id): Promise<Payment>;
-  /** Reversal rows; the family's balances return to before. */
+  /** The frozen receipt and its state now (`payments:view`). */
+  getReceipt(id: Id): Promise<ReceiptView>;
+  /** Reversal rows; the family's balances return to before. Never twice. */
   cancelPayment(id: Id, input: CancelPaymentInput): Promise<Payment>;
+  /** `payments:refund`, refundPolicy = manual only. */
+  refundPayment(id: Id, input: RefundPaymentInput): Promise<PaymentRefund>;
+}
+
+/**
+ * The receipt QR's page (/r/:token): public, no session. The real server
+ * serves it as a public, rate-limited route that returns only this.
+ */
+export interface PublicReceiptsRepository {
+  verify(token: string): Promise<ReceiptVerification>;
 }
 
 export type FinanceSettings = {
   feeItems: FeeItem[];
   presets: DiscountPreset[];
   policy: FinancePolicy;
+  templates: MessageTemplates;
   /** Roles that can be chosen for discountGrantRoles. */
   roles: { key: string; name: string }[];
 };
@@ -610,6 +648,8 @@ export interface FinanceSettingsRepository {
   ): Promise<DiscountPreset>;
   archiveDiscountPreset(id: Id): Promise<DiscountPreset>;
   updatePolicy(policy: FinancePolicy): Promise<FinancePolicy>;
+  /** The WhatsApp texts (receipt, reminder). */
+  updateMessageTemplates(input: MessageTemplates): Promise<MessageTemplates>;
 }
 
 /* ---------- cash & expenses ---------- */
@@ -684,6 +724,7 @@ export interface Services {
   guardians: GuardiansRepository;
   finance: FinanceRepository;
   financeSettings: FinanceSettingsRepository;
+  publicReceipts: PublicReceiptsRepository;
   cash: CashRepository;
   attendance: AttendanceRepository;
   transport: TransportRepository;

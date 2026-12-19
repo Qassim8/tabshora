@@ -43,7 +43,10 @@ import { familyNames, femaleNames, maleNames, specialties } from "./names";
 import type { MockDb, OpContext } from "./types";
 import { cancelPayment, createPayment } from "./ops/payments";
 import { defaultEnabledModules } from "@/shared/modules";
-import { DEFAULT_FINANCE_POLICY } from "@/shared/schemas";
+import {
+  DEFAULT_FINANCE_POLICY,
+  DEFAULT_MESSAGE_TEMPLATES,
+} from "@/shared/schemas";
 import { formatStudentNumber } from "./ops/students";
 import {
   addOpeningBalance,
@@ -160,6 +163,8 @@ const ALL_ACTIONS: PermissionAction[] = [
   "approve",
   "cancel",
   "export",
+  "backdate",
+  "refund",
 ];
 
 type RoleDef = {
@@ -227,7 +232,10 @@ const ROLE_DEFS: RoleDef[] = [
       ["students", ["view"]],
       ["guardians", ["view"]],
       ["fees", ["view", "create", "update", "cancel"]],
-      ["payments", ["view", "create", "approve", "cancel", "export"]],
+      [
+        "payments",
+        ["view", "create", "approve", "cancel", "export", "backdate", "refund"],
+      ],
       ["cashboxes", ["view", "create", "update"]],
       ["expenses", ["view", "create", "update", "cancel"]],
       ["reports", ["view", "export"]],
@@ -364,6 +372,7 @@ export const emptyTables = (): Omit<MockDb, "school" | "currencies"> => ({
   payments: [],
   paymentLines: [],
   paymentAllocations: [],
+  paymentRefunds: [],
   cashboxes: [],
   cashMovements: [],
   expenseCategories: [],
@@ -445,18 +454,23 @@ export function buildSeed(): Seed {
       country: "SA",
       enabledModules: defaultEnabledModules(),
       financePolicy: structuredClone(DEFAULT_FINANCE_POLICY),
+      receiptPaperSize: "a4",
+      messageTemplates: structuredClone(DEFAULT_MESSAGE_TEMPLATES),
       ...base("2025-06-01"),
     },
     currencies: demoCurrencies(),
     ...emptyTables(),
   };
 
+  // Its own generator, so receipt tokens never shift the rest of the seed.
+  const tokenRng = createRng(SEED + 1);
   const opCtx = (actorId: Id, date: IsoDate, h = 10, m = 0): OpContext => ({
     db,
     actorId,
     now: at(date, h, m),
     today: date,
     newId,
+    newToken: () => tokenRng.uuid().replace(/-/g, ""),
   });
 
   /* ---------- branches & currencies ---------- */
@@ -946,7 +960,12 @@ export function buildSeed(): Seed {
 
   const cashboxOf = new Map<Id, Id>();
   for (const b of BRANCHES) {
-    const methods: PaymentMethod[] = ["cash", "bank_transfer", "card"];
+    const methods: PaymentMethod[] = [
+      "cash",
+      "bank_transfer",
+      "card",
+      "payroll_deduction",
+    ];
     const cb = {
       id: newId(),
       branchId: b.id,

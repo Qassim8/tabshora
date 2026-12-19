@@ -1,0 +1,126 @@
+/**
+ * WhatsApp texts from the school's templates (no API: wa.me or the phone's
+ * share sheet). Variables are Arabic words in braces so the person editing
+ * the template reads them as they will print.
+ */
+import type {
+  AccountSummary,
+  CurrencyCode,
+  IsoDate,
+  ReceiptSnapshot,
+} from "./schemas";
+import { formatDateAr } from "./dates";
+import { formatMoney, money } from "./money";
+
+export const MESSAGE_VARIABLES = [
+  { key: "الاسم", hint: "اسم ولي الأمر" },
+  { key: "المبلغ", hint: "المبلغ المستلم، أو المتأخر في التذكير" },
+  { key: "المتبقي", hint: "المتبقي بعد الدفعة" },
+  { key: "الموعد_القادم", hint: "الموعد القادم ومبلغه (يختفي إن لم يوجد)" },
+  { key: "المدرسة", hint: "اسم المدرسة" },
+  { key: "التاريخ", hint: "تاريخ الدفعة" },
+  { key: "رقم_الإيصال", hint: "رقم الإيصال" },
+] as const;
+
+export type MessageVariable = (typeof MESSAGE_VARIABLES)[number]["key"];
+export type MessageValues = Partial<Record<MessageVariable, string>>;
+
+/** Plain text money: no direction marks (they show as boxes in some apps). */
+export const plainMoney = (amountMinor: number, currency: CurrencyCode) =>
+  formatMoney(money(amountMinor, currency)).replace(/[\u200e\u200f\u061c]/g, "");
+
+/**
+ * Fills {المتغير} with its value; an unknown or missing one becomes empty.
+ * Spaces left by an empty variable are folded and the ends trimmed.
+ */
+export function renderTemplate(template: string, values: MessageValues): string {
+  return template
+    .replace(/\{([^{}]+)\}/g, (_, key: string) => {
+      const v = values[key.trim() as MessageVariable];
+      return v ?? "";
+    })
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([.،,])/g, "$1")
+    // "ر.س." then the template's own full stop: keep one.
+    .replace(/(?<!\.)\.\.(?!\.)/g, ".")
+    .trim();
+}
+
+const nextDueText = (
+  next: { dueDate: IsoDate; amountMinor: number } | null,
+  currency: CurrencyCode,
+) =>
+  next
+    ? `الموعد القادم: ${formatDateAr(next.dueDate)} بمبلغ ${plainMoney(next.amountMinor, currency)}.`
+    : "";
+
+/** The receipt message, from the receipt's frozen copy. */
+export function receiptMessage(
+  template: string,
+  receipt: Pick<
+    ReceiptSnapshot,
+    "payer" | "amountMinor" | "totals" | "nextDue" | "school"
+  >,
+  payment: { number: string | null; receivedOn: IsoDate; currency: CurrencyCode },
+): string {
+  const c = payment.currency;
+  return renderTemplate(template, {
+    الاسم: receipt.payer.fullName,
+    المبلغ: plainMoney(receipt.amountMinor, c),
+    المتبقي: plainMoney(receipt.totals.remainingMinor, c),
+    الموعد_القادم: nextDueText(receipt.nextDue, c),
+    المدرسة: receipt.school.name,
+    التاريخ: formatDateAr(payment.receivedOn),
+    رقم_الإيصال: payment.number ?? "",
+  });
+}
+
+/**
+ * The overdue reminder: undefined when nothing is late (the chat then opens
+ * empty). Several currencies are joined with «و».
+ */
+export function reminderMessage(
+  template: string,
+  payerName: string,
+  summaries: readonly AccountSummary[],
+  schoolName: string,
+): string | undefined {
+  const late = summaries.filter((s) => s.hasSchedule && s.overdueMinor > 0);
+  if (late.length === 0) return undefined;
+  return renderTemplate(template, {
+    الاسم: payerName,
+    المبلغ: late.map((s) => plainMoney(s.overdueMinor, s.currency)).join(" و"),
+    المتبقي: late
+      .map((s) => plainMoney(s.remainingMinor, s.currency))
+      .join(" و"),
+    المدرسة: schoolName,
+  });
+}
+
+/** Sample values for the settings preview. */
+export function sampleReceipt(schoolName: string, currency: CurrencyCode) {
+  return {
+    receipt: {
+      payer: { guardianId: "", fullName: "عبدالله محمد الشهري", phone: "" },
+      amountMinor: 100000,
+      totals: {
+        netMinor: 1500000,
+        paidMinor: 600000,
+        remainingMinor: 900000,
+        overdueMinor: 0,
+        creditMinor: 0,
+      },
+      nextDue: { dueDate: "2027-01-01", amountMinor: 300000 },
+      school: {
+        name: schoolName,
+        logoAttachmentId: null,
+        address: null,
+        phone: null,
+        taxNumber: null,
+        commercialRegister: null,
+        footer: null,
+      },
+    },
+    payment: { number: "RCPT-RYD-000123", receivedOn: "2026-12-04", currency },
+  };
+}

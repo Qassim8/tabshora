@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { normalizePhone } from "@/shared/phone";
-import { Id, Timezone, type SchoolSettings } from "@/shared/schemas";
+import {
+  Id,
+  ReceiptPaperSize,
+  Timezone,
+  type SchoolSettings,
+} from "@/shared/schemas";
 
 const text = (max: number) =>
   z.string().trim().max(max, `الحد الأقصى ${max} حرفاً`);
@@ -21,6 +26,7 @@ export const SchoolFormSchema = z
     taxNumber: text(30),
     commercialRegister: text(30),
     receiptFooter: text(200),
+    receiptPaperSize: ReceiptPaperSize,
     timezone: Timezone,
     defaultCountryCode: z.string().regex(/^[1-9]\d{0,2}$/, "اختر رمز الدولة"),
     referenceCurrency: z.string().regex(/^[A-Z]{3}$/, "اختر العملة"),
@@ -58,6 +64,7 @@ export const schoolFormDefaults = (s: SchoolSettings): SchoolFormValues => ({
   taxNumber: s.taxNumber ?? "",
   commercialRegister: s.commercialRegister ?? "",
   receiptFooter: s.receiptFooter ?? "",
+  receiptPaperSize: s.receiptPaperSize,
   timezone: s.timezone,
   defaultCountryCode: s.defaultCountryCode,
   referenceCurrency: s.referenceCurrency,

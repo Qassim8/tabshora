@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
@@ -50,9 +50,11 @@ describe("home search (DEC-028)", () => {
         screen.getByRole("searchbox", { name: /ابحث باسم ولي الأمر/ }),
         mother.fullName,
       );
-    const card = await screen.findByRole("link", {
-      name: new RegExp(payer.fullName),
-    });
+    const card = await screen.findByRole("article", { name: payer.fullName });
+    expect(within(card).getByRole("link", { name: payer.fullName })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/families\//),
+    );
     expect(card).toHaveTextContent(`وُجد عبر الأم: ${mother.fullName}`);
     expect(card).toHaveTextContent("المتبقي");
   });

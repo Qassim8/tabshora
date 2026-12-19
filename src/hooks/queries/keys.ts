@@ -122,6 +122,11 @@ export const queryKeys = {
       ["finance", "account", s.userId, s.academicYearId, studentId] as const,
     payments: (s: QueryScope, p: Omit2<PaymentListParams, "branchId">) =>
       ["finance", "payments", s, p] as const,
+    paymentDraft: (s: QueryScope, familyId: Id) =>
+      ["finance", "payment-draft", s, familyId] as const,
+    receipt: (s: QueryScope, paymentId: Id) =>
+      ["finance", "receipt", s.userId, paymentId] as const,
+    verify: (token: string) => ["finance", "verify", token] as const,
     families: (s: QueryScope, p: Scoped<FamilyListParams>) =>
       ["finance", "families", s, p] as const,
     family: (s: QueryScope, id: Id) =>

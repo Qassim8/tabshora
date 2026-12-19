@@ -87,6 +87,7 @@ const schoolInput = (
     taxNumber: s.taxNumber,
     commercialRegister: s.commercialRegister,
     receiptFooter: s.receiptFooter,
+    receiptPaperSize: s.receiptPaperSize,
     timezone: s.timezone,
     defaultCountryCode: s.defaultCountryCode,
     referenceCurrency: s.referenceCurrency,

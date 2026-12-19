@@ -110,6 +110,7 @@ export function updateSchool(
     taxNumber: blankToNull(input.taxNumber),
     commercialRegister: blankToNull(input.commercialRegister),
     receiptFooter: blankToNull(input.receiptFooter),
+    receiptPaperSize: input.receiptPaperSize,
     timezone: input.timezone,
     defaultCountryCode: input.defaultCountryCode,
     referenceCurrency: input.referenceCurrency,
@@ -124,6 +125,7 @@ export function updateSchool(
         row.currency = next.referenceCurrency;
         row.updatedAt = ctx.now;
       }
+      syncUnusedCashboxes(db, b.id, ctx.now);
     }
   }
   const changed = (Object.keys(next) as (keyof typeof next)[]).filter(
@@ -220,6 +222,16 @@ export function createBranch(ctx: OpContext, raw: BranchInput): Branch {
     acceptsExpenses: true,
     ...stamp(ctx),
   });
+  // Every branch can take payments from day one (the cash module may add more).
+  db.cashboxes.push({
+    id: ctx.newId(),
+    branchId: branch.id,
+    name: "الصندوق الرئيسي",
+    currency: branch.operatingCurrency ?? db.school.referenceCurrency,
+    methods: ["cash", "bank_transfer", "payroll_deduction"],
+    ...stamp(ctx),
+    archivedAt: null,
+  });
   writeAudit(ctx, {
     action: "branch.create",
     entityType: "branch",
@@ -228,6 +240,19 @@ export function createBranch(ctx: OpContext, raw: BranchInput): Branch {
     after: { code: branch.code, name: branch.name },
   });
   return branch;
+}
+
+/** Cashboxes with no movement yet follow the branch's currency. */
+function syncUnusedCashboxes(db: MockDb, branchId: Id, now: string) {
+  const branch = db.branches.find((b) => b.id === branchId);
+  if (!branch) return;
+  const currency = branch.operatingCurrency ?? db.school.referenceCurrency;
+  for (const box of db.cashboxes.filter((c) => c.branchId === branchId)) {
+    if (box.currency === currency) continue;
+    if (db.cashMovements.some((m) => m.cashboxId === box.id)) continue;
+    box.currency = currency;
+    box.updatedAt = now;
+  }
 }
 
 const requireBranch = (db: MockDb, id: Id): Branch => {
@@ -283,6 +308,7 @@ export function updateBranch(ctx: OpContext, id: Id, raw: BranchInput): Branch {
     operatingCurrency: input.operatingCurrency,
   };
   Object.assign(branch, next, { updatedAt: ctx.now });
+  syncUnusedCashboxes(db, branch.id, ctx.now);
   writeAudit(ctx, {
     action: "branch.update",
     entityType: "branch",

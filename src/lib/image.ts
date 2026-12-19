@@ -82,3 +82,23 @@ export const blobToDataUrl = (blob: Blob) =>
     reader.onerror = () => reject(new Error("تعذّر قراءة الملف"));
     reader.readAsDataURL(blob);
   });
+
+/**
+ * A photo of a paper (a bank transfer notice): at most `maxSide` pixels on
+ * the long side and `maxBytes`, as JPEG. Quality goes down first, then size.
+ */
+export async function shrinkToJpeg(
+  sourceUrl: string,
+  maxSide = 1600,
+  maxBytes = 700_000,
+): Promise<Blob> {
+  const img = await loadImage(sourceUrl);
+  const fit = Math.min(1, maxSide / Math.max(img.width, img.height));
+  return cropAndEncode(
+    sourceUrl,
+    { x: 0, y: 0, width: img.width, height: img.height },
+    Math.round(img.width * fit),
+    Math.round(img.height * fit),
+    maxBytes,
+  );
+}

@@ -966,7 +966,9 @@ export function mockAttachments(k: Kernel): AttachmentsRepository {
           can(grants, "create", "students") ||
           can(grants, "update", "students") ||
           can(grants, "update", "student_identity") ||
-          can(grants, "update", "school_settings");
+          can(grants, "update", "school_settings") ||
+          // A bank transfer notice on a receipt.
+          can(grants, "create", "payments");
         if (!allowed) throw forbidden();
         return { id: uploadAttachment(k.opContext(null), input).id };
       }),
@@ -977,9 +979,22 @@ export function mockAttachments(k: Kernel): AttachmentsRepository {
         const row = db.attachments.find((a) => a.id === id);
         if (!row) throw notFound("الملف");
         const owners = db.students.filter((s) => s.photoAttachmentId === id);
-        // The school logo is part of every receipt: any signed-in user may read it.
-        if (db.school.logoAttachmentId === id) {
+        const notices = db.paymentLines.filter((l) => l.attachmentId === id);
+        // The school logo is part of every receipt (also an earlier logo
+        // frozen in one): any signed-in user may read it.
+        if (
+          db.school.logoAttachmentId === id ||
+          db.payments.some((p) => p.receipt?.school.logoAttachmentId === id)
+        ) {
           k.actor();
+        } else if (notices.length > 0) {
+          const f = k.access("view", "payments");
+          const ok = notices.some((l) => {
+            const p = db.payments.find((x) => x.id === l.paymentId);
+            return p !== undefined && allows(f, { branchId: p.branchId });
+          });
+          if (!ok && db.attachments.find((a) => a.id === id)?.createdBy !== f.actor.user.id)
+            throw forbidden();
         } else if (owners.length === 0) {
           // Not attached yet: only the uploader sees it.
           if (row.createdBy !== k.actor().user.id) throw forbidden();

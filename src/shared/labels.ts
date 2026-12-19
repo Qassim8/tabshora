@@ -141,6 +141,7 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
   bank_transfer: "تحويل بنكي",
   card: "بطاقة",
   cheque: "شيك",
+  payroll_deduction: "خصم من الراتب",
 };
 
 export const chargeStatusLabels: Record<ChargeStatus, string> = {
@@ -248,6 +249,8 @@ export const permissionActionLabels: Record<PermissionAction, string> = {
   approve: "اعتماد",
   cancel: "إلغاء",
   export: "تصدير",
+  backdate: "تاريخ سابق",
+  refund: "استرداد",
 };
 
 export const scopeTypeLabels: Record<ScopeType, string> = {
@@ -345,6 +348,9 @@ export const auditActionLabels: Record<string, string> = {
   "payment.create": "أنشأ إيصالاً",
   "payment.approve": "اعتمد إيصالاً",
   "payment.cancel": "ألغى إيصالاً",
+  "payment.backdate": "سجّل إيصالاً بتاريخ سابق",
+  "payment.refund": "سجّل استرداداً من إيصال",
+  "finance.templates": "عدّل رسائل واتساب",
   "attendance.create": "سجّل الحضور",
   "attendance.update": "عدّل سجل الحضور",
 };

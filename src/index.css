@@ -376,3 +376,30 @@ a.active {
     opacity: 1;
   }
 }
+
+/* Receipts (fees): drawn off screen at the paper's width, for print and the PDF. */
+.receipt-print-root {
+  position: fixed;
+  top: 0;
+  inset-inline-start: -300vw;
+  z-index: -1;
+  pointer-events: none;
+}
+.receipt-print-root article {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+@media print {
+  body.printing-receipt > :not(.receipt-print-root.is-printing) {
+    display: none !important;
+  }
+  body.printing-receipt .receipt-print-root.is-printing {
+    position: static;
+    inset: auto;
+    z-index: auto;
+  }
+  html:has(body.printing-receipt),
+  body.printing-receipt {
+    background: #fff !important;
+  }
+}

@@ -57,6 +57,11 @@ export const FinancePolicy = z.object({
   allowOpeningBalance: z.boolean(),
   defaultSchedule: DefaultSchedule,
   siblingOrderBy: SiblingOrderBy,
+  /**
+   * «خصم من الراتب» for every payer; false = only for families with a staff
+   * child discount.
+   */
+  payrollDeductionForAll: z.boolean(),
 });
 export type FinancePolicy = z.infer<typeof FinancePolicy>;
 
@@ -67,6 +72,29 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicy = {
   allowOpeningBalance: true,
   defaultSchedule: { mode: "installments", count: 5, intervalMonths: 1 },
   siblingOrderBy: "enrollment",
+  payrollDeductionForAll: false,
+};
+
+/** Paper the receipt prints on by default (the collector may switch). */
+export const ReceiptPaperSize = z.enum(["a4", "thermal80"]);
+export type ReceiptPaperSize = z.infer<typeof ReceiptPaperSize>;
+
+/**
+ * WhatsApp texts with variables ({الاسم}، {المبلغ}، {المتبقي}،
+ * {الموعد_القادم}، {المدرسة}، {التاريخ}، {رقم_الإيصال}); see shared/messages.
+ * The courtesy title («أ.») is part of the text, so it is edited here too.
+ */
+export const MessageTemplates = z.object({
+  receipt: z.string().trim().min(10, "اكتب نص الرسالة").max(600),
+  reminder: z.string().trim().min(10, "اكتب نص الرسالة").max(600),
+});
+export type MessageTemplates = z.infer<typeof MessageTemplates>;
+
+export const DEFAULT_MESSAGE_TEMPLATES: MessageTemplates = {
+  receipt:
+    "مرحباً أ. {الاسم}، تم استلام {المبلغ} بتاريخ {التاريخ}. المتبقي: {المتبقي}. {الموعد_القادم} شكراً لكم — {المدرسة}",
+  reminder:
+    "السلام عليكم أ. {الاسم}، نذكّركم بمبلغ متأخر من رسوم الأبناء قدره {المبلغ}. شكراً لكم — {المدرسة}",
 };
 
 export const SchoolSettings = z.object({
@@ -97,6 +125,8 @@ export const SchoolSettings = z.object({
   /** Provider-controlled switch of product modules (DEC-019). */
   enabledModules: z.array(ModuleKey).default(defaultEnabledModules),
   financePolicy: FinancePolicy.default(DEFAULT_FINANCE_POLICY),
+  receiptPaperSize: ReceiptPaperSize.default("a4"),
+  messageTemplates: MessageTemplates.default(DEFAULT_MESSAGE_TEMPLATES),
   ...auditFields,
 });
 export type SchoolSettings = z.infer<typeof SchoolSettings>;
@@ -150,6 +180,7 @@ export const UpdateSchoolInput = z.object({
     .regex(COUNTRY_CODE_PATTERN, "رمز الدولة أرقام فقط، مثل 966"),
   /** The school's currency; locked once a financial record exists. */
   referenceCurrency: CurrencyCode,
+  receiptPaperSize: ReceiptPaperSize,
 });
 export type UpdateSchoolInput = z.infer<typeof UpdateSchoolInput>;
 
