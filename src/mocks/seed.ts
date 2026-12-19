@@ -11,7 +11,6 @@ import type {
   PlatformField,
   PlatformSource,
   Branch,
-  CashMovement,
   Employee,
   Enrollment,
   FeeItem,
@@ -42,6 +41,17 @@ import { deriveFullName } from "@/shared/names";
 import { familyNames, femaleNames, maleNames, specialties } from "./names";
 import type { MockDb, OpContext } from "./types";
 import { cancelPayment, createPayment } from "./ops/payments";
+import {
+  cancelExpense,
+  closeCashDay,
+  closingsOf,
+  createExpense,
+  movementsOf,
+  reopenCashDay,
+  summaryOf,
+} from "./ops/cash";
+import { daysToClose } from "@/shared/cashDay";
+import { DEFAULT_EXPENSE_CATEGORIES } from "@/shared/schemas";
 import { defaultEnabledModules } from "@/shared/modules";
 import {
   DEFAULT_FINANCE_POLICY,
@@ -377,7 +387,7 @@ export const emptyTables = (): Omit<MockDb, "school" | "currencies"> => ({
   cashMovements: [],
   expenseCategories: [],
   expenses: [],
-  cashClosings: [],
+  cashDayClosings: [],
   attendanceSessions: [],
   attendanceRecords: [],
   transportRoutes: [],
@@ -2024,100 +2034,148 @@ export function buildSeed(): Seed {
     method: "cash",
   });
 
-  /* ---------- expenses & a cash closing ---------- */
+  /* ---------- expenses & cash day closings (DEC-030) ---------- */
 
-  const categories = [
-    "الإيجار",
-    "الكهرباء والمياه",
-    "الصيانة",
-    "القرطاسية",
-    "الوقود",
-    "الضيافة",
-  ].map((name) => {
-    const c = { id: newId(), name, ...base("2025-06-01"), archivedAt: null };
-    db.expenseCategories.push(c);
-    return c;
-  });
+  // Their own generator: amounts and picks here never shift the rest.
+  const cashRng = createRng(SEED + 2);
+  const categories = new Map(
+    DEFAULT_EXPENSE_CATEGORIES.map((name) => {
+      const c = { id: newId(), name, ...base("2025-06-01"), archivedAt: null };
+      db.expenseCategories.push(c);
+      return [name, c] as const;
+    }),
+  );
+  const cat = (name: (typeof DEFAULT_EXPENSE_CATEGORIES)[number]) =>
+    must(categories.get(name), name).id;
+  // A category used once, then switched off: kept for its expense.
+  const fuel = {
+    id: newId(),
+    name: "وقود الحافلة",
+    ...base("2025-06-01"),
+    archivedAt: null as IsoDateTime | null,
+  };
+  db.expenseCategories.push(fuel);
+
+  const EXPENSES: [Id, string, number, number][] = [
+    [cat("فواتير وخدمات"), "فاتورة الكهرباء", 300, 900],
+    [cat("فواتير وخدمات"), "فاتورة المياه", 80, 220],
+    [cat("مواد تموينية"), "مياه شرب وضيافة للمعلمين", 40, 180],
+    [cat("مواد تموينية"), "منظفات ومواد نظافة", 60, 250],
+    [cat("صيانة"), "إصلاح مكيف الفصل", 150, 600],
+    [cat("صيانة"), "سباكة دورات المياه", 100, 400],
+    [cat("قرطاسية"), "أوراق طباعة وأحبار", 90, 350],
+    [cat("قرطاسية"), "دفاتر وأقلام للمخزن", 50, 200],
+    [cat("رواتب"), "أجر يومي لعامل الصيانة", 120, 200],
+  ];
+  const firstCashDay: IsoDate = "2026-11-01";
+  const lastSeedDay = addDays(SEED_TODAY, -1);
   for (const b of BRANCHES) {
-    for (let i = 0; i < 6; i += 1) {
-      const date = addDays("2026-09-01", rng.int(0, 90));
-      const cat = rng.pick(categories);
-      const amountMinor = minor(rng.int(2, 60) * 50);
-      const cashboxId = must(cashboxOf.get(b.id), "cashbox");
-      const by = cashierOf(b);
-      const e = {
-        id: newId(),
-        branchId: b.id,
+    const cashboxId = must(cashboxOf.get(b.id), "cashbox");
+    const by = cashierOf(b);
+    const spend = (
+      date: IsoDate,
+      categoryId: Id,
+      description: string,
+      amountMinor: number,
+      method: "cash" | "bank_transfer" = "cash",
+    ) =>
+      createExpense(opCtx(by, date, 12, cashRng.int(0, 59)), {
         cashboxId,
-        categoryId: cat.id,
+        categoryId,
+        description,
+        amountMinor,
+        method,
         date,
-        amountMinor,
-        currency: currencyOf(b),
-        method: "cash" as const,
-        payee: rng.pick([
-          "مؤسسة الصيانة المتحدة",
-          "شركة الكهرباء",
-          "مكتبة الطالب",
-          "محطة الوقود",
-          null,
-        ]),
-        description: `${cat.name} — ${b.name}`,
-        attachmentId: null,
-        status: "recorded" as const,
-        cancelReason: null,
-        cancelledBy: null,
-        cancelledAt: null,
-        ...base(date, by),
-      };
-      db.expenses.push(e);
-      db.cashMovements.push({
-        id: newId(),
-        cashboxId,
-        branchId: b.id,
-        direction: "out",
-        kind: "expense",
-        amountMinor,
-        currency: e.currency,
-        sourceType: "expense",
-        sourceId: e.id,
-        occurredOn: date,
-        reversesMovementId: null,
-        createdBy: by,
-        createdAt: at(date, 12),
       });
+    if (b === RYD) {
+      spend("2026-09-14", fuel.id, "وقود الحافلة — سبتمبر", minor(450));
+      fuel.archivedAt = at("2026-10-01", 9);
     }
+    for (const month of ["2026-11-01", "2026-12-01"]) {
+      spend(
+        month,
+        cat("إيجار"),
+        `إيجار المبنى — ${month.slice(0, 7)}`,
+        minor(12000),
+        "bank_transfer",
+      );
+    }
+    for (let d = firstCashDay; d <= lastSeedDay; d = addDays(d, 1)) {
+      if (!isSchoolDay(d) || !cashRng.chance(0.5)) continue;
+      const [categoryId, description, lo, hi] = cashRng.pick(EXPENSES);
+      spend(
+        d,
+        categoryId,
+        description,
+        minor(cashRng.int(lo / 10, hi / 10) * 10),
+        cashRng.chance(0.15) ? "bank_transfer" : "cash",
+      );
+    }
+    // The last seeded day always has one, so «صندوق اليوم» looks alive.
+    spend(
+      lastSeedDay,
+      cat("مواد تموينية"),
+      "مياه شرب وضيافة للمعلمين",
+      minor(85),
+    );
   }
   {
-    const cashboxId = must(cashboxOf.get(RYD.id), "cashbox");
-    const date: IsoDate = "2026-11-30";
-    const signed = (m: CashMovement) =>
-      m.direction === "in" ? m.amountMinor : -m.amountMinor;
-    const mv = db.cashMovements.filter((m) => m.cashboxId === cashboxId);
-    const opening = mv
-      .filter((m) => m.occurredOn < date)
-      .reduce((s, m) => s + signed(m), 0);
-    const sumOf = (dir: "in" | "out") =>
-      mv
-        .filter((m) => m.occurredOn === date && m.direction === dir)
-        .reduce((s, m) => s + m.amountMinor, 0);
-    const inMinor = sumOf("in");
-    const outMinor = sumOf("out");
-    const expected = opening + inMinor - outMinor;
-    db.cashClosings.push({
-      id: newId(),
-      cashboxId,
-      date,
-      currency: currencyOf(RYD),
-      openingMinor: opening,
-      inMinor,
-      outMinor,
-      expectedMinor: expected,
-      actualMinor: expected - minor(50),
-      differenceMinor: -minor(50),
-      notes: "عجز 50 — قيد المراجعة",
-      closedBy: accountant.id,
-      closedAt: at(date, 15),
+    // Recorded twice by mistake, cancelled the same day before closing.
+    const box = must(cashboxOf.get(RYD.id), "cashbox");
+    const twice = createExpense(opCtx(accountant.id, "2026-11-18", 11), {
+      cashboxId: box,
+      categoryId: cat("قرطاسية"),
+      description: "أوراق طباعة وأحبار",
+      amountMinor: minor(240),
+      method: "cash",
+      date: "2026-11-18",
     });
+    cancelExpense(opCtx(accountant.id, "2026-11-18", 14), twice.id, {
+      reason: "سُجّل مرتين",
+    });
+  }
+
+  // Every day with cash is closed in order up to two days before
+  // SEED_TODAY; the last seeded day stays open (the home alert shows it).
+  // Thursdays hand the drawer over, keeping a float; a few days are off.
+  const FLOAT = minor(1000);
+  const off = new Map<IsoDate, [number, string]>([
+    ["2026-11-11", [-minor(50), "عجز 50 — ورقة لم تُسجَّل، قيد المتابعة"]],
+    ["2026-11-24", [minor(20), "زيادة 20 — باقي لم يأخذه ولي أمر"]],
+  ]);
+  const closeUpTo = addDays(SEED_TODAY, -2);
+  for (const b of BRANCHES) {
+    const box = must(
+      db.cashboxes.find((c) => c.branchId === b.id),
+      "box",
+    );
+    const closer = b === RYD ? financeAffairs.id : cashierOf(b);
+    for (const d of daysToClose(
+      closeUpTo,
+      movementsOf(db, box.id),
+      closingsOf(db, box.id),
+    )) {
+      const expected = summaryOf(db, box, d).expectedMinor;
+      const [diff, note] = (b === RYD && off.get(d)) || [0, null];
+      const counted = Math.max(0, expected + diff);
+      const thursday = new Date(`${d}T00:00:00Z`).getUTCDay() === 4;
+      const close = (countedMinor: number, notes: string | null) =>
+        closeCashDay(opCtx(closer, d, 18), {
+          cashboxId: box.id,
+          date: d,
+          countedMinor,
+          handedOverMinor: thursday ? Math.max(0, countedMinor - FLOAT) : 0,
+          notes: notes ?? (countedMinor !== expected ? "فرق في العد" : null),
+        });
+      if (b === RYD && d === "2026-11-26") {
+        // Closed with a typo, reopened by the accountant, closed again.
+        const wrong = close(counted + minor(1000), "زيادة 1000");
+        reopenCashDay(opCtx(accountant.id, d, 19), wrong.id, {
+          reason: "خطأ في كتابة المبلغ المعدود",
+        });
+      }
+      close(counted, note);
+    }
   }
 
   /* ---------- attendance: last three school weeks ---------- */

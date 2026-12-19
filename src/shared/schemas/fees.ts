@@ -531,6 +531,8 @@ export const PaymentRefund = z.object({
   paymentId: Id,
   amountMinor: MinorAmount.positive(),
   currency: CurrencyCode,
+  /** How it went back: cash when the receipt had cash, else its method. */
+  method: PaymentMethod,
   reason: z.string().min(1),
   refundedOn: IsoDate,
   createdBy: Id,

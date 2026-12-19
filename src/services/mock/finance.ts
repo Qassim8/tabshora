@@ -1426,7 +1426,7 @@ export function mockCash(k: Kernel): CashRepository {
               (!params.categoryId || e.categoryId === params.categoryId) &&
               (!params.from || e.date >= params.from) &&
               (!params.to || e.date <= params.to) &&
-              matchesSearch(params.search ?? "", e.description, e.payee),
+              matchesSearch(params.search ?? "", e.description),
           );
         return page(
           rows,

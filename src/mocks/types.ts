@@ -5,7 +5,7 @@ import type {
   AuditLog,
   Branch,
   BranchCurrencySetting,
-  CashClosing,
+  CashDayClosing,
   Cashbox,
   CashMovement,
   ChargeAdjustment,
@@ -88,7 +88,8 @@ export type MockDb = {
   cashMovements: CashMovement[];
   expenseCategories: ExpenseCategory[];
   expenses: Expense[];
-  cashClosings: CashClosing[];
+  /** One live row per cashbox and day; reopened rows stay as history. */
+  cashDayClosings: CashDayClosing[];
   attendanceSessions: AttendanceSession[];
   attendanceRecords: AttendanceRecord[];
   transportRoutes: TransportRoute[];

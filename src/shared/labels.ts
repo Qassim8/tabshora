@@ -251,6 +251,7 @@ export const permissionActionLabels: Record<PermissionAction, string> = {
   export: "تصدير",
   backdate: "تاريخ سابق",
   refund: "استرداد",
+  close: "إقفال اليوم",
 };
 
 export const scopeTypeLabels: Record<ScopeType, string> = {
@@ -275,6 +276,7 @@ export const resourceLabels: Record<Resource, string> = {
   payments: "الإيصالات",
   cashboxes: "الصناديق",
   expenses: "المصروفات",
+  expense_categories: "تصنيفات المصروفات",
   attendance: "الحضور",
   transport: "الترحيل",
   employees: "الموظفون",

@@ -24,6 +24,7 @@ import {
   settleFamily,
 } from "./family";
 import { findRate } from "./queries";
+import { assertCashDateOpen } from "./cash";
 import { buildReceiptSnapshot, randomToken } from "./receipts";
 
 /**
@@ -101,6 +102,9 @@ export function createPayment(
     )
       throw validation("صورة الإشعار غير موجودة؛ أرفقها من جديد");
   }
+  // Cash cannot land on a closed day (DEC-030); transfers are not counted.
+  if (input.lines.some((l) => l.method === "cash"))
+    assertCashDateOpen(ctx, cashbox.id, input.receivedOn);
   if (
     input.lines.some((l) => l.method === "payroll_deduction") &&
     !payrollDeductionAllowed(db, family.id)
@@ -230,6 +234,10 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
     throw conflict("المبلغ أكبر من المتبقي على ولي الأمر الآن؛ عدّل المبلغ");
   }
 
+  const lines = db.paymentLines.filter((l) => l.paymentId === payment.id);
+  if (lines.some((l) => l.method === "cash"))
+    assertCashDateOpen(ctx, payment.cashboxId, payment.receivedOn);
+
   const before = { ...payment };
   const branch = db.branches.find((b) => b.id === payment.branchId);
   if (!branch) throw notFound("الفرع");
@@ -253,15 +261,14 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
     });
   }
 
-  for (const line of db.paymentLines.filter(
-    (l) => l.paymentId === payment.id,
-  )) {
+  for (const line of lines) {
     const movement: CashMovement = {
       id: ctx.newId(),
       cashboxId: payment.cashboxId,
       branchId: payment.branchId,
       direction: "in",
       kind: "payment",
+      method: line.method,
       amountMinor: line.amountMinor,
       currency: line.currency,
       sourceType: "payment",
@@ -336,6 +343,10 @@ export function cancelPayment(
         m.sourceId === payment.id &&
         m.kind === "payment",
     );
+    // The cash goes back today, the current open day: a closed day (the
+    // receipt's own included) never changes (DEC-030).
+    if (movements.some((m) => m.method === "cash"))
+      assertCashDateOpen(ctx, payment.cashboxId, ctx.today);
     for (const m of movements) {
       db.cashMovements.push({
         ...m,
@@ -399,6 +410,14 @@ export function refundPayment(
       `المبلغ أكبر مما بقي من الإيصال (${formatMoney(money(held, payment.currency))})`,
     );
 
+  // Cash when the receipt had cash, else the way it was paid; it goes out
+  // today, the current open day (DEC-030).
+  const paidBy = db.paymentLines
+    .filter((l) => l.paymentId === payment.id)
+    .map((l) => l.method);
+  const method = paidBy.includes("cash") ? "cash" : (paidBy[0] ?? "cash");
+  if (method === "cash") assertCashDateOpen(ctx, payment.cashboxId, ctx.today);
+
   const mine = db.paymentAllocations.filter((a) => a.paymentId === payment.id);
   const live = mine
     .filter((a) => a.reversesAllocationId === null)
@@ -433,6 +452,7 @@ export function refundPayment(
     paymentId: payment.id,
     amountMinor,
     currency: payment.currency,
+    method,
     reason,
     refundedOn: ctx.today,
     createdBy: ctx.actorId,
@@ -445,6 +465,7 @@ export function refundPayment(
     branchId: payment.branchId,
     direction: "out",
     kind: "refund",
+    method,
     amountMinor,
     currency: payment.currency,
     sourceType: "payment",

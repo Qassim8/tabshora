@@ -17,6 +17,8 @@ export const Resource = z.enum([
   "payments",
   "cashboxes",
   "expenses",
+  /** Expense categories: add, archive (owner, accountant). */
+  "expense_categories",
   "attendance",
   "transport",
   "employees",
@@ -38,6 +40,8 @@ export const PermissionAction = z.enum([
   "backdate",
   /** payments: give money back from a receipt (refundPolicy = manual). */
   "refund",
+  /** cashboxes: close a cash day and reopen the last closed one (DEC-030). */
+  "close",
 ]);
 export type PermissionAction = z.infer<typeof PermissionAction>;
 
