@@ -38,7 +38,7 @@ const toJpeg = (canvas: HTMLCanvasElement, quality: number) =>
   );
 
 /** Sharp enough to read and scan, small enough for WhatsApp. */
-const PIXEL_RATIO: Record<ReceiptPaper, number> = { a4: 2, thermal80: 2.5 };
+const PIXEL_RATIO: Record<ReceiptPaper, number> = { a4: 2, thermal80: 2 };
 export const JPEG_QUALITY = 0.85;
 
 /**

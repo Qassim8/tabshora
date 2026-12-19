@@ -357,7 +357,7 @@ function AmountField({
                     field.value === s.amountMinor && "border-primary bg-primary-subtle",
                   )}
                 >
-                  {s.label} (<MoneyText value={money(s.amountMinor, c)} />)
+                  {s.label}: <MoneyText value={money(s.amountMinor, c)} />
                 </button>
               ))}
             </div>
@@ -507,10 +507,14 @@ function MixedLines({
   return (
     <div className="grid gap-3 rounded-xl border bg-muted/40 p-4">
       {fields.map((f, i) => (
-        <div key={f.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+        <div
+          key={f.id}
+          className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+        >
           <FormField<ReceivePaymentValues, `mixed.${number}.method`>
             name={`mixed.${i}.method`}
             label={`الطريقة ${i + 1}`}
+            className="max-sm:col-span-2"
             render={({ field, a11y }) => (
               <Select value={field.value} onValueChange={field.onChange}>
                 <SelectTrigger {...a11y} className="w-full">

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { PrinterIcon, SendIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -5,12 +6,48 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import type { ReceiptPaper } from "@/features/setup/components/ReceiptHeader";
 import type { PdfState } from "../hooks/useReceiptOutput";
+import { PAPER_WIDTH_PX } from "../lib/paper";
 import { ReceiptDocument, type ReceiptDocData } from "./ReceiptDocument";
 
 const PAPERS: { key: ReceiptPaper; label: string }[] = [
   { key: "a4", label: "ورق A4" },
   { key: "thermal80", label: "حراري 80 مم" },
 ];
+
+/**
+ * The receipt at its real paper width, scaled down to fit its box: on a
+ * phone the whole A4 page shows as it will print, not a cut-off part.
+ */
+function FittedReceipt({
+  data,
+  paper,
+}: {
+  data: ReceiptDocData;
+  paper: ReceiptPaper;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []);
+  const paperWidth = PAPER_WIDTH_PX[paper];
+  const zoom = width !== null && width < paperWidth ? width / paperWidth : 1;
+  return (
+    <div className="min-w-0 overflow-hidden rounded-xl border bg-muted/50 p-2 sm:p-4">
+      <div ref={boxRef} className="w-full min-w-0">
+        <div className="mx-auto w-fit shadow-md" style={{ zoom }}>
+          <ReceiptDocument data={data} paper={paper} fixedWidth />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** A4 or the thermal roll; the default comes from the school's settings. */
 export function PaperToggle({
@@ -80,11 +117,7 @@ export function ReceiptPreview({
     <div className="grid min-w-0 gap-3">
       <PaperToggle value={paper} onChange={onPaperChange} />
       {paper === "thermal80" && <ThermalTip />}
-      <div className="overflow-x-auto rounded-xl border bg-muted/50 p-2 sm:p-4">
-        <div className="mx-auto w-fit min-w-0 max-w-full shadow-md">
-          <ReceiptDocument data={data} paper={paper} />
-        </div>
-      </div>
+      <FittedReceipt data={data} paper={paper} />
     </div>
   );
 }
