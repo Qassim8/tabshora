@@ -18,7 +18,6 @@ import {
   FileClockIcon,
   FileUpIcon,
   GraduationCapIcon,
-  HandCoinsIcon,
   HistoryIcon,
   LandmarkIcon,
   LayersIcon,
@@ -307,6 +306,18 @@ export const appRoutes: readonly AppRoute[] = [
     page: () => import("@/features/payments/pages/PaymentsPage"),
   },
   {
+    // One item for the collector (DEC-030): expenses and closing live here.
+    id: "cash",
+    module: "cash",
+    path: "/cash",
+    title: "الصندوق",
+    icon: LandmarkIcon,
+    group: "finance",
+    permission: view("cashboxes"),
+    status: "ready",
+    page: () => import("@/features/cash/pages/CashPage"),
+  },
+  {
     id: "arrears",
     module: "fees",
     path: "/fees/arrears",
@@ -314,28 +325,6 @@ export const appRoutes: readonly AppRoute[] = [
     icon: FileClockIcon,
     group: "finance",
     permission: view("fees"),
-    status: "planned",
-  },
-
-  // الصندوق والمصروفات
-  {
-    id: "cashboxes",
-    module: "cash",
-    path: "/cashboxes",
-    title: "الصناديق",
-    icon: LandmarkIcon,
-    group: "cash",
-    permission: view("cashboxes"),
-    status: "planned",
-  },
-  {
-    id: "expenses",
-    module: "cash",
-    path: "/expenses",
-    title: "المصروفات",
-    icon: HandCoinsIcon,
-    group: "cash",
-    permission: view("expenses"),
     status: "planned",
   },
 

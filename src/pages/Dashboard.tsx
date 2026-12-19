@@ -10,6 +10,7 @@ import RecentActivity from "../components/RecentActivity";
 import { QuickActionsBar } from "@/app/QuickActionsBar";
 import { SetupChecklistCard } from "@/features/setup/components/SetupChecklistCard";
 import { FamilySearch } from "@/features/families/components/FamilySearch";
+import { CashHomeCard } from "@/features/cash/components/CashHomeCard";
 import { useAppContext } from "@/stores/appContext";
 import { usePermission } from "@/auth/usePermission";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
@@ -107,6 +108,7 @@ const Dashboard = () => {
       <SetupChecklistCard />
       {hasYear && feesOn && canFees && <FamilySearch />}
       <QuickActionsBar />
+      <CashHomeCard />
       {hasYear && (
         <QueryState query={dashboard}>
           {(d) => {
