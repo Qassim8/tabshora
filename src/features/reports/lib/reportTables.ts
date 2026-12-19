@@ -179,6 +179,22 @@ export function discountTables(r: DiscountReport): ReportTable[] {
   const out: ReportTable[] = [];
   for (const currency of codes) {
     const rows = r.rows.filter((x) => x.currency === currency);
+    for (const [key, label, list] of [
+      ["grantor", "مجموع الخصومات حسب من منحها", r.byGrantor],
+      ["kind", "مجموع الخصومات حسب النوع", r.byKind],
+    ] as const) {
+      const own = list.filter((g) => g.currency === currency);
+      out.push({
+        id: `discounts-${key}-${currency}`,
+        title: titled(label, currency, several),
+        currency,
+        headers: [key === "grantor" ? "من منحها" : "النوع", "العدد", "المجموع"],
+        numeric: [false, true, true],
+        rows: own.map((g) => ({
+          cells: [g.label, g.count, m(g.totalMinor, currency)],
+        })),
+      });
+    }
     out.push({
       id: `discounts-${currency}`,
       title: titled("الخصومات", currency, several),
@@ -207,22 +223,6 @@ export function discountTables(r: DiscountReport): ReportTable[] {
         ],
       })),
     });
-    for (const [key, label, list] of [
-      ["grantor", "مجموع الخصومات حسب من منحها", r.byGrantor],
-      ["kind", "مجموع الخصومات حسب النوع", r.byKind],
-    ] as const) {
-      const own = list.filter((g) => g.currency === currency);
-      out.push({
-        id: `discounts-${key}-${currency}`,
-        title: titled(label, currency, several),
-        currency,
-        headers: [key === "grantor" ? "من منحها" : "النوع", "العدد", "المجموع"],
-        numeric: [false, true, true],
-        rows: own.map((g) => ({
-          cells: [g.label, g.count, m(g.totalMinor, currency)],
-        })),
-      });
-    }
   }
   return out;
 }

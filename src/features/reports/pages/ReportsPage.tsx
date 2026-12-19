@@ -13,7 +13,9 @@ import {
 import { IsoDate } from "@/shared/schemas";
 import { useAppContext } from "@/stores/appContext";
 import { PeriodPicker } from "../components/PeriodPicker";
+import { OversightReports } from "../components/OversightReports";
 import { PeriodReports } from "../components/PeriodReports";
+import { usePermission } from "@/auth/usePermission";
 
 const KINDS: readonly PeriodKind[] = ["month", "quarter", "year", "custom"];
 
@@ -27,6 +29,7 @@ export default function ReportsPage() {
   const today = useToday();
   const years = useAcademicYears();
   const yearId = useAppContext((s) => s.academicYearId);
+  const mayOversee = usePermission("view", "oversight");
   const academicYear = years.data?.find((y) => y.id === yearId) ?? null;
 
   const kind = KINDS.find((k) => k === params.get("p")) ?? "month";
@@ -87,6 +90,7 @@ export default function ReportsPage() {
         <Notice tone="info">اختر تاريخ البداية والنهاية لعرض التقارير.</Notice>
       )}
       <PeriodReports range={range} />
+      {mayOversee && <OversightReports range={range} />}
     </PageContainer>
   );
 }
