@@ -1,7 +1,16 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { PlusIcon, TagsIcon } from "lucide-react";
+import { toast } from "sonner";
+import {
+  FileTextIcon,
+  LockIcon,
+  LockOpenIcon,
+  PlusIcon,
+  TagsIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DisabledReason } from "@/components/ui/disabled-reason";
 import { Field } from "@/components/ui/form-field";
 import { Notice } from "@/components/ui/notice";
 import { PageContainer } from "@/components/ui/page-container";
@@ -15,12 +24,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/states";
-import { useCashDay, useCashOverview } from "@/hooks/queries";
+import { useCashDay, useCashOverview, useReopenCashDay } from "@/hooks/queries";
 import { formatDateAr } from "@/shared/dates";
 import { IsoDate, type CashDayView, type Expense } from "@/shared/schemas";
 import { ReceiptSheet } from "@/features/payments/components/ReceiptSheet";
 import { CashDayEntries, CashDayFigures } from "../components/CashDayParts";
 import { CategoriesSheet } from "../components/CategoriesSheet";
+import { CloseDaySheet } from "../components/CloseDaySheet";
+import { StatementSheet } from "../components/StatementSheet";
 import { ClosingsList } from "../components/ClosingsList";
 import { ExpenseSheet } from "../components/ExpenseSheet";
 
@@ -119,8 +130,17 @@ function CashDay({
   const [expense, setExpense] = useState<{ edit?: Expense } | null>(null);
   const [categories, setCategories] = useState(false);
   const [receipt, setReceipt] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+  const [statement, setStatement] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const reopen = useReopenCashDay();
   const isToday = view.date === view.today;
   const earlier = view.pendingDays.filter((d) => d < view.today);
+  const closed = view.closing !== null;
+  // Today is closable even without cash; an earlier day only if it has cash.
+  const closable = !closed && (isToday || view.pendingDays.includes(view.date));
+  const canReopen =
+    closed && view.can.close && view.lastClosing?.id === view.closing?.id;
 
   return (
     <>
@@ -156,18 +176,59 @@ function CashDay({
         </div>
       )}
       <CashDayFigures view={view} />
-      {isToday && !view.closing && view.can.addExpense && (
+      {(closable || closed) && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <Button
-            size="lg"
-            variant="outline"
-            className="h-14 text-lead"
-            onClick={() => setExpense({})}
-          >
-            <PlusIcon aria-hidden />
-            إضافة مصروف
-          </Button>
+          {isToday && !closed && view.can.addExpense && (
+            <Button
+              size="lg"
+              variant="outline"
+              className="h-14 text-lead"
+              onClick={() => setExpense({})}
+            >
+              <PlusIcon aria-hidden />
+              إضافة مصروف
+            </Button>
+          )}
+          {closable && view.can.close && (
+            <DisabledReason reason={view.closeBlocker}>
+              <Button
+                size="lg"
+                className="h-14 w-full text-lead"
+                disabled={view.closeBlocker !== null}
+                onClick={() => setClosing(true)}
+              >
+                <LockIcon aria-hidden />
+                {isToday
+                  ? "إقفال اليوم"
+                  : `إقفال يوم ${formatDateAr(view.date)}`}
+              </Button>
+            </DisabledReason>
+          )}
+          {closed && (
+            <Button
+              size="lg"
+              className="h-14 text-lead"
+              onClick={() => setStatement(true)}
+            >
+              <FileTextIcon aria-hidden />
+              بيان الإقفال
+            </Button>
+          )}
+          {canReopen && (
+            <Button
+              size="lg"
+              variant="outline"
+              className="h-14 text-lead"
+              onClick={() => setReopening(true)}
+            >
+              <LockOpenIcon aria-hidden />
+              إعادة فتح اليوم
+            </Button>
+          )}
         </div>
+      )}
+      {view.closeBlocker && closable && view.can.close && (
+        <p className="text-small text-muted-foreground">{view.closeBlocker}</p>
       )}
       <CashDayEntries
         view={view}
@@ -198,6 +259,42 @@ function CashDay({
         />
       )}
       {categories && <CategoriesSheet onOpenChange={setCategories} />}
+      {closing && (
+        <CloseDaySheet
+          view={view}
+          onOpenChange={setClosing}
+          onClosed={() => setStatement(true)}
+        />
+      )}
+      {statement && view.closing && (
+        <StatementSheet view={view} onOpenChange={setStatement} />
+      )}
+      <ConfirmDialog
+        open={reopening}
+        onOpenChange={setReopening}
+        title={`إعادة فتح يوم ${formatDateAr(view.date)}`}
+        description="يعود اليوم مفتوحاً لتصحيح ما فيه ثم يُقفل من جديد. يبقى الإقفال السابق في السجل مع السبب."
+        confirmLabel="إعادة الفتح"
+        cancelLabel="تراجع"
+        requireReason
+        reasonLabel="سبب إعادة الفتح"
+        reasonMinLength={3}
+        onConfirm={async (reason) => {
+          if (!view.closing) return;
+          try {
+            await reopen.mutateAsync({
+              id: view.closing.id,
+              input: { reason: reason ?? "" },
+            });
+            toast.success("أُعيد فتح اليوم");
+          } catch (err) {
+            toast.error(
+              err instanceof Error ? err.message : "تعذّرت إعادة الفتح",
+            );
+            throw err;
+          }
+        }}
+      />
       {receipt && (
         <ReceiptSheet
           paymentId={receipt}

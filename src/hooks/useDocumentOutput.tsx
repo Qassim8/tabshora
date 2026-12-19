@@ -1,0 +1,135 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { toast } from "sonner";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import {
+  documentPdf,
+  printDocument,
+  shareOnWhatsApp,
+  type DocumentPaper,
+} from "@/lib/documentOutput";
+
+export type PdfState =
+  | { status: "working"; file: null }
+  | { status: "ready"; file: File }
+  | { status: "failed"; file: null };
+
+export type DocumentOutputOptions = {
+  /** What changes the picture; null = nothing to output yet. */
+  key: string | null;
+  paper: DocumentPaper;
+  fileName: string;
+  /** The document at its paper width (drawn off screen, printed, pictured). */
+  render: () => ReactNode;
+  /** «الإيصال» / «البيان», in the messages. */
+  noun: string;
+  /** Stand-ins for tests; the shared ones by default. */
+  makePdf?: typeof documentPdf;
+  printFn?: typeof printDocument;
+  shareFn?: typeof shareOnWhatsApp;
+};
+
+/**
+ * Everything a screen needs to get a document out: a copy drawn off screen
+ * at paper width (printed, and pictured for the PDF), the PDF prepared in
+ * the background as soon as the screen shows (so «إرسال عبر واتساب» can
+ * share it inside the tap), print, and WhatsApp.
+ */
+export function useDocumentOutput({
+  key,
+  paper,
+  fileName,
+  render,
+  noun,
+  makePdf = documentPdf,
+  printFn = printDocument,
+  shareFn = shareOnWhatsApp,
+}: DocumentOutputOptions) {
+  const [result, setResult] = useState<{
+    key: string;
+    file: File | null;
+  } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const coarse = useMediaQuery("(pointer: coarse)");
+  const fullKey = key === null ? null : `${key}|${paper}`;
+
+  const pdf: PdfState =
+    result && result.key === fullKey
+      ? result.file
+        ? { status: "ready", file: result.file }
+        : { status: "failed", file: null }
+      : { status: "working", file: null };
+
+  useEffect(() => {
+    if (fullKey === null) return;
+    let alive = true;
+    // After the off-screen copy has painted (and its logo loaded).
+    const t = window.setTimeout(() => {
+      const node = rootRef.current?.firstElementChild;
+      if (!(node instanceof HTMLElement)) return;
+      makePdf(node, paper, fileName).then(
+        (file) => alive && setResult({ key: fullKey, file }),
+        () => alive && setResult({ key: fullKey, file: null }),
+      );
+    }, 150);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+    // The key holds what changes the picture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullKey]);
+
+  const print = useCallback(() => {
+    if (rootRef.current) printFn(rootRef.current, paper);
+  }, [paper, printFn]);
+
+  /** Must be called straight from the click (share needs the user's tap). */
+  const sendWhatsApp = useCallback(
+    (text: string, phone: string) => {
+      const res = shareFn({ file: pdf.file, text, phone, preferShare: coarse });
+      if (res.outcome === "shared") {
+        res.share?.catch((e: unknown) => {
+          // Closing the share sheet is not an error.
+          if (e instanceof DOMException && e.name === "AbortError") return;
+          toast.error("تعذّرت المشاركة. جرّب مرة أخرى.");
+        });
+      } else if (res.outcome === "downloaded") {
+        toast.success(`نُزّل ملف ${noun}`, {
+          description: res.url
+            ? "أرفق الملف الذي نُزّل في محادثة واتساب التي فُتحت."
+            : "أرسل الملف الذي نُزّل في واتساب.",
+        });
+      } else {
+        toast.info(`فُتح واتساب بنص ${noun}`, {
+          description: `تعذّر تجهيز ملف PDF؛ يمكنك طباعة ${noun} بدلاً منه.`,
+        });
+      }
+      return res;
+    },
+    [pdf.file, coarse, noun, shareFn],
+  );
+
+  const copy =
+    key !== null &&
+    createPortal(
+      <div ref={rootRef} className="receipt-print-root" aria-hidden>
+        {render()}
+      </div>,
+      document.body,
+    );
+
+  return {
+    pdf,
+    print,
+    sendWhatsApp,
+    /** Render once; it is portalled to <body>. */
+    copy,
+  };
+}

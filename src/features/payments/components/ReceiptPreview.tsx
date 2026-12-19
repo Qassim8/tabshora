@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from "react";
 import { PrinterIcon, SendIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -6,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import type { ReceiptPaper } from "@/features/setup/components/ReceiptHeader";
 import type { PdfState } from "../hooks/useReceiptOutput";
+import { FittedPaper } from "@/components/ui/fitted-paper";
 import { PAPER_WIDTH_PX } from "../lib/paper";
 import { ReceiptDocument, type ReceiptDocData } from "./ReceiptDocument";
 
@@ -25,27 +25,10 @@ function FittedReceipt({
   data: ReceiptDocData;
   paper: ReceiptPaper;
 }) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState<number | null>(null);
-  useEffect(() => {
-    const box = boxRef.current;
-    if (!box || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
-    });
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, []);
-  const paperWidth = PAPER_WIDTH_PX[paper];
-  const zoom = width !== null && width < paperWidth ? width / paperWidth : 1;
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border bg-muted/50 p-2 sm:p-4">
-      <div ref={boxRef} className="w-full min-w-0">
-        <div className="mx-auto w-fit shadow-md" style={{ zoom }}>
-          <ReceiptDocument data={data} paper={paper} fixedWidth />
-        </div>
-      </div>
-    </div>
+    <FittedPaper paperWidth={PAPER_WIDTH_PX[paper]}>
+      <ReceiptDocument data={data} paper={paper} fixedWidth />
+    </FittedPaper>
   );
 }
 
@@ -97,8 +80,7 @@ function ThermalTip() {
         </Button>
       }
     >
-      للطابعة الحرارية: اختر الورق 80mm وأوقف الرأس والتذييل في إعدادات
-      الطباعة.
+      للطابعة الحرارية: اختر الورق 80mm وأوقف الرأس والتذييل في إعدادات الطباعة.
     </Notice>
   );
 }
@@ -137,7 +119,12 @@ export function ReceiptButtons({
   const working = pdf.status === "working";
   return (
     <>
-      <Button size="lg" variant="outline" onClick={onPrint} className="max-sm:flex-1">
+      <Button
+        size="lg"
+        variant="outline"
+        onClick={onPrint}
+        className="max-sm:flex-1"
+      >
         <PrinterIcon />
         طباعة
       </Button>

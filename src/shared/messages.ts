@@ -27,23 +27,31 @@ export type MessageValues = Partial<Record<MessageVariable, string>>;
 
 /** Plain text money: no direction marks (they show as boxes in some apps). */
 export const plainMoney = (amountMinor: number, currency: CurrencyCode) =>
-  formatMoney(money(amountMinor, currency)).replace(/[\u200e\u200f\u061c]/g, "");
+  formatMoney(money(amountMinor, currency)).replace(
+    /[\u200e\u200f\u061c]/g,
+    "",
+  );
 
 /**
  * Fills {المتغير} with its value; an unknown or missing one becomes empty.
  * Spaces left by an empty variable are folded and the ends trimmed.
  */
-export function renderTemplate(template: string, values: MessageValues): string {
-  return template
-    .replace(/\{([^{}]+)\}/g, (_, key: string) => {
-      const v = values[key.trim() as MessageVariable];
-      return v ?? "";
-    })
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/ +([.،,])/g, "$1")
-    // "ر.س." then the template's own full stop: keep one.
-    .replace(/(?<!\.)\.\.(?!\.)/g, ".")
-    .trim();
+export function renderTemplate(
+  template: string,
+  values: MessageValues,
+): string {
+  return (
+    template
+      .replace(/\{([^{}]+)\}/g, (_, key: string) => {
+        const v = values[key.trim() as MessageVariable];
+        return v ?? "";
+      })
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/ +([.،,])/g, "$1")
+      // "ر.س." then the template's own full stop: keep one.
+      .replace(/(?<!\.)\.\.(?!\.)/g, ".")
+      .trim()
+  );
 }
 
 const nextDueText = (
@@ -61,7 +69,11 @@ export function receiptMessage(
     ReceiptSnapshot,
     "payer" | "amountMinor" | "totals" | "nextDue" | "school"
   >,
-  payment: { number: string | null; receivedOn: IsoDate; currency: CurrencyCode },
+  payment: {
+    number: string | null;
+    receivedOn: IsoDate;
+    currency: CurrencyCode;
+  },
 ): string {
   const c = payment.currency;
   return renderTemplate(template, {
@@ -123,4 +135,35 @@ export function sampleReceipt(schoolName: string, currency: CurrencyCode) {
     },
     payment: { number: "RCPT-RYD-000123", receivedOn: "2026-12-04", currency },
   };
+}
+
+/**
+ * The cash day statement sent to the management (DEC-030). An internal
+ * report, not a parent message: fixed wording, no template.
+ */
+export function closingMessage(c: {
+  schoolName: string;
+  branchName: string;
+  date: IsoDate;
+  currency: CurrencyCode;
+  expectedMinor: number;
+  countedMinor: number;
+  differenceMinor: number;
+  handedOverMinor: number;
+  carriedMinor: number;
+}): string {
+  const m = (v: number) => plainMoney(v, c.currency);
+  const diff =
+    c.differenceMinor === 0
+      ? "بلا فرق"
+      : `${c.differenceMinor < 0 ? "عجز" : "زيادة"} ${m(Math.abs(c.differenceMinor))}`;
+  return [
+    `بيان إقفال الصندوق — ${c.branchName}، ${c.schoolName}`,
+    `اليوم: ${formatDateAr(c.date)}`,
+    `المتوقع: ${m(c.expectedMinor)}`,
+    `المعدود: ${m(c.countedMinor)} (${diff})`,
+    `المُسلَّم للإدارة: ${m(c.handedOverMinor)}`,
+    `المرحَّل لليوم التالي: ${m(c.carriedMinor)}`,
+    "البيان مرفق بصيغة PDF.",
+  ].join("\n");
 }
