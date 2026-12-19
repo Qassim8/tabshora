@@ -92,6 +92,7 @@ import {
   siblingRanks,
 } from "@/mocks/ops/discountAlerts";
 import { branchCurrency } from "@/mocks/ops/queries";
+import { paymentDayClosed } from "@/mocks/ops/cash";
 import type { MockDb } from "@/mocks/types";
 import type {
   FamilyListParams,
@@ -1192,11 +1193,13 @@ export function mockFinance(k: Kernel): FinanceRepository {
           verifyPath: payment.verificationToken
             ? `/r/${payment.verificationToken}`
             : null,
+          dayClosed: paymentDayClosed(db, payment),
           can: {
             cancel:
               payment.status === "approved" &&
               refundedMinor === 0 &&
               can(grants, "cancel", "payments", target),
+            cancelClosed: can(grants, "cancel_closed", "payments", target),
             refund:
               payment.status === "approved" &&
               db.school.financePolicy.refundPolicy === "manual" &&
@@ -1234,8 +1237,12 @@ export function mockFinance(k: Kernel): FinanceRepository {
 
     cancelPayment: (id, input) =>
       k.run(() => {
-        const { branchId } = paymentOrThrow(id);
+        const payment = paymentOrThrow(id);
+        const { branchId } = payment;
         k.require("cancel", "payments", { branchId });
+        // A closed day's receipt: only who may cancel after closing (DEC-031).
+        if (paymentDayClosed(k.db(), payment))
+          k.require("cancel_closed", "payments", { branchId });
         return k.transaction(() =>
           cancelPayment(k.opContext(branchId), id, input),
         );

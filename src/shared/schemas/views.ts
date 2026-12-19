@@ -365,7 +365,7 @@ export const FamilyDetail = z.object({
     openingBalance: z.boolean(),
     /** payments:create in a branch of the family. */
     receivePayment: z.boolean(),
-    /** payments:cancel. */
+    /** payments:cancel (and payments:cancel_closed for a closed day). */
     cancelPayment: z.boolean(),
     /** payments:refund and refundPolicy = manual. */
     refundPayment: z.boolean(),
@@ -580,7 +580,17 @@ export const ReceiptView = z.object({
   refundedMinor: z.int(),
   /** The receipt's verification page, absolute. */
   verifyPath: z.string().nullable(),
-  can: z.object({ cancel: z.boolean(), refund: z.boolean() }),
+  /**
+   * `cancel`: payments:cancel. `cancelClosed`: payments:cancel_closed, needed
+   * when `dayClosed` (the receipt's cash day is already closed, DEC-030).
+   */
+  can: z.object({
+    cancel: z.boolean(),
+    cancelClosed: z.boolean(),
+    refund: z.boolean(),
+  }),
+  /** The receipt's day was closed: cancelling it needs `cancelClosed`. */
+  dayClosed: z.boolean(),
   /** The payer's current name and phone (WhatsApp goes to today's number). */
   payerName: z.string(),
   payerPhone: z.string(),

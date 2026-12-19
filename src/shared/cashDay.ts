@@ -36,6 +36,9 @@ export const LOCKED_DAY_MESSAGE = "اليوم مقفل، سجّلها بتاري
 export const TODAY_CLOSED_MESSAGE =
   "صندوق اليوم مقفل؛ أعد فتحه أولاً لتسجيل مبلغ نقدي";
 
+/** Why a collector cannot cancel a receipt of a closed day (shown on the disabled button). */
+export const CANCEL_CLOSED_NOTE = "الإلغاء بعد الإقفال للمحاسب أو المالك";
+
 export const isCash = (m: Pick<CashRow, "method">) => m.method === "cash";
 
 const signed = (m: Pick<CashRow, "direction" | "amountMinor">) =>

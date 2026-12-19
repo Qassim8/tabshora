@@ -16,6 +16,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { WriteButton } from "@/components/ui/write-button";
+import { DisabledReason } from "@/components/ui/disabled-reason";
+import { CANCEL_CLOSED_NOTE } from "@/shared/cashDay";
 import {
   useCancelPayment,
   useReceipt,
@@ -122,10 +124,23 @@ function ReceiptPanel({
           {(view.can.cancel || view.can.refund) && (
             <div className="flex flex-wrap gap-2 sm:me-auto">
               {view.can.cancel && (
-                <WriteButton variant="ghost" className="text-destructive" onClick={() => setCancelling(true)}>
-                  <XCircleIcon />
-                  إلغاء الإيصال
-                </WriteButton>
+                <DisabledReason
+                  reason={
+                    view.dayClosed && !view.can.cancelClosed
+                      ? CANCEL_CLOSED_NOTE
+                      : null
+                  }
+                >
+                  <WriteButton
+                    variant="ghost"
+                    className="text-destructive"
+                    disabled={view.dayClosed && !view.can.cancelClosed}
+                    onClick={() => setCancelling(true)}
+                  >
+                    <XCircleIcon />
+                    إلغاء الإيصال
+                  </WriteButton>
+                </DisabledReason>
               )}
               {view.can.refund && view.heldMinor > 0 && (
                 <WriteButton variant="ghost" onClick={() => setRefunding(true)}>

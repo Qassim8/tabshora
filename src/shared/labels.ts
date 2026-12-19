@@ -252,6 +252,7 @@ export const permissionActionLabels: Record<PermissionAction, string> = {
   backdate: "تاريخ سابق",
   refund: "استرداد",
   close: "إقفال اليوم",
+  cancel_closed: "إلغاء بعد الإقفال",
 };
 
 export const scopeTypeLabels: Record<ScopeType, string> = {

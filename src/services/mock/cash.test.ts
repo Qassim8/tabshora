@@ -412,3 +412,80 @@ describe("reopening", () => {
     expect(rows.filter((r) => r.date === LAST_SEEDED)).toHaveLength(2);
   });
 });
+
+describe("cancelling the receipt of a closed day (payments:cancel_closed)", () => {
+  const oldCashReceipt = () => {
+    const p = db.payments.find(
+      (x) =>
+        x.status === "approved" &&
+        x.cashboxId === box().id &&
+        x.receivedOn < LAST_SEEDED &&
+        db.paymentLines.some((l) => l.paymentId === x.id && l.method === "cash"),
+    );
+    if (!p) throw new Error("no old cash receipt");
+    return p;
+  };
+
+  it("only the accountant and the owner hold the action", () => {
+    const holders = db.roles
+      .filter((r) =>
+        db.permissions.some(
+          (p) =>
+            p.roleId === r.id &&
+            p.resource === "payments" &&
+            p.action === "cancel_closed",
+        ),
+      )
+      .map((r) => r.key)
+      .sort();
+    expect(holders).toEqual(["accountant", "owner"]);
+  });
+
+  it("the collector cannot cancel a closed day's receipt; the accountant can", async () => {
+    const old = oldCashReceipt();
+    const view = await svc.finance.getReceipt(old.id);
+    expect(view.dayClosed).toBe(true);
+    expect(view.can.cancel).toBe(true);
+    expect(view.can.cancelClosed).toBe(false);
+    expect(
+      (await rejection(svc.finance.cancelPayment(old.id, { reason: "خطأ" })))
+        .code,
+    ).toBe("forbidden");
+    expect(db.payments.find((p) => p.id === old.id)?.status).toBe("approved");
+
+    as("accountant");
+    const ok = await svc.finance.getReceipt(old.id);
+    expect(ok.can.cancelClosed).toBe(true);
+    await svc.finance.cancelPayment(old.id, { reason: "إيصال مكرر" });
+    expect(db.payments.find((p) => p.id === old.id)?.status).toBe("cancelled");
+  });
+
+  it("a receipt of the open day is still cancelled with payments:cancel alone", async () => {
+    const p = await svc.finance.createPayment(cashPayment());
+    expect((await svc.finance.getReceipt(p.id)).dayClosed).toBe(false);
+    await svc.finance.cancelPayment(p.id, { reason: "خطأ في المبلغ" });
+    expect(db.payments.find((x) => x.id === p.id)?.status).toBe("cancelled");
+  });
+
+  it("once its own day is closed, the same receipt needs the stronger action", async () => {
+    await closeLastSeeded();
+    const p = await svc.finance.createPayment(cashPayment());
+    const d = await day();
+    await svc.cash.closeDay({
+      cashboxId: box().id,
+      date: SEED_TODAY,
+      countedMinor: d.summary.expectedMinor,
+    });
+    expect((await svc.finance.getReceipt(p.id)).dayClosed).toBe(true);
+    expect(
+      (await rejection(svc.finance.cancelPayment(p.id, { reason: "خطأ" })))
+        .code,
+    ).toBe("forbidden");
+    as("owner");
+    // Today is closed, so even the owner must reopen it before cash moves.
+    expect(
+      (await rejection(svc.finance.cancelPayment(p.id, { reason: "خطأ" })))
+        .message,
+    ).toBe(TODAY_CLOSED_MESSAGE);
+  });
+});

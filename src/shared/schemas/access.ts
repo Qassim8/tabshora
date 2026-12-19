@@ -42,6 +42,11 @@ export const PermissionAction = z.enum([
   "refund",
   /** cashboxes: close a cash day and reopen the last closed one (DEC-030). */
   "close",
+  /**
+   * payments: cancel a receipt whose cash day is already closed (owner and
+   * accountant only). `cancel` alone covers the receipts of an open day.
+   */
+  "cancel_closed",
 ]);
 export type PermissionAction = z.infer<typeof PermissionAction>;
 

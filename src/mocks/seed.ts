@@ -177,6 +177,7 @@ const ALL_ACTIONS: PermissionAction[] = [
   "backdate",
   "refund",
   "close",
+  "cancel_closed",
 ];
 
 type RoleDef = {
@@ -246,7 +247,16 @@ const ROLE_DEFS: RoleDef[] = [
       ["fees", ["view", "create", "update", "cancel"]],
       [
         "payments",
-        ["view", "create", "approve", "cancel", "export", "backdate", "refund"],
+        [
+          "view",
+          "create",
+          "approve",
+          "cancel",
+          "cancel_closed",
+          "export",
+          "backdate",
+          "refund",
+        ],
       ],
       ["cashboxes", ["view", "create", "update", "close"]],
       // «cancel» = cancelling after the day closed, or anyone's expense.

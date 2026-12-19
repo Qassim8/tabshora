@@ -22,7 +22,7 @@ const kindLabels: Record<FamilyLogEntry["kind"], string> = {
 /** Everything that changed what the family owes, newest first. */
 export function FamilyLog({ entries }: { entries: readonly FamilyLogEntry[] }) {
   if (entries.length === 0)
-    return <p className="text-muted-foreground">لا حركات بعد.</p>;
+    return <p className="text-muted-foreground">لا عمليات بعد.</p>;
   return (
     <div className="max-h-[32rem] overflow-auto rounded-lg border">
       <Table>
@@ -30,7 +30,7 @@ export function FamilyLog({ entries }: { entries: readonly FamilyLogEntry[] }) {
         <TableHeader>
           <TableRow>
             <TableHead>التاريخ</TableHead>
-            <TableHead>الحركة</TableHead>
+            <TableHead>العملية</TableHead>
             <TableHead>البيان</TableHead>
             <TableHead className="text-end">المبلغ</TableHead>
           </TableRow>

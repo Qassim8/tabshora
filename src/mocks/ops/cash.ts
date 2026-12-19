@@ -12,6 +12,7 @@ import {
   type ExpenseCategory,
   type Id,
   type IsoDate,
+  type Payment,
 } from "@/shared/schemas";
 import {
   cashDateBlocker,
@@ -52,6 +53,15 @@ export const categoryOfExpense =
 /** The expense's day is closed: no edit, and cancelling goes to today. */
 export const expenseDayClosed = (db: MockDb, e: Expense): boolean =>
   isCashDayLocked(e.date, closingsOf(db, e.cashboxId));
+
+/**
+ * The receipt's own cash day is closed (or lies before the last closed day).
+ * Cancelling it then moves the current day's expected cash, so it needs
+ * payments:cancel_closed, not just payments:cancel.
+ */
+export const paymentDayClosed = (db: MockDb, p: Payment): boolean =>
+  p.status === "approved" &&
+  isCashDayLocked(p.receivedOn, closingsOf(db, p.cashboxId));
 
 /** Throws the user-facing reason when cash cannot be dated `date`. */
 export function assertCashDateOpen(
