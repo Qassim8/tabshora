@@ -199,9 +199,9 @@ export function CashDayEntries({
             return (
               <li
                 key={e.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
               >
-                <div className="grid min-w-0 flex-1 gap-0.5">
+                <div className="grid min-w-0 gap-0.5">
                   <span className="flex flex-wrap items-center gap-2 font-medium">
                     {e.paymentId ? (
                       <button
@@ -224,7 +224,7 @@ export function CashDayEntries({
                         <Badge variant="secondary">ملغى</Badge>
                       )}
                   </span>
-                  <span className="truncate text-small text-muted-foreground">
+                  <span className="text-small break-words text-muted-foreground">
                     {[e.detail, timeOf(e.at)].filter(Boolean).join(" · ")}
                   </span>
                 </div>
@@ -237,7 +237,7 @@ export function CashDayEntries({
                   )}
                 />
                 {e.expense && (e.expense.canEdit || e.expense.canCancel) && (
-                  <div className="flex gap-1">
+                  <div className="col-span-2 flex justify-end gap-1 sm:col-span-1">
                     {e.expense.canEdit && (
                       <Button
                         variant="ghost"

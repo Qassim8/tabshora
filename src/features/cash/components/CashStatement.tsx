@@ -65,26 +65,26 @@ export function CashStatement({ data }: { data: StatementData }) {
           {s.cancelledReceipts.amountMinor > 0 && (
             <Row
               label={`إيصالات أُلغيت اليوم (عددها: ${s.cancelledReceipts.count})`}
-              value={m(-s.cancelledReceipts.amountMinor)}
+              value={m(s.cancelledReceipts.amountMinor)}
             />
           )}
           <Row
             label={`الاستردادات (عددها: ${s.refunds.count})`}
-            value={m(-s.refunds.amountMinor)}
+            value={m(s.refunds.amountMinor)}
           />
-          <Row label="المصروفات النقدية" value={m(-s.expenses.amountMinor)} />
+          <Row label="المصروفات النقدية" value={m(s.expenses.amountMinor)} />
           {s.expenses.byCategory.map((e) => (
             <Row
               key={e.categoryId}
               label={e.name}
-              value={m(-e.amountMinor)}
+              value={m(e.amountMinor)}
               indent
             />
           ))}
           {s.otherMinor !== 0 && <Row label="أخرى" value={m(s.otherMinor)} />}
           <Row label="المتوقع في الصندوق" value={m(c.expectedMinor)} strong />
           <Row label="المعدود" value={m(c.countedMinor)} strong />
-          <Row label={diffLabel} value={m(c.differenceMinor)} />
+          <Row label={diffLabel} value={m(Math.abs(c.differenceMinor))} />
           <Row label="المُسلَّم للإدارة" value={m(c.handedOverMinor)} />
           <Row
             label="الرصيد المرحَّل لليوم التالي"

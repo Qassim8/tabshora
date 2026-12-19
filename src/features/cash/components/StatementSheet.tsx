@@ -78,10 +78,11 @@ export function StatementSheet({
             size="lg"
             variant="outline"
             disabled={out.pdf.status !== "ready"}
+            aria-busy={working || undefined}
             onClick={() => out.pdf.file && downloadFile(out.pdf.file)}
           >
             <DownloadIcon aria-hidden />
-            {working ? "جاري التجهيز…" : "حفظ PDF"}
+            حفظ PDF
           </Button>
           <Button
             size="lg"

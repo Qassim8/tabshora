@@ -113,6 +113,8 @@ describe("the seed", () => {
     expect(
       db.cashDayClosings.some((c) => c.reopenedAt !== null && c.reopenReason),
     ).toBe(true);
+    // The drawer never goes below zero, so no count is a fake surplus.
+    expect(db.cashDayClosings.filter((c) => c.expectedMinor < 0)).toEqual([]);
     expect(
       db.cashDayClosings.some((c) => c.differenceMinor < 0 && c.notes),
     ).toBe(true);

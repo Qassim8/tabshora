@@ -2149,7 +2149,7 @@ export function buildSeed(): Seed {
   // Every day with cash is closed in order up to two days before
   // SEED_TODAY; the last seeded day stays open (the home alert shows it).
   // Thursdays hand the drawer over, keeping a float; a few days are off.
-  const FLOAT = minor(1000);
+  const FLOAT = minor(3000);
   const off = new Map<IsoDate, [number, string]>([
     ["2026-11-11", [-minor(50), "عجز 50 — ورقة لم تُسجَّل، قيد المتابعة"]],
     ["2026-11-24", [minor(20), "زيادة 20 — باقي لم يأخذه ولي أمر"]],
