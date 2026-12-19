@@ -6,6 +6,7 @@ import { mockEnrollments } from "./enrollments";
 import { mockAttachments, mockGuardians, mockStudents } from "./students";
 import { mockCash } from "./cash";
 import { mockReports } from "./reports";
+import { mockUsers } from "./users";
 import {
   mockFinance,
   mockFinanceSettings,
@@ -42,5 +43,6 @@ export function createMockServices(opts: MockOptions): Services {
     audit: mockAudit(k),
     dashboard: mockDashboard(k),
     reports: guardedByModule(k, "fees", mockReports(k)),
+    users: mockUsers(k),
   };
 }

@@ -138,6 +138,9 @@ import type {
   StudentListItem,
   StudentStatus,
   DiscountReport,
+  UserInput,
+  UsersView,
+  User,
   OversightReport,
   OwnerHome,
   PeriodReport,
@@ -156,6 +159,11 @@ export interface SessionRepository {
   me(): Promise<CurrentUser>;
   /** Mock/dev only: users available in the demo switcher. */
   listDemoUsers(): Promise<DemoUser[]>;
+  /**
+   * Demo sign-in (DEC-031): the email picks the account and the password is
+   * not checked. With the API this becomes the real session.
+   */
+  login(input: { email: string; password: string }): Promise<{ userId: Id }>;
 }
 
 /* ---------- school & branches ---------- */
@@ -776,6 +784,22 @@ export interface ReportsRepository {
   ownerHome(params: BranchFilter): Promise<OwnerHome>;
 }
 
+/* ---------- users (DEC-031) ---------- */
+
+export interface UsersRepository {
+  /** `users:view` at school scope. */
+  list(): Promise<UsersView>;
+  /** `users:create`: role and branches from the current roles. */
+  create(input: UserInput): Promise<User>;
+  /** `users:update`: name, email, phone, role, branches. */
+  update(id: Id, input: UserInput): Promise<User>;
+  /**
+   * Disable or enable (`users:update`). Never yourself, never the last
+   * owner; written to the audit log.
+   */
+  setActive(id: Id, active: boolean): Promise<User>;
+}
+
 export interface Services {
   session: SessionRepository;
   school: SchoolRepository;
@@ -795,4 +819,5 @@ export interface Services {
   audit: AuditRepository;
   dashboard: DashboardRepository;
   reports: ReportsRepository;
+  users: UsersRepository;
 }

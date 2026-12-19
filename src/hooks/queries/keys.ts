@@ -185,6 +185,10 @@ export const queryKeys = {
     list: (s: QueryScope, p: Omit2<AuditListParams, "branchId">) =>
       ["audit", "list", s, p] as const,
   },
+  users: {
+    all: ["users"] as const,
+    list: (s: QueryScope) => ["users", "list", s.userId] as const,
+  },
   reports: {
     all: ["reports"] as const,
     period: (s: QueryScope, p: ReportParams) =>

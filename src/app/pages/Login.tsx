@@ -2,7 +2,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router";
 import { z } from "zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { dataSource } from "@/services";
+import { Button } from "@/components/ui/button";
+import { useDemoUsers, useLogin } from "@/hooks/queries";
+import { useAppContext } from "@/stores/appContext";
+import { DEMO_ACCOUNT_ROLES } from "@/shared/login";
 import { Form, FormRootError } from "@/components/ui/form";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -17,23 +22,35 @@ type LoginInput = z.infer<typeof LoginInput>;
 const isMock = dataSource === "mock";
 
 /**
- * Sign-in screen. Visual only for now: in mock mode it opens the app (the
- * acting user is picked from the account menu); real sign-in comes with the API.
+ * Sign-in screen. In demo mode the email picks the account (one of the demo
+ * users) and any password opens it; the buttons under the form fill the email
+ * of one account per role. Real sign-in comes with the API.
  */
 export default function Login() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const setCurrentUser = useAppContext((s) => s.setCurrentUser);
+  const login = useLogin();
+  const demo = useDemoUsers(isMock);
   const form = useForm<LoginInput>({
     resolver: zodResolver(LoginInput),
     defaultValues: { email: "", password: "" },
   });
 
-  const onSubmit = () => {
-    if (isMock) {
-      navigate("/", { replace: true });
-      return;
-    }
-    throw new Error("تسجيل الدخول عبر الخادم غير متاح بعد في هذه النسخة.");
+  const onSubmit = async (v: LoginInput) => {
+    if (!isMock)
+      throw new Error("تسجيل الدخول عبر الخادم غير متاح بعد في هذه النسخة.");
+    const { userId } = await login.mutateAsync(v);
+    // The previous user's cached data must not leak into the next session.
+    qc.clear();
+    setCurrentUser(userId);
+    navigate("/", { replace: true });
   };
+
+  const accounts = DEMO_ACCOUNT_ROLES.flatMap((r) => {
+    const u = demo.data?.find((d) => d.roleKeys.includes(r.key));
+    return u ? [{ ...r, user: u }] : [];
+  });
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_minmax(0,28rem)]">
@@ -103,10 +120,40 @@ export default function Login() {
           </Form>
 
           {isMock && (
-            <p className="rounded-md border border-dashed border-warning/40 bg-warning-subtle px-3 py-2 text-small text-warning">
-              وضع البيانات التجريبية: أي بريد وكلمة مرور تفتح النظام، واختر
-              المستخدم التجريبي من قائمة الحساب أعلى الصفحة.
-            </p>
+            <section
+              aria-label="حسابات العرض"
+              className="grid gap-3 rounded-lg border border-dashed border-warning/40 bg-warning-subtle p-3"
+            >
+              <p className="text-small text-warning">
+                النسخة التجريبية: أي كلمة مرور تفتح الحساب، والبريد هو الذي يحدد
+                من أنت. اضغط حساباً لتعبئة بريده.
+              </p>
+              <div className="grid gap-2 min-[420px]:grid-cols-2">
+                {accounts.map((a) => (
+                  <Button
+                    key={a.key}
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    className="h-auto justify-start py-2 text-start"
+                    onClick={() => {
+                      form.setValue("email", a.user.email, {
+                        shouldValidate: true,
+                        shouldDirty: true,
+                      });
+                      form.clearErrors("root");
+                    }}
+                  >
+                    <span className="grid">
+                      <span className="font-semibold">{a.label}</span>
+                      <span className="text-caption font-normal text-muted-foreground">
+                        {a.user.fullName}
+                      </span>
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            </section>
           )}
         </div>
       </main>

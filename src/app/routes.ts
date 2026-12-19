@@ -481,13 +481,14 @@ export const appRoutes: readonly AppRoute[] = [
   {
     id: "users",
     path: "/settings/users",
-    title: "المستخدمون والأدوار",
-    description: "المستخدمون وأدوارهم ونطاق كل منهم.",
+    title: "المستخدمون",
+    description: "من يدخل النظام، ودوره، وفروعه.",
     icon: ShieldCheckIcon,
     group: "settings",
     permission: view("users"),
-    status: "planned",
+    status: "ready",
     contextFree: true,
+    page: () => import("@/features/users/pages/UsersPage"),
   },
   {
     id: "audit-log",

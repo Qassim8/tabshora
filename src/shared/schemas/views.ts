@@ -747,7 +747,10 @@ export type AuditLogItem = z.infer<typeof AuditLogItem>;
 export const DemoUser = z.object({
   id: Id,
   fullName: z.string(),
+  /** The login: the demo accounts fill it on the sign-in screen. */
+  email: z.string(),
   roleNames: z.array(z.string()),
+  roleKeys: z.array(z.string()),
 });
 export type DemoUser = z.infer<typeof DemoUser>;
 

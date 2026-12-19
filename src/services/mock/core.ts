@@ -1,6 +1,8 @@
 import type { CurrentUser } from "@/shared/schemas";
 import { matchesSearch } from "@/shared/text";
 import { allows } from "@/shared/permissions";
+import { matchLogin } from "@/shared/login";
+import { AppError } from "@/shared/errors";
 import type {
   AcademicRepository,
   SchoolRepository,
@@ -36,14 +38,24 @@ export function mockSession(k: Kernel): SessionRepository {
                 .filter((r) => r.userId === u.id)
                 .map((r) => r.roleId),
             );
+            const roles = db.roles.filter((r) => roleIds.has(r.id));
             return {
               id: u.id,
               fullName: u.fullName,
-              roleNames: db.roles
-                .filter((r) => roleIds.has(r.id))
-                .map((r) => r.name),
+              email: u.email,
+              roleNames: roles.map((r) => r.name),
+              roleKeys: roles.map((r) => r.key),
             };
           });
+      }),
+    login: ({ email }) =>
+      k.run(() => {
+        const db = k.db();
+        const found = matchLogin(db.users, email);
+        if (!found.ok) throw new AppError("unauthenticated", found.message);
+        const user = db.users.find((u) => u.id === found.id);
+        if (user) user.lastLoginAt = k.now().toISOString();
+        return { userId: found.id };
       }),
   };
 }

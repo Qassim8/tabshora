@@ -1,0 +1,212 @@
+import { useState } from "react";
+import { PencilIcon, UserCheckIcon, UserXIcon, UsersIcon } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CollapsibleSection } from "@/components/ui/collapsible-section";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DisabledReason } from "@/components/ui/disabled-reason";
+import { PageContainer } from "@/components/ui/page-container";
+import { PageHeader } from "@/components/ui/page-header";
+import { PhoneText } from "@/components/ui/phone-text";
+import { QueryState } from "@/components/ui/query-state";
+import { EmptyState } from "@/components/ui/states";
+import { usePermission } from "@/auth/usePermission";
+import { useSetUserActive, useUsers } from "@/hooks/queries";
+import { relativeTimeAr } from "@/shared/dates";
+import type { UserListItem } from "@/shared/schemas";
+import { UserSheet } from "../forms/UserSheet";
+import { userFactsOf } from "../lib/facts";
+import { roleChangeBlocker } from "@/shared/userRules";
+
+type Editing = { user: UserListItem | null } | null;
+
+function UserCard({
+  u,
+  onEdit,
+  onToggle,
+  canUpdate,
+}: {
+  u: UserListItem;
+  onEdit: () => void;
+  onToggle: () => void;
+  canUpdate: boolean;
+}) {
+  const active = u.user.isActive;
+  return (
+    <li className="grid gap-3 rounded-xl border bg-card p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="grid min-w-0 gap-0.5">
+          <span className="flex flex-wrap items-center gap-2 font-semibold">
+            {u.user.fullName}
+            {u.isSelf && <Badge variant="secondary">أنت</Badge>}
+            {!active && <Badge variant="outline">معطّل</Badge>}
+          </span>
+          <bdi dir="ltr" className="truncate text-start text-small text-muted-foreground">
+            {u.user.email}
+          </bdi>
+          {u.user.phone && <PhoneText value={u.user.phone} className="text-small text-muted-foreground" />}
+        </div>
+        {canUpdate && (
+          <div className="flex gap-2">
+            <Button variant="outline" size="md" onClick={onEdit}>
+              <PencilIcon aria-hidden />
+              تعديل
+            </Button>
+            <DisabledReason reason={active ? u.disableBlocker : null}>
+              <Button
+                variant="outline"
+                size="md"
+                disabled={active && u.disableBlocker !== null}
+                onClick={onToggle}
+              >
+                {active ? (
+                  <UserXIcon aria-hidden />
+                ) : (
+                  <UserCheckIcon aria-hidden />
+                )}
+                {active ? "تعطيل" : "تفعيل"}
+              </Button>
+            </DisabledReason>
+          </div>
+        )}
+      </div>
+      <p className="text-small text-muted-foreground">
+        {u.roleNames.length > 0 ? u.roleNames.join("، ") : "بلا دور"}
+        {" · "}
+        {u.roleKey === "owner" || u.allBranches
+          ? "كل الفروع"
+          : u.branchNames.length > 0
+            ? u.branchNames.join("، ")
+            : "حسب الدور"}
+        {" · "}
+        {u.lastLoginAt ? `آخر دخول ${relativeTimeAr(u.lastLoginAt)}` : "لم يدخل بعد"}
+      </p>
+    </li>
+  );
+}
+
+export default function UsersPage() {
+  const users = useUsers();
+  const canCreate = usePermission("create", "users");
+  const canUpdate = usePermission("update", "users");
+  const setActive = useSetUserActive();
+  const [editing, setEditing] = useState<Editing>(null);
+  const [disabling, setDisabling] = useState<UserListItem | null>(null);
+
+  return (
+    <PageContainer>
+      <PageHeader
+        title="المستخدمون"
+        description="من يدخل النظام، وما دوره، وأي الفروع يراها. التعطيل يمنع الدخول ويبقي سجل ما فعله."
+        createAction={
+          canCreate
+            ? {
+                label: "مستخدم جديد",
+                onClick: () => setEditing({ user: null }),
+                schoolWide: true,
+              }
+            : undefined
+        }
+      />
+      <QueryState
+        query={users}
+        isEmpty={(v) => v.items.length === 0}
+        empty={
+          <EmptyState
+            icon={<UsersIcon />}
+            title="لا يوجد مستخدمون"
+            description="أضف أول مستخدم وحدّد دوره."
+          />
+        }
+      >
+        {(view) => {
+          const active = view.items.filter((u) => u.user.isActive);
+          const off = view.items.filter((u) => !u.user.isActive);
+          const facts = userFactsOf(view.items);
+          const me = view.items.find((u) => u.isSelf);
+          const lockedFor = (u: UserListItem) =>
+            roleChangeBlocker(
+              facts.find((f) => f.id === u.user.id) ?? {
+                id: u.user.id,
+                isActive: u.user.isActive,
+                isOwner: false,
+              },
+              "accountant",
+              me?.user.id ?? "",
+              facts,
+            );
+          return (
+            <>
+              <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {active.map((u) => (
+                  <UserCard
+                    key={u.user.id}
+                    u={u}
+                    canUpdate={canUpdate}
+                    onEdit={() => setEditing({ user: u })}
+                    onToggle={() => setDisabling(u)}
+                  />
+                ))}
+              </ul>
+              {off.length > 0 && (
+                <CollapsibleSection
+                  title="الحسابات المعطّلة"
+                  badge={<span className="tabular">{off.length}</span>}
+                  description="لا تدخل النظام. يمكن تفعيلها من هنا."
+                >
+                  <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    {off.map((u) => (
+                      <UserCard
+                        key={u.user.id}
+                        u={u}
+                        canUpdate={canUpdate}
+                        onEdit={() => setEditing({ user: u })}
+                        onToggle={() =>
+                          void setActive
+                            .mutateAsync({ id: u.user.id, active: true })
+                            .then(() => toast.success(`تم تفعيل ${u.user.fullName}`))
+                            .catch((e: unknown) =>
+                              toast.error(e instanceof Error ? e.message : "تعذّر التفعيل"),
+                            )
+                        }
+                      />
+                    ))}
+                  </ul>
+                </CollapsibleSection>
+              )}
+              {editing && (
+                <UserSheet
+                  key={editing.user?.user.id ?? "new"}
+                  user={editing.user}
+                  roles={view.roles}
+                  roleLockedReason={editing.user ? lockedFor(editing.user) : null}
+                  open
+                  onOpenChange={(open) => !open && setEditing(null)}
+                />
+              )}
+            </>
+          );
+        }}
+      </QueryState>
+      <ConfirmDialog
+        open={disabling !== null}
+        onOpenChange={(open) => !open && setDisabling(null)}
+        title={`تعطيل ${disabling?.user.fullName ?? ""}؟`}
+        description="لن يستطيع الدخول إلى النظام حتى تفعّله من جديد. يبقى كل ما سجّله محفوظاً في سجل العمليات."
+        confirmLabel="تعطيل الحساب"
+        tone="destructive"
+        onConfirm={async () => {
+          if (!disabling) return;
+          try {
+            await setActive.mutateAsync({ id: disabling.user.id, active: false });
+            toast.success(`تم تعطيل ${disabling.user.fullName}`);
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : "تعذّر التعطيل");
+            throw e;
+          }
+        }}
+      />
+    </PageContainer>
+  );
+}

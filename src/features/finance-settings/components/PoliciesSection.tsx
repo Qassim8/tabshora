@@ -6,17 +6,19 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormRootError } from "@/components/ui/form";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { Label } from "@/components/ui/label";
 import { PageSection } from "@/components/ui/page-section";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Switch } from "@/components/ui/switch";
-import { useUpdateFinancePolicy } from "@/hooks/queries";
+import { useSchoolSettings, useUpdateFinancePolicy } from "@/hooks/queries";
 import {
   refundPolicyLabels,
   siblingOrderByLabels,
   withdrawalPolicyLabels,
 } from "@/shared/labels";
+import { formatPhoneDisplay, normalizePhone } from "@/shared/phone";
 import {
   FinancePolicy,
   RefundPolicy,
@@ -98,6 +100,7 @@ export function PoliciesSection({
 }) {
   const formId = useId();
   const update = useUpdateFinancePolicy();
+  const countryCode = useSchoolSettings().data?.defaultCountryCode;
   const form = useForm<FinancePolicy>({
     resolver: zodResolver(FinancePolicy),
     defaultValues: policy,
@@ -275,6 +278,42 @@ export function PoliciesSection({
                 </div>
               )}
             />
+
+            <FormField
+              control={form.control}
+              name="closingManagerPhone"
+              label="رقم المدير لاستلام بيان الإقفال"
+              hint="اختياري. إن كتبته فُتح واتساب على هذا الرقم عند إرسال بيان إقفال اليوم، وإلا اخترت الجهة بنفسك."
+              render={({ field, a11y }) => (
+                <PhoneInput
+                  {...a11y}
+                  ref={field.ref}
+                  name={field.name}
+                  className="sm:max-w-64"
+                  placeholder="0501234567"
+                  value={field.value ?? ""}
+                  onChange={(e) =>
+                    field.onChange(e.target.value.trim() === "" ? null : e.target.value)
+                  }
+                  onBlur={() => {
+                    const v = field.value;
+                    const e164 = v ? normalizePhone(v, countryCode) : null;
+                    if (e164) field.onChange(e164);
+                    field.onBlur();
+                  }}
+                />
+              )}
+            />
+            {typeof form.getValues("closingManagerPhone") === "string" &&
+              form.formState.errors.closingManagerPhone === undefined &&
+              form.getValues("closingManagerPhone")?.startsWith("+") && (
+                <p className="-mt-4 text-caption text-muted-foreground">
+                  يُرسل إلى:{" "}
+                  <bdi dir="ltr" className="tabular">
+                    {formatPhoneDisplay(form.getValues("closingManagerPhone") ?? "")}
+                  </bdi>
+                </p>
+              )}
 
             <FormField
               control={form.control}

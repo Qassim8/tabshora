@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { hasSchoolScope } from "@/shared/permissions";
 import { registerCurrencies } from "@/shared/money";
 import { dataSource } from "@/services";
+import { isAppError } from "@/shared/errors";
 import { ALL_BRANCHES, useAppContext } from "@/stores/appContext";
 import {
   useAcademicYears,
@@ -29,16 +30,26 @@ export function AppContextGate({ children }: { children: ReactNode }) {
     setAcademicYear,
   } = useAppContext();
 
-  const demoUsers = useDemoUsers(isMock && currentUserId === null);
+  const demoUsers = useDemoUsers(isMock);
   const me = useMe();
   const branches = useBranches();
   const years = useAcademicYears();
   const currencies = useCurrencies();
 
+  // A stored user that no longer exists or is disabled (a reset database, an
+  // account turned off) must not strand the app on an error: fall back to the
+  // first demo user (DEC-031). `unauthenticated` from `me` means the same.
+  const stale =
+    isMock &&
+    currentUserId !== null &&
+    ((demoUsers.data !== undefined &&
+      !demoUsers.data.some((u) => u.id === currentUserId)) ||
+      (isAppError(me.error) && me.error.code === "unauthenticated"));
   useEffect(() => {
     const first = demoUsers.data?.[0];
-    if (isMock && currentUserId === null && first) setCurrentUser(first.id);
-  }, [currentUserId, demoUsers.data, setCurrentUser]);
+    if (!isMock || !first) return;
+    if (currentUserId === null || stale) setCurrentUser(first.id);
+  }, [currentUserId, stale, demoUsers.data, setCurrentUser]);
 
   useEffect(() => {
     if (currencies.data) registerCurrencies(currencies.data);
@@ -65,7 +76,7 @@ export function AppContextGate({ children }: { children: ReactNode }) {
     }
   }, [branches.data, me.data, branch, setBranch]);
 
-  if (isMock && currentUserId === null) {
+  if (isMock && (currentUserId === null || stale)) {
     return (
       <Shell>
         {demoUsers.isError

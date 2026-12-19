@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COUNTRY_CODE_PATTERN, DEFAULT_COUNTRY_CODE } from "../phone";
+import { COUNTRY_CODE_PATTERN, DEFAULT_COUNTRY_CODE, isE164 } from "../phone";
 import { defaultEnabledModules, ModuleKey } from "../modules";
 import {
   archiveFields,
@@ -62,6 +62,17 @@ export const FinancePolicy = z.object({
    * child discount.
    */
   payrollDeductionForAll: z.boolean(),
+  /**
+   * The manager's number (E.164) the closing statement is shared to on
+   * WhatsApp (DEC-031); none = the collector picks the contact.
+   */
+  closingManagerPhone: z
+    .string()
+    .nullable()
+    .refine(
+      (v) => v === null || isE164(v),
+      "اكتب الرقم كاملاً مع رمز الدولة، مثل 0501234567",
+    ),
 });
 export type FinancePolicy = z.infer<typeof FinancePolicy>;
 
@@ -73,6 +84,7 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicy = {
   defaultSchedule: { mode: "installments", count: 5, intervalMonths: 1 },
   siblingOrderBy: "enrollment",
   payrollDeductionForAll: false,
+  closingManagerPhone: null,
 };
 
 /** Paper the receipt prints on by default (the collector may switch). */

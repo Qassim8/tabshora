@@ -103,7 +103,7 @@ export function StatementSheet({
                   handedOverMinor: closing.handedOverMinor,
                   carriedMinor: closing.carriedMinor,
                 }),
-                "",
+                school.financePolicy.closingManagerPhone ?? "",
               )
             }
           >

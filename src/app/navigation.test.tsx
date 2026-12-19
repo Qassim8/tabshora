@@ -10,6 +10,8 @@ import type { Grant } from "@/shared/schemas";
 import { useAppContext } from "@/stores/appContext";
 import { useMe } from "@/hooks/queries";
 import { UiProviders } from "@/test/render";
+import { defaultEnabledModules } from "@/shared/modules";
+import { grantsFor } from "@/shared/permissions";
 import { navBlocks, navSections } from "./navigation";
 import { SidebarNav } from "./shell/SidebarNav";
 
@@ -183,5 +185,46 @@ describe("navBlocks", () => {
       "students",
     ]);
     expect(blocks.find((b) => b.label === "الشؤون الأكاديمية")).toBeDefined();
+  });
+});
+
+describe("each role's menu stays small (DEC-031)", () => {
+  const menuOf = (who: keyof Seed["users"]) => {
+    const seed = resetDb("all");
+    const { db } = seed;
+    const grants = grantsFor(
+      seed.users[who],
+      db.userRoles,
+      db.roles,
+      db.permissions,
+    );
+    return ids(
+      navSections(grants, {
+        includePlanned: false,
+        modules: new Set(defaultEnabledModules()),
+      }),
+    );
+  };
+
+  it("the owner gets reports and users on top of the collection and setup pages", () => {
+    const owner = menuOf("owner");
+    expect(owner).toEqual(expect.arrayContaining(["reports", "users"]));
+    expect(owner.length).toBeLessThanOrEqual(14);
+  });
+
+  it("the branch manager has reports but not users or setup", () => {
+    const list = menuOf("branchManager");
+    expect(list).toContain("reports");
+    expect(list).not.toContain("users");
+    expect(list).not.toContain("school-settings");
+  });
+
+  it("the collectors have neither reports nor users", () => {
+    for (const who of ["financeAffairs", "studentAffairs", "teacher"] as const) {
+      const list = menuOf(who);
+      expect(list).not.toContain("reports");
+      expect(list).not.toContain("users");
+      expect(list.length).toBeLessThanOrEqual(5);
+    }
   });
 });
