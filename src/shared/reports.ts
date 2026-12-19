@@ -365,7 +365,7 @@ export function cashNetRows(
 }
 
 export const CASH_NET_NOTE =
-  "صافٍ نقدي: المحصّل ناقص المصروفات. لا يشمل المستحق الذي لم يُحصَّل بعد.";
+  "هذا صافٍ على أساس نقدي: المحصّل ناقص المصروفات. لا يشمل المستحق الذي لم يُحصَّل بعد.";
 
 export function netTotalsByCurrency(
   rows: readonly CashNetRow[],

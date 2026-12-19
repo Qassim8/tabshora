@@ -407,7 +407,9 @@ export const appRoutes: readonly AppRoute[] = [
     icon: ChartColumnIcon,
     group: "reports",
     permission: view("reports"),
-    status: "planned",
+    status: "ready",
+    contextFree: true,
+    page: () => import("@/features/reports/pages/ReportsPage"),
   },
 
   // الإعدادات

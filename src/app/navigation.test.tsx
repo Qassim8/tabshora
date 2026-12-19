@@ -71,12 +71,12 @@ describe("navSections", () => {
   });
 
   it("never lists planned pages outside development", () => {
-    const all = [grant("payments"), grant("reports")];
+    const all = [grant("payments"), grant("enrollments")];
     expect(ids(navSections(all, { includePlanned: false }))).not.toContain(
-      "reports",
+      "enrollments",
     );
     expect(ids(navSections(all, { includePlanned: true }))).toEqual(
-      expect.arrayContaining(["payments", "reports"]),
+      expect.arrayContaining(["payments", "enrollments"]),
     );
   });
 

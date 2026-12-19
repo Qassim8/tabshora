@@ -5,7 +5,7 @@
  * first use) inside `imagesToPdf`, so Arabic is joined and in the right
  * direction exactly as on screen, with the logo and the QR.
  */
-import { imagesToPdf } from "@/lib/pdf";
+import { imagesToPdf, type PdfImagePage } from "@/lib/pdf";
 import { whatsappUrl } from "@/shared/phone";
 
 /** A4 page, or an 80 mm thermal roll as long as the document. */
@@ -45,8 +45,58 @@ const PIXEL_RATIO: Record<DocumentPaper, number> = { a4: 2, thermal80: 2 };
 export const JPEG_QUALITY = 0.85;
 
 /**
- * The document as a PDF file: A4 page, or an 80 mm page as long as the
- * document. `node` is the document drawn at its exact paper width.
+ * Where a tall picture is cut into pages: each cut as near the end of the
+ * page as it can be without going through a row (`safeBottoms` are the
+ * bottoms of whole rows and blocks), or exactly at the end when none fits.
+ * Returns the cut positions, ending with `totalPx`. Pure, so it is tested.
+ */
+export function pageCuts(
+  totalPx: number,
+  pagePx: number,
+  safeBottoms: readonly number[],
+): number[] {
+  const cuts: number[] = [];
+  let start = 0;
+  while (totalPx - start > pagePx + 1) {
+    const limit = start + pagePx;
+    // Never a sliver of a page: the cut is in the last 60% of the page.
+    const fitting = safeBottoms.filter(
+      (b) => b > start + pagePx * 0.4 && b <= limit,
+    );
+    const cut = fitting.length > 0 ? Math.max(...fitting) : limit;
+    cuts.push(cut);
+    start = cut;
+  }
+  cuts.push(totalPx);
+  return cuts;
+}
+
+/** The picture between two heights, as its own JPEG. */
+async function sliceJpeg(
+  canvas: HTMLCanvasElement,
+  from: number,
+  to: number,
+  quality: number,
+): Promise<{ jpeg: Uint8Array; widthPx: number; heightPx: number }> {
+  const part = document.createElement("canvas");
+  part.width = canvas.width;
+  part.height = Math.max(1, Math.round(to - from));
+  const ctx = part.getContext("2d");
+  if (!ctx) throw new Error("تعذّر تجهيز الملف");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, part.width, part.height);
+  ctx.drawImage(canvas, 0, Math.round(from), canvas.width, part.height, 0, 0, canvas.width, part.height);
+  return {
+    jpeg: new Uint8Array(await (await toJpeg(part, quality)).arrayBuffer()),
+    widthPx: part.width,
+    heightPx: part.height,
+  };
+}
+
+/**
+ * The document as a PDF file: A4 page(s), or an 80 mm page as long as the
+ * document. `node` is the document drawn at its exact paper width. An A4
+ * document taller than a page (a long report) is cut into pages between rows.
  */
 export async function documentPdf(
   node: HTMLElement,
@@ -67,24 +117,34 @@ export async function documentPdf(
   let canvas = await toCanvas(node, options);
   // The installed html-to-image has no stabilizationAttempts: draw again.
   if (isWebKit()) canvas = await toCanvas(node, options);
-  const jpeg = new Uint8Array(
-    await (await toJpeg(canvas, JPEG_QUALITY)).arrayBuffer(),
-  );
   const widthMm = paper === "a4" ? 210 : 80;
   const heightMm =
     paper === "a4" ? 297 : (widthMm * canvas.height) / canvas.width;
-  const pdf = imagesToPdf(
-    [
-      {
-        jpeg,
-        widthPx: canvas.width,
-        heightPx: canvas.height,
-        pageWidthMm: widthMm,
-        pageHeightMm: heightMm,
-      },
-    ],
-    fileName.replace(/\.pdf$/i, ""),
-  );
+  const pageDef = { pageWidthMm: widthMm, pageHeightMm: heightMm };
+  const pagePx = (canvas.width * heightMm) / widthMm;
+  let pages: PdfImagePage[];
+  if (paper === "a4" && canvas.height > pagePx + 1) {
+    const scale = canvas.height / Math.max(1, node.offsetHeight);
+    const top = node.getBoundingClientRect().top;
+    const bottoms = Array.from(
+      node.querySelectorAll("tr, section, header, footer, p"),
+    ).map((el) => (el.getBoundingClientRect().bottom - top) * scale);
+    const cuts = pageCuts(canvas.height, pagePx, bottoms);
+    pages = [];
+    let from = 0;
+    for (const to of cuts) {
+      pages.push({ ...(await sliceJpeg(canvas, from, to, JPEG_QUALITY)), ...pageDef });
+      from = to;
+    }
+  } else {
+    const jpeg = new Uint8Array(
+      await (await toJpeg(canvas, JPEG_QUALITY)).arrayBuffer(),
+    );
+    pages = [
+      { jpeg, widthPx: canvas.width, heightPx: canvas.height, ...pageDef },
+    ];
+  }
+  const pdf = imagesToPdf(pages, fileName.replace(/\.pdf$/i, ""));
   return new File([pdf.buffer as ArrayBuffer], fileName, {
     type: "application/pdf",
   });
@@ -100,7 +160,11 @@ export function printDocument(root: HTMLElement, paper: DocumentPaper) {
   const receipt = root.firstElementChild;
   const style = document.createElement("style");
   if (paper === "a4") {
-    style.textContent = "@page { size: A4 portrait; margin: 0; }";
+    // A document that runs over several pages (a long report) asks for
+    // page margins; receipts and statements fill their one page themselves.
+    const margin =
+      (receipt instanceof HTMLElement && receipt.dataset.printMargin) || "0";
+    style.textContent = `@page { size: A4 portrait; margin: ${margin}; }`;
   } else {
     const h =
       receipt instanceof HTMLElement
