@@ -24,7 +24,7 @@ import {
   settleFamily,
 } from "./family";
 import { findRate } from "./queries";
-import { assertCashDateOpen } from "./cash";
+import { assertCashDateOpen, paymentDayClosed } from "./cash";
 import { buildReceiptSnapshot, randomToken } from "./receipts";
 
 /**
@@ -315,6 +315,9 @@ export function cancelPayment(
     throw conflict("لا يُلغى إيصال سُجّل عليه استرداد");
 
   const before = { ...payment };
+  // Read before the status changes: a closed day's receipt is written down
+  // apart, so oversight can tell it from an ordinary cancellation (DEC-031).
+  const afterClosing = paymentDayClosed(db, payment);
   if (payment.status === "approved") {
     const mine = db.paymentAllocations.filter(
       (a) => a.paymentId === payment.id,
@@ -370,7 +373,7 @@ export function cancelPayment(
   if (wasApproved) settleFamily(ctx, payment.familyAccountId, payment.currency);
 
   writeAudit(ctx, {
-    action: "payment.cancel",
+    action: afterClosing ? "payment.cancel_after_closing" : "payment.cancel",
     entityType: "payment",
     entityId: payment.id,
     branchId: payment.branchId,

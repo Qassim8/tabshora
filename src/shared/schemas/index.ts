@@ -15,3 +15,4 @@ export * from "./platforms";
 export * from "./lifecycle";
 export * from "./studentExport";
 export * from "./studentImport";
+export * from "./reports";

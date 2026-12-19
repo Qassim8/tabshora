@@ -53,6 +53,7 @@ const invalidateMoney = (qc: QueryClient) =>
     qc.invalidateQueries({ queryKey: queryKeys.guardians.all }),
     qc.invalidateQueries({ queryKey: queryKeys.enrollments.all }),
     qc.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+    qc.invalidateQueries({ queryKey: queryKeys.reports.all }),
     qc.invalidateQueries({ queryKey: queryKeys.audit.all }),
     qc.invalidateQueries({ queryKey: queryKeys.school.all }),
   ]);
@@ -423,6 +424,7 @@ const cashMutation = <T, R>(fn: (input: T) => Promise<R>) =>
         Promise.all([
           qc.invalidateQueries({ queryKey: queryKeys.cash.all }),
           qc.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+          qc.invalidateQueries({ queryKey: queryKeys.reports.all }),
           qc.invalidateQueries({ queryKey: queryKeys.audit.all }),
         ]),
     });

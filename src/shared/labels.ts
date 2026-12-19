@@ -283,6 +283,7 @@ export const resourceLabels: Record<Resource, string> = {
   employees: "الموظفون",
   payroll: "الرواتب",
   reports: "التقارير",
+  oversight: "تقارير الرقابة",
   users: "المستخدمون",
   audit_log: "سجل العمليات",
 };
@@ -351,6 +352,7 @@ export const auditActionLabels: Record<string, string> = {
   "payment.create": "أنشأ إيصالاً",
   "payment.approve": "اعتمد إيصالاً",
   "payment.cancel": "ألغى إيصالاً",
+  "payment.cancel_after_closing": "ألغى إيصالاً من يوم مقفل",
   "payment.backdate": "سجّل إيصالاً بتاريخ سابق",
   "payment.refund": "سجّل استرداداً من إيصال",
   "expense.create": "سجّل مصروفاً",

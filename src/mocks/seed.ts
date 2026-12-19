@@ -164,6 +164,7 @@ const ALL_RESOURCES: Resource[] = [
   "employees",
   "payroll",
   "reports",
+  "oversight",
   "users",
   "audit_log",
 ];
@@ -263,6 +264,7 @@ const ROLE_DEFS: RoleDef[] = [
       ["expenses", ["view", "create", "update", "cancel"]],
       ["expense_categories", ["view", "create", "update"]],
       ["reports", ["view", "export"]],
+      ["oversight", ["view", "export"]],
     ],
   },
   {

@@ -5,6 +5,7 @@ import { mockPlatforms } from "./platforms";
 import { mockEnrollments } from "./enrollments";
 import { mockAttachments, mockGuardians, mockStudents } from "./students";
 import { mockCash } from "./cash";
+import { mockReports } from "./reports";
 import {
   mockFinance,
   mockFinanceSettings,
@@ -40,5 +41,6 @@ export function createMockServices(opts: MockOptions): Services {
     employees: guardedByModule(k, "staff", mockEmployees(k)),
     audit: mockAudit(k),
     dashboard: mockDashboard(k),
+    reports: guardedByModule(k, "fees", mockReports(k)),
   };
 }

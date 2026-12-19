@@ -137,6 +137,10 @@ import type {
   StudentDetail,
   StudentListItem,
   StudentStatus,
+  DiscountReport,
+  OversightReport,
+  OwnerHome,
+  PeriodReport,
   TransportSubscription,
   UpdateStudentInput,
   AttendanceSession,
@@ -752,6 +756,26 @@ export interface DashboardRepository {
   summary(params: BranchFilter & YearFilter): Promise<DashboardSummary>;
 }
 
+/* ---------- reports (DEC-031) ---------- */
+
+export type ReportParams = BranchFilter & { from: IsoDate; to: IsoDate };
+/** `userId`: only what this person did; null = everyone. */
+export type OversightParams = ReportParams & { userId: Id | null };
+
+export interface ReportsRepository {
+  /**
+   * Collected against due, expenses by category and the cash-basis net of a
+   * period, per branch. `reports:view` in the branches shown.
+   */
+  periodReport(params: ReportParams): Promise<PeriodReport>;
+  /** Every discount of the period. `oversight:view`. */
+  discounts(params: OversightParams): Promise<DiscountReport>;
+  /** Cancellations, refunds, back-dated receipts, reopened days, differences. `oversight:view`. */
+  oversight(params: OversightParams): Promise<OversightReport>;
+  /** The owner's / branch manager's home: today, month, cash per branch, last events. */
+  ownerHome(params: BranchFilter): Promise<OwnerHome>;
+}
+
 export interface Services {
   session: SessionRepository;
   school: SchoolRepository;
@@ -770,4 +794,5 @@ export interface Services {
   employees: EmployeesRepository;
   audit: AuditRepository;
   dashboard: DashboardRepository;
+  reports: ReportsRepository;
 }

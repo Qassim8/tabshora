@@ -15,7 +15,9 @@ import type {
   IdentityReportParams,
   PlatformQueueParams,
   MovementListParams,
+  OversightParams,
   PaymentListParams,
+  ReportParams,
   RegistrationFeesParams,
   SectionListParams,
   SettlementParams,
@@ -182,6 +184,17 @@ export const queryKeys = {
     all: ["audit"] as const,
     list: (s: QueryScope, p: Omit2<AuditListParams, "branchId">) =>
       ["audit", "list", s, p] as const,
+  },
+  reports: {
+    all: ["reports"] as const,
+    period: (s: QueryScope, p: ReportParams) =>
+      ["reports", "period", s.userId, s.branchId, p] as const,
+    discounts: (s: QueryScope, p: OversightParams) =>
+      ["reports", "discounts", s.userId, s.branchId, p] as const,
+    oversight: (s: QueryScope, p: OversightParams) =>
+      ["reports", "oversight", s.userId, s.branchId, p] as const,
+    ownerHome: (s: QueryScope) =>
+      ["reports", "owner-home", s.userId, s.branchId] as const,
   },
   dashboard: {
     all: ["dashboard"] as const,

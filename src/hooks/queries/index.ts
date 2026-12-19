@@ -9,3 +9,4 @@ export * from "./finance";
 export * from "./operations";
 export * from "./enrollments";
 export * from "./setup";
+export * from "./reports";

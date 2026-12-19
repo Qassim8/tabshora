@@ -24,6 +24,8 @@ export const Resource = z.enum([
   "employees",
   "payroll",
   "reports",
+  /** Discounts, cancellations and corrections report (owner, accountant). */
+  "oversight",
   "users",
   "audit_log",
 ]);
