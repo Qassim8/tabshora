@@ -39,6 +39,17 @@ export const TODAY_CLOSED_MESSAGE =
 /** Why a collector cannot cancel a receipt of a closed day (shown on the disabled button). */
 export const CANCEL_CLOSED_NOTE = "الإلغاء بعد الإقفال للمحاسب أو المالك";
 
+/** The collector's day, in three states (DEC-031). */
+export type DayState = "not_started" | "working" | "closed";
+
+export function dayState(b: {
+  todayClosed: boolean;
+  hasActivity: boolean;
+}): DayState {
+  if (b.todayClosed) return "closed";
+  return b.hasActivity ? "working" : "not_started";
+}
+
 export const isCash = (m: Pick<CashRow, "method">) => m.method === "cash";
 
 const signed = (m: Pick<CashRow, "direction" | "amountMinor">) =>

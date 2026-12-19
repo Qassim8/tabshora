@@ -10,7 +10,8 @@ import RecentActivity from "../components/RecentActivity";
 import { QuickActionsBar } from "@/app/QuickActionsBar";
 import { SetupChecklistCard } from "@/features/setup/components/SetupChecklistCard";
 import { FamilySearch } from "@/features/families/components/FamilySearch";
-import { CashHomeCard } from "@/features/cash/components/CashHomeCard";
+import { DayCard } from "@/features/cash/components/DayCard";
+import { OwnerHome } from "@/features/reports/components/OwnerHome";
 import { useAppContext } from "@/stores/appContext";
 import { usePermission } from "@/auth/usePermission";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
@@ -63,6 +64,9 @@ const Dashboard = () => {
   const canSections = usePermission("view", "academic");
   const canFees = usePermission("view", "fees");
   const feesOn = useModule("fees");
+  // Who reads reports sees the management home (collected, arrears, each
+  // branch's cash, oversight); the rest see the day card (DEC-031).
+  const management = usePermission("view", "reports") && feesOn;
   const { isVisible } = useCurrencyVisibility();
 
   const statsOf = (d: DashboardSummary): StatDef[] => [
@@ -87,7 +91,8 @@ const Dashboard = () => {
     ...d.collections
       .filter((c) => isVisible(c.currency))
       .map((c) => ({
-        show: feesOn && canFees,
+        // The management home has the arrears card already.
+        show: feesOn && canFees && !management,
         icon: <LuWallet />,
         title: "المتأخر",
         number: formatMoney(money(c.overdueMinor, c.currency)),
@@ -108,7 +113,7 @@ const Dashboard = () => {
       <SetupChecklistCard />
       {hasYear && feesOn && canFees && <FamilySearch />}
       <QuickActionsBar />
-      <CashHomeCard />
+      {management ? <OwnerHome /> : <DayCard />}
       {hasYear && (
         <QueryState query={dashboard}>
           {(d) => {

@@ -139,3 +139,34 @@ describe("oversight lines", () => {
     expect(cells[1]).toBe("عجز في الصندوق");
   });
 });
+
+import { cashAlerts } from "./homeAlerts";
+
+describe("the owner's cash warnings", () => {
+  const base = {
+    branchId: "a",
+    branchName: "الرياض",
+    cashboxId: "box",
+    currency: "SAR",
+    expectedMinor: 1000,
+    unclosedDays: [] as string[],
+    todayClosed: false,
+    lastDifferenceMinor: 0,
+    lastDifferenceDate: null,
+    recentDifferences: 0,
+  };
+  it("says nothing when every day is closed and nothing is off", () => {
+    expect(cashAlerts(base)).toEqual([]);
+  });
+  it("names the first unclosed day and how many more", () => {
+    const one = cashAlerts({ ...base, unclosedDays: ["2026-12-03"] });
+    expect(one).toEqual(["لم يُقفل يوم الخميس 3 ديسمبر 2026"]);
+    const two = cashAlerts({ ...base, unclosedDays: ["2026-12-02", "2026-12-03"] });
+    expect(two[0]).toContain("وأيام أخرى: 1");
+  });
+  it("counts the recent differences", () => {
+    expect(cashAlerts({ ...base, recentDifferences: 2 })).toEqual([
+      "فروق في الصندوق آخر 30 يوماً: 2",
+    ]);
+  });
+});

@@ -709,6 +709,11 @@ export const CashOverviewItem = z.object({
   expectedMinor: z.int(),
   todayClosed: z.boolean(),
   pendingDays: z.array(IsoDate),
+  /** Receipts and expenses of today, for «أين أنا من اليوم؟». */
+  receiptsCount: z.int(),
+  expensesCount: z.int(),
+  /** Anything at all was written on today's day, in any method. */
+  hasActivity: z.boolean(),
 });
 export type CashOverviewItem = z.infer<typeof CashOverviewItem>;
 

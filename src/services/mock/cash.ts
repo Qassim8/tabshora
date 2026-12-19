@@ -235,6 +235,21 @@ export function mockCash(k: Kernel): CashRepository {
               expectedMinor: s.expectedMinor,
               todayClosed: !!closedToday,
               pendingDays: daysToClose(today, movementsOf(db, c.id), closings),
+              // Whatever the method: a transfer receipt is work done today too.
+              receiptsCount: new Set(
+                movementsOf(db, c.id)
+                  .filter((m) => m.occurredOn === today && m.kind === "payment")
+                  .map((m) => m.sourceId),
+              ).size,
+              expensesCount: db.expenses.filter(
+                (e) =>
+                  e.cashboxId === c.id &&
+                  e.date === today &&
+                  e.status === "recorded",
+              ).length,
+              hasActivity: movementsOf(db, c.id).some(
+                (m) => m.occurredOn === today,
+              ),
             };
           });
       }),

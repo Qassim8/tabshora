@@ -3,6 +3,7 @@ import {
   cashDateBlocker,
   closeBlocker,
   closingFigures,
+  dayState,
   daysToClose,
   isCashDayLocked,
   LOCKED_DAY_MESSAGE,
@@ -284,5 +285,18 @@ describe("reopening", () => {
     );
     // With the 15th reopened, the 14th is the last closed day again.
     expect(reopenBlocker(a, [a, reopened])).toBeNull();
+  });
+});
+
+describe("the collector's day state", () => {
+  it("not started until anything is written today", () => {
+    expect(dayState({ todayClosed: false, hasActivity: false })).toBe("not_started");
+  });
+  it("working once a receipt or an expense exists", () => {
+    expect(dayState({ todayClosed: false, hasActivity: true })).toBe("working");
+  });
+  it("closed wins over everything else", () => {
+    expect(dayState({ todayClosed: true, hasActivity: true })).toBe("closed");
+    expect(dayState({ todayClosed: true, hasActivity: false })).toBe("closed");
   });
 });
