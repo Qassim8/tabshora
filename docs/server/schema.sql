@@ -187,6 +187,7 @@ CREATE TABLE sessions (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id             uuid NOT NULL REFERENCES users(id),
   family_id           uuid NOT NULL,      -- rotation family; reuse revokes it
+  family_started_at   timestamptz NOT NULL, -- first sign-in of the family: the 60-day absolute limit counts from it
   refresh_token_hash  bytea NOT NULL UNIQUE,
   user_agent          text,
   ip                  inet,
@@ -204,6 +205,7 @@ CREATE INDEX sessions_family_idx ON sessions (family_id);
 CREATE TABLE auth_events (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     uuid REFERENCES users(id),
+  actor_id    uuid REFERENCES users(id),  -- who did it when not the user (unlock, owner reset, CLI = system)
   email_hash  bytea,                      -- sha256(lower(email)); never the email
   kind        text NOT NULL CHECK (kind IN (
                 'login_ok','login_failed','locked','unlock','logout',
