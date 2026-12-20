@@ -209,6 +209,21 @@ export const emptyPaymentValues = (
   equivalentEdited: false,
 });
 
+/**
+ * What to put in the amount when the sheet opens right after registration:
+ * what is already due, else the next instalment, else all that is left
+ * (a family with no payment dates). null when nothing is owed.
+ */
+export function suggestedFirstMinor(o: {
+  overdueMinor: number;
+  nextDue: { amountMinor: number } | null;
+  remainingMinor: number;
+}): number | null {
+  if (o.overdueMinor > 0) return Math.min(o.overdueMinor, o.remainingMinor);
+  if (o.nextDue) return Math.min(o.nextDue.amountMinor, o.remainingMinor);
+  return o.remainingMinor > 0 ? o.remainingMinor : null;
+}
+
 /** The service request: approved at once (the draft is not shown here). */
 export function toCreatePaymentInput(
   v: ReceivePaymentValues,

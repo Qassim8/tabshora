@@ -125,6 +125,18 @@ async function placeIn(user: User, place: ReturnType<typeof femaleSection>) {
   await pick(user, /الشعبة/, new RegExp(`^${place.section.name}`));
 }
 
+/** The first payment opens after the save; «لاحقاً» goes on to the profile. */
+async function putOffFirstPayment(user: User) {
+  const sheet = await screen.findByRole(
+    "dialog",
+    { name: /^استلام (الدفعة الأولى|دفعة) من/ },
+    { timeout: 5000 },
+  );
+  await user.click(
+    await within(sheet).findByRole("button", { name: "لاحقاً" }, { timeout: 4000 }),
+  );
+}
+
 const localPhone = (e164: string) => `0${e164.slice(4)}`;
 
 describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
@@ -157,6 +169,7 @@ describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
     expect(summary).toHaveTextContent("ليان سامي علي الغامدي");
     expect(summary).toHaveTextContent("سامي علي الغامدي (جديد)");
     await user.click(screen.getByRole("button", { name: "حفظ التسجيل" }));
+    await putOffFirstPayment(user);
 
     await waitFor(
       () => expect(router.state.location.pathname).toMatch(/^\/students\//),
@@ -207,6 +220,7 @@ describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
       "true",
     );
     await user.click(screen.getByRole("button", { name: "حفظ التسجيل" }));
+    await putOffFirstPayment(user);
     await waitFor(
       () => expect(router.state.location.pathname).toMatch(/^\/students\//),
       { timeout: 5000 },
@@ -221,6 +235,64 @@ describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
       ),
     ).toBe(true);
   }, 40000);
+
+  it("continues into the first payment: the first instalment is ready, one tap saves it and shows the receipt, then the profile", async () => {
+    const place = femaleSection();
+    const { user, router } = renderSheet();
+    const clicks = { count: 0 };
+    const click = async (el: HTMLElement) => {
+      clicks.count += 1;
+      await user.click(el);
+    };
+    await newGuardian(user, "سامي علي الغامدي", "0501112288");
+    clicks.count += 1; // «التالي» of the guardian step (inside newGuardian)
+    await fillStudent(user, "ليان سامي الغامدي");
+    await placeIn(user, place);
+    await click(screen.getByRole("button", { name: "التالي" }));
+    await screen.findByRole("region", { name: "ملخص التسجيل" });
+    await click(screen.getByRole("button", { name: "حفظ التسجيل" }));
+
+    // The payment sheet is in place of the profile: nothing to search for.
+    const sheet = await screen.findByRole(
+      "dialog",
+      { name: /^استلام الدفعة الأولى من سامي علي الغامدي/ },
+      { timeout: 5000 },
+    );
+    expect(router.state.location.pathname).toBe("/");
+    const amount = await within(sheet).findByRole(
+      "textbox",
+      { name: /المبلغ المستلم/ },
+      { timeout: 4000 },
+    );
+    // Suggested: the first instalment, so nothing is typed.
+    await waitFor(() => expect(amount).not.toHaveValue(""));
+    const students = seed.db.students.length;
+    await click(within(sheet).getByRole("button", { name: "استلام وإصدار الإيصال" }));
+    const done = await screen.findByRole(
+      "dialog",
+      { name: "تم استلام الدفعة" },
+      { timeout: 5000 },
+    );
+    expect(seed.db.students.length).toBe(students);
+    const payment = seed.db.payments.at(-1);
+    expect(payment?.status).toBe("approved");
+    expect(payment?.receipt?.children[0]?.fullName).toContain("ليان");
+    // The same first instalment, from the payment dates saved with the student.
+    const family = seed.db.familyAccounts.at(-1);
+    expect(payment?.familyAccountId).toBe(family?.id);
+    expect(within(done).getByRole("button", { name: "طباعة" })).toBeInTheDocument();
+    expect(
+      await within(done).findByRole("button", { name: "إرسال عبر واتساب" }),
+    ).toBeInTheDocument();
+    await click(within(done).getByRole("button", { name: "تم" }));
+    await waitFor(
+      () => expect(router.state.location.pathname).toMatch(/^\/students\//),
+      { timeout: 5000 },
+    );
+    // From «تسجيل طالب» (1 click, outside this test) to the receipt in hand:
+    // التالي ×2, حفظ, استلام, تم = 5 here; the old way went through the profile and the payer page: 8 (DEC-032).
+    expect(clicks.count).toBe(5);
+  }, 60000);
 
   it("searches by name instead, with the same results", async () => {
     const guardian = seed.db.guardians.find(

@@ -10,6 +10,7 @@ import type { Seed } from "@/mocks/seed";
 import { useAppContext } from "@/stores/appContext";
 import { UiProviders } from "@/test/render";
 import FamilyPage from "@/features/families/pages/FamilyPage";
+import { ReceivePaymentSheet } from "./ReceivePaymentSheet";
 
 // The PDF is a picture of the page: jsdom cannot draw, so it is stubbed.
 vi.mock("../lib/receiptOutput", async (orig) => ({
@@ -159,6 +160,39 @@ describe("<ReceivePaymentSheet>", () => {
       expect(within(dialog).getByRole("textbox", { name: /رقم عملية بنكك/ })).toHaveAttribute("aria-invalid", "true"),
     );
     expect(seed.db.payments.length).toBe(before);
+  });
+
+  it("right after registration: starts at the first instalment, offers «لاحقاً», and skips a family that owes nothing", async () => {
+    useAppContext.setState({
+      currentUserId: seed.users.financeAffairs,
+      branch: seed.scenarios.branches.riyadh,
+      academicYearId: seed.scenarios.currentYear,
+    });
+    const onOpenChange = vi.fn();
+    const view = (familyId: string) => (
+      <QueryClientProvider client={createQueryClient()}>
+        <UiProviders>
+          <MemoryRouter>
+            <ReceivePaymentSheet
+              familyAccountId={familyId}
+              afterRegistration
+              firstOfFamily
+              onOpenChange={onOpenChange}
+            />
+          </MemoryRouter>
+        </UiProviders>
+      </QueryClientProvider>
+    );
+    const owes = render(view(seed.scenarios.families.threeKids));
+    const dialog = await screen.findByRole("dialog", { name: /^استلام الدفعة الأولى من/ });
+    const amount = await within(dialog).findByRole("textbox", { name: /المبلغ المستلم/ }, { timeout: 4000 });
+    await waitFor(() => expect(amount).not.toHaveValue(""));
+    expect(within(dialog).getByRole("button", { name: "لاحقاً" })).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    owes.unmount();
+
+    render(view(seed.scenarios.families.paid));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false), { timeout: 4000 });
   });
 });
 

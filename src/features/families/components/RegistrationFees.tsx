@@ -67,7 +67,7 @@ function Loaded({
   const values = { items, acceptedPresetIds, customLines };
   const net = studentNetOf(values, draft).netMinor;
   const lines = linesOf(values, draft);
-  const firstDate = lines.find((l) => l.dueDate >= draft.today)?.dueDate;
+  const first = lines.find((l) => l.dueDate >= draft.today);
   return (
     <div className="grid gap-6">
       <StudentFeesFields draft={draft} form={form} />
@@ -81,7 +81,16 @@ function Loaded({
           {lines.length > 0 && (
             <>
               ، مواعيد الدفع: <span className="tabular">{lines.length}</span>
-              {firstDate && ` أولها ${formatDateAr(firstDate)}`}
+              {first && (
+                <>
+                  ، الدفعة الأولى{" "}
+                  <MoneyText
+                    value={money(first.amountMinor, draft.currency)}
+                    className="font-medium"
+                  />{" "}
+                  بتاريخ {formatDateAr(first.dueDate)}
+                </>
+              )}
             </>
           )}
         </>,

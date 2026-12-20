@@ -63,6 +63,7 @@ import {
   mixedDifference,
   paymentModeLabels,
   receivePaymentSchema,
+  suggestedFirstMinor,
   toCreatePaymentInput,
   type PaymentMode,
   type ReceivePaymentValues,
@@ -103,12 +104,32 @@ function modesFor(methods: PaymentMethod[]): PaymentMode[] {
 export function ReceivePaymentSheet({
   familyAccountId,
   onOpenChange,
+  afterRegistration = false,
+  firstOfFamily = false,
 }: {
   familyAccountId: Id;
   onOpenChange: (open: boolean) => void;
+  /**
+   * Opened right after a student was registered (DEC-032): the amount starts
+   * at the first instalment, «لاحقاً» replaces «إلغاء», and a family that
+   * owes nothing (a full discount) skips the sheet.
+   */
+  afterRegistration?: boolean;
+  /** The payer is new: it is «الدفعة الأولى». */
+  firstOfFamily?: boolean;
 }) {
   const draft = usePaymentDraft(familyAccountId);
   const [saved, setSaved] = useState<Payment | null>(null);
+  const nothingOwed =
+    afterRegistration &&
+    draft.data !== undefined &&
+    draft.data.options.every((o) => o.remainingMinor === 0);
+  useEffect(() => {
+    if (nothingOwed) onOpenChange(false);
+    // Once, when the draft says nothing is owed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nothingOwed]);
+  if (nothingOwed) return null;
 
   if (saved)
     return (
@@ -118,15 +139,15 @@ export function ReceivePaymentSheet({
         onClose={() => onOpenChange(false)}
       />
     );
-  const title = draft.data
-    ? `استلام دفعة من ${draft.data.payerName}`
-    : "استلام دفعة";
+  const kind = firstOfFamily ? "استلام الدفعة الأولى" : "استلام دفعة";
+  const title = draft.data ? `${kind} من ${draft.data.payerName}` : kind;
   return draft.data ? (
     <PaymentFormPanel
       title={title}
       draft={draft.data}
       onOpenChange={onOpenChange}
       onSaved={setSaved}
+      afterRegistration={afterRegistration}
     />
   ) : (
     <SheetPanel open onOpenChange={onOpenChange} title={title} size="lg">
@@ -146,11 +167,11 @@ export function ReceivePaymentSheet({
   );
 }
 
-function CancelButton() {
+function CancelButton({ label = "إلغاء" }: { label?: string }) {
   const requestClose = useRequestSheetClose();
   return (
     <Button type="button" variant="ghost" size="lg" onClick={requestClose}>
-      إلغاء
+      {label}
     </Button>
   );
 }
@@ -160,11 +181,13 @@ function PaymentFormPanel({
   draft,
   onOpenChange,
   onSaved,
+  afterRegistration,
 }: {
   title: string;
   draft: PaymentDraft;
   onOpenChange: (open: boolean) => void;
   onSaved: (p: Payment) => void;
+  afterRegistration: boolean;
 }) {
   const today = useToday();
   const create = useCreatePayment();
@@ -200,6 +223,7 @@ function PaymentFormPanel({
     defaultValues: {
       ...emptyPaymentValues(draft.today || today, draft.lastBankakRate),
       mode: modes[0] ?? "cash",
+      amountMinor: afterRegistration && option ? suggestedFirstMinor(option) : null,
     },
   });
 
@@ -233,7 +257,7 @@ function PaymentFormPanel({
         size="lg"
         footer={
           <>
-            <CancelButton />
+            <CancelButton label={afterRegistration ? "لاحقاً" : "إلغاء"} />
             <SubmitButton
               form="receive-payment-form"
               size="lg"

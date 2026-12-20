@@ -4,6 +4,7 @@ import {
   emptyPaymentValues,
   mixedDifference,
   paymentIssues,
+  suggestedFirstMinor,
   toCreatePaymentInput,
   type PaymentCheckContext,
   type ReceivePaymentValues,
@@ -155,6 +156,24 @@ describe("Bankak in pounds (DEC-032)", () => {
     );
     expect(r.lines[0]?.amountMinor).toBe(24900);
     expect(r.lines[0]?.foreign?.amountMinor).toBe(15000000);
+  });
+});
+
+describe("the first payment after registration", () => {
+  it("is what is due, else the next instalment, else all that is left", () => {
+    const o = { overdueMinor: 0, nextDue: null, remainingMinor: 0 };
+    expect(suggestedFirstMinor({ ...o, overdueMinor: 30000, remainingMinor: 90000 })).toBe(30000);
+    expect(
+      suggestedFirstMinor({ ...o, nextDue: { amountMinor: 20000 }, remainingMinor: 90000 }),
+    ).toBe(20000);
+    expect(suggestedFirstMinor({ ...o, remainingMinor: 90000 })).toBe(90000);
+  });
+
+  it("never asks for more than is left, and is null when nothing is owed", () => {
+    expect(
+      suggestedFirstMinor({ overdueMinor: 50000, nextDue: null, remainingMinor: 40000 }),
+    ).toBe(40000);
+    expect(suggestedFirstMinor({ overdueMinor: 0, nextDue: null, remainingMinor: 0 })).toBeNull();
   });
 });
 

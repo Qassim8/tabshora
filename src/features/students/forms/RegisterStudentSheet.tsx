@@ -23,6 +23,7 @@ import {
   useRegisterWithFees,
   useSections,
 } from "@/hooks/queries";
+import { ReceivePaymentSheet } from "@/features/payments/components/ReceivePaymentSheet";
 import { useResidenceCountry } from "@/hooks/useResidenceCountry";
 import { useToday } from "@/hooks/useToday";
 import { genderPlacementProblem } from "@/shared/placement";
@@ -169,10 +170,17 @@ function RegisterFlow({
     message: string;
   } | null>(null);
   const [enrolled, setEnrolled] = useState<Student | null>(null);
+  // After the save the first payment is offered in place (DEC-032).
+  const [payAfter, setPayAfter] = useState<{
+    familyAccountId: Id;
+    newPayer: boolean;
+  } | null>(null);
   const feesApi = useRef<RegistrationFeesApi | null>(null);
   const feesOn = useModule("fees");
   const canFees =
     usePermission("update", "fees", { branchId: scope.branchId }) && feesOn;
+  const canPay =
+    usePermission("create", "payments", { branchId: scope.branchId }) && feesOn;
 
   const branch = branches.data?.find((b) => b.id === scope.branchId);
   const yearName =
@@ -287,6 +295,7 @@ function RegisterFlow({
       includeIdentity: canIdentity,
     });
     let student: Student;
+    let familyAccountId: Id | null = null;
     try {
       if (canFees) {
         let fees;
@@ -300,8 +309,12 @@ function RegisterFlow({
           return;
         }
         if (feesApi.current && fees === null) return; // a fees field shows what to fix
-        student = (await registerWithFees.mutateAsync({ registration, fees }))
-          .student;
+        const saved = await registerWithFees.mutateAsync({
+          registration,
+          fees,
+        });
+        student = saved.student;
+        familyAccountId = saved.familyAccountId;
       } else {
         student = await register.mutateAsync(registration);
       }
@@ -317,6 +330,10 @@ function RegisterFlow({
     // Saved: the form is no longer "unsaved". Leaving happens in the effect
     // below, once that has been published (navigating here would be blocked
     // by the unsaved-changes guard).
+    const newPayer = values.guardians.some(
+      (g) => g.isPayer && g.mode !== "existing",
+    );
+    if (canPay && familyAccountId) setPayAfter({ familyAccountId, newPayer });
     form.reset(form.getValues());
     setEnrolled(student);
   };
@@ -324,7 +341,9 @@ function RegisterFlow({
   useEffect(() => {
     if (!enrolled) return;
     onOpenChange(false);
-    void navigate(`/students/${enrolled.id}`);
+    // With the first payment on offer the profile waits until it is taken or
+    // put off («لاحقاً»).
+    if (!payAfter) void navigate(`/students/${enrolled.id}`);
     // Once per saved student.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enrolled]);
@@ -347,122 +366,136 @@ function RegisterFlow({
   const stepName = (i: number) =>
     i === LAST ? lastTitle : (REGISTER_STEP_TITLES[i] ?? "");
 
+  const firstPayment = enrolled && payAfter && (
+    <ReceivePaymentSheet
+      familyAccountId={payAfter.familyAccountId}
+      afterRegistration
+      firstOfFamily={payAfter.newPayer}
+      onOpenChange={(o) => {
+        if (!o) void navigate(`/students/${enrolled.id}`);
+      }}
+    />
+  );
+
   // The footer sits outside the <form>, so the provider wraps the whole panel.
   return (
-    <FormProvider {...form}>
-      <SheetPanel
-        open={open}
-        onOpenChange={onOpenChange}
-        size="xl"
-        title="تسجيل طالب جديد"
-        description={`${branch?.name ?? ""} — ${yearName}`}
-        footer={
-          <>
-            <CancelButton />
-            <div className="flex-1" />
-            {step > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setStep((s) => s - 1)}
-              >
-                السابق
-              </Button>
-            )}
-            {step < LAST ? (
-              <Button type="button" onClick={() => void goNext()}>
-                التالي
-              </Button>
-            ) : (
-              <SubmitButton form={FORM_ID} needsBranch>
-                حفظ التسجيل
-              </SubmitButton>
-            )}
-          </>
-        }
-      >
-        <Form
-          id={FORM_ID}
-          form={form}
-          onSubmit={save}
-          onKeyDown={(e) => {
-            // Enter moves on; it must not save from an earlier step.
-            if (
-              e.key === "Enter" &&
-              step < LAST &&
-              e.target instanceof HTMLInputElement
-            ) {
-              e.preventDefault();
-              void goNext();
-            }
-          }}
-          className="gap-6"
+    <>
+      {firstPayment}
+      <FormProvider {...form}>
+        <SheetPanel
+          open={open}
+          onOpenChange={onOpenChange}
+          size="xl"
+          title="تسجيل طالب جديد"
+          description={`${branch?.name ?? ""} — ${yearName}`}
+          footer={
+            <>
+              <CancelButton />
+              <div className="flex-1" />
+              {step > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStep((s) => s - 1)}
+                >
+                  السابق
+                </Button>
+              )}
+              {step < LAST ? (
+                <Button type="button" onClick={() => void goNext()}>
+                  التالي
+                </Button>
+              ) : (
+                <SubmitButton form={FORM_ID} needsBranch>
+                  حفظ التسجيل
+                </SubmitButton>
+              )}
+            </>
+          }
         >
-          <StepIndicator
-            step={step}
-            last={lastTitle}
-            onGo={(i) => i <= reached && setStep(i)}
-          />
-          {saveError && (
-            <Notice
-              tone="danger"
-              title="لم يُحفظ التسجيل، وكل ما أدخلته باقٍ"
-              actions={
-                saveError.step !== step ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setStep(saveError.step)}
-                  >
-                    الانتقال إلى «{stepName(saveError.step)}»
-                  </Button>
-                ) : undefined
+          <Form
+            id={FORM_ID}
+            form={form}
+            onSubmit={save}
+            onKeyDown={(e) => {
+              // Enter moves on; it must not save from an earlier step.
+              if (
+                e.key === "Enter" &&
+                step < LAST &&
+                e.target instanceof HTMLInputElement
+              ) {
+                e.preventDefault();
+                void goNext();
               }
-            >
-              <p>
-                {saveError.message}
-                {saveError.step !== step &&
-                  ` صحّح ذلك في خطوة «${stepName(saveError.step)}» ثم احفظ.`}
-              </p>
-            </Notice>
-          )}
-          {step === 0 && <StepGuardian onContinue={() => go(1)} />}
-          {step === 1 && (
-            <StepStudent
-              canSensitive={canSensitive}
-              canIdentity={canIdentity}
-              residenceCountry={residence}
-              branch={branch}
-              yearName={yearName}
+            }}
+            className="gap-6"
+          >
+            <StepIndicator
+              step={step}
+              last={lastTitle}
+              onGo={(i) => i <= reached && setStep(i)}
             />
-          )}
-          {/* Kept mounted once reached, so going back loses no fees input. */}
-          {canFees && reached >= LAST && feesParams && (
-            <div
-              hidden={step !== LAST}
-              key={`${feesParams.sectionId}:${feesParams.payerGuardianId ?? "new"}:${feesParams.birthDate ?? ""}`}
-            >
-              <RegistrationFees
-                params={feesParams}
-                apiRef={feesApi}
-                renderSummary={(line) => (
-                  <RegisterSummary
-                    sections={sections.data?.items ?? []}
-                    fees={line}
-                  />
-                )}
+            {saveError && (
+              <Notice
+                tone="danger"
+                title="لم يُحفظ التسجيل، وكل ما أدخلته باقٍ"
+                actions={
+                  saveError.step !== step ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setStep(saveError.step)}
+                    >
+                      الانتقال إلى «{stepName(saveError.step)}»
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <p>
+                  {saveError.message}
+                  {saveError.step !== step &&
+                    ` صحّح ذلك في خطوة «${stepName(saveError.step)}» ثم احفظ.`}
+                </p>
+              </Notice>
+            )}
+            {step === 0 && <StepGuardian onContinue={() => go(1)} />}
+            {step === 1 && (
+              <StepStudent
+                canSensitive={canSensitive}
+                canIdentity={canIdentity}
+                residenceCountry={residence}
+                branch={branch}
+                yearName={yearName}
               />
-            </div>
-          )}
-          {!canFees && step === LAST && (
-            <RegisterSummary
-              sections={sections.data?.items ?? []}
-              fees={null}
-            />
-          )}
-          <FormRootError />
-        </Form>
-      </SheetPanel>
-    </FormProvider>
+            )}
+            {/* Kept mounted once reached, so going back loses no fees input. */}
+            {canFees && reached >= LAST && feesParams && (
+              <div
+                hidden={step !== LAST}
+                key={`${feesParams.sectionId}:${feesParams.payerGuardianId ?? "new"}:${feesParams.birthDate ?? ""}`}
+              >
+                <RegistrationFees
+                  params={feesParams}
+                  apiRef={feesApi}
+                  renderSummary={(line) => (
+                    <RegisterSummary
+                      sections={sections.data?.items ?? []}
+                      fees={line}
+                    />
+                  )}
+                />
+              </div>
+            )}
+            {!canFees && step === LAST && (
+              <RegisterSummary
+                sections={sections.data?.items ?? []}
+                fees={null}
+              />
+            )}
+            <FormRootError />
+          </Form>
+        </SheetPanel>
+      </FormProvider>
+    </>
   );
 }
