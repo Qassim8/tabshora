@@ -333,7 +333,7 @@ export function AddDiscountSheet({
       {selected && amount > 0 && (
         <p className="rounded-lg bg-muted/50 p-3 text-small">
           الخصم <MoneyText value={money(amount, cur)} />، والمطلوب بعده{" "}
-          <MoneyText value={money(selected.netMinor - amount, cur)} />.
+          <MoneyText value={money(selected.netMinor - amount, cur)} />
         </p>
       )}
     </FormSheet>

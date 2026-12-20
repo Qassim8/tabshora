@@ -30,7 +30,7 @@ export function FamilyCard({
     <article
       aria-label={f.guardianName}
       className={cn(
-        "group relative grid gap-3 rounded-xl border bg-card p-4 transition-colors has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50 hover:border-primary/50 hover:bg-accent/40",
+        "group relative grid gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-accent/40 has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50",
         className,
       )}
     >

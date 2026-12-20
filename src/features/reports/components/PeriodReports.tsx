@@ -66,7 +66,7 @@ export function PeriodReports({ range }: { range: Range | null }) {
                   }
                   onOutput={() => setOutput(kind)}
                 >
-                  <div className="grid gap-5">
+                  <div className="grid grid-cols-1 gap-5">
                     {tables.length === 0 ? (
                       <p className="rounded-lg border border-dashed p-4 text-muted-foreground">
                         لا شيء في هذه الفترة.

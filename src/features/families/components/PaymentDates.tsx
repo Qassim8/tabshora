@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { CalendarClockIcon, PencilIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import {
@@ -161,6 +162,7 @@ export function PaymentDates({
                     onEdit={() => open(i)}
                     tapToEdit={isPhone && editable}
                     stacked={isPhone}
+                    today={today}
                   />
                 )}
               </li>
@@ -262,7 +264,9 @@ function LineRow({
   onEdit,
   tapToEdit,
   stacked,
+  today,
 }: {
+  today: IsoDate;
   line: ReturnType<typeof scheduleStatus>["lines"][number];
   currency: CurrencyCode;
   editable: boolean;
@@ -299,7 +303,16 @@ function LineRow({
           </span>
         )}
       </span>
-      <StatusBadge kind="scheduleLine" status={l.state} />
+      {l.state === "overdue" && l.dueDate === today ? (
+        // Due today is still counted as late (DEC-026), but a payment that
+        // has just been scheduled should not read as a failure.
+        <Badge variant="warning" className="gap-1.5">
+          <span aria-hidden className="size-1.5 rounded-full bg-warning" />
+          مستحقة اليوم
+        </Badge>
+      ) : (
+        <StatusBadge kind="scheduleLine" status={l.state} />
+      )}
     </>
   );
   const grid = cn(

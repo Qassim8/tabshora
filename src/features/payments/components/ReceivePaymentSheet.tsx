@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FormProvider,
   useFieldArray,
@@ -223,7 +223,8 @@ function PaymentFormPanel({
     defaultValues: {
       ...emptyPaymentValues(draft.today || today, draft.lastBankakRate),
       mode: modes[0] ?? "cash",
-      amountMinor: afterRegistration && option ? suggestedFirstMinor(option) : null,
+      amountMinor:
+        afterRegistration && option ? suggestedFirstMinor(option) : null,
     },
   });
 
@@ -301,7 +302,11 @@ function PaymentFormPanel({
             methods={mixable(methods)}
             currency={option.currency}
           />
-          <MoneyAfter option={option} refundPolicy={draft.refundPolicy} payerName={draft.payerName} />
+          <MoneyAfter
+            option={option}
+            refundPolicy={draft.refundPolicy}
+            payerName={draft.payerName}
+          />
           <FormField
             control={form.control}
             name="notes"
@@ -355,10 +360,19 @@ function AmountField({
   const suggestions = bankak
     ? []
     : [
-    option.overdueMinor > 0 && { label: "المتأخر", amountMinor: option.overdueMinor },
-    option.nextDue && { label: "الدفعة القادمة", amountMinor: option.nextDue.amountMinor },
-    option.remainingMinor > 0 && { label: "كامل المتبقي", amountMinor: option.remainingMinor },
-  ].filter((s): s is { label: string; amountMinor: number } => Boolean(s));
+        option.overdueMinor > 0 && {
+          label: "المتأخر",
+          amountMinor: option.overdueMinor,
+        },
+        option.nextDue && {
+          label: "الدفعة القادمة",
+          amountMinor: option.nextDue.amountMinor,
+        },
+        option.remainingMinor > 0 && {
+          label: "كامل المتبقي",
+          amountMinor: option.remainingMinor,
+        },
+      ].filter((s): s is { label: string; amountMinor: number } => Boolean(s));
   return (
     <FormField<ReceivePaymentValues, "amountMinor">
       name="amountMinor"
@@ -399,7 +413,8 @@ function AmountField({
                   onClick={() => field.onChange(s.amountMinor)}
                   className={cn(
                     "inline-flex min-h-11 items-center gap-1 rounded-full border bg-card px-4 text-small font-medium transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9",
-                    field.value === s.amountMinor && "border-primary bg-primary-subtle",
+                    field.value === s.amountMinor &&
+                      "border-primary bg-primary-subtle",
                   )}
                 >
                   {s.label}: <MoneyText value={money(s.amountMinor, c)} />
@@ -526,11 +541,20 @@ function BankakFields({ currency }: { currency: string }) {
         label="رقم عملية بنكك"
         required
         render={({ field, a11y }) => (
-          <Input {...field} {...a11y} dir="ltr" className="text-end" autoComplete="off" />
+          <Input
+            {...field}
+            {...a11y}
+            dir="ltr"
+            className="text-end"
+            autoComplete="off"
+          />
         )}
       />
       <NoticeUpload />
-      <p className="text-small text-muted-foreground sm:col-span-2" aria-live="polite">
+      <p
+        className="text-small text-muted-foreground sm:col-span-2"
+        aria-live="polite"
+      >
         {equivalent === null ? (
           "اكتب المبلغ بالجنيه والسعر ليظهر المعادل."
         ) : edited ? (
@@ -548,8 +572,8 @@ function BankakFields({ currency }: { currency: string }) {
           </>
         ) : (
           <>
-            المعادل المحسوب: <MoneyText value={money(equivalent, currency)} />. يمكنك
-            تعديله من خانة المبلغ أعلاه.
+            المعادل المحسوب: <MoneyText value={money(equivalent, currency)} />
+            {" — "}يمكنك تعديله من خانة المبلغ أعلاه.
           </>
         )}
       </p>
@@ -564,7 +588,13 @@ function TransferFields() {
         name="reference"
         label="رقم المرجع (اختياري)"
         render={({ field, a11y }) => (
-          <Input {...field} {...a11y} dir="ltr" className="text-end" autoComplete="off" />
+          <Input
+            {...field}
+            {...a11y}
+            dir="ltr"
+            className="text-end"
+            autoComplete="off"
+          />
         )}
       />
       <NoticeUpload />
@@ -575,6 +605,7 @@ function TransferFields() {
 /** The transfer notice: a photo, shrunk before upload. Optional. */
 function NoticeUpload() {
   const upload = useUploadAttachment();
+  const input = useRef<HTMLInputElement | null>(null);
   const [name, setName] = useState<string | null>(null);
   return (
     <FormField<ReceivePaymentValues, "attachmentId">
@@ -598,30 +629,44 @@ function NoticeUpload() {
             </Button>
           </div>
         ) : (
-          <Input
-            {...a11y}
-            type="file"
-            accept="image/jpeg,image/png"
-            disabled={upload.isPending}
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (!file) return;
-              try {
-                const url = await blobToDataUrl(file);
-                const jpeg = await blobToDataUrl(await shrinkToJpeg(url));
-                const { id } = await upload.mutateAsync({
-                  fileName: file.name,
-                  mimeType: "image/jpeg",
-                  dataUrl: jpeg,
-                });
-                setName(file.name);
-                field.onChange(id);
-              } catch {
-                toast.error("تعذّر رفع الصورة. جرّب صورة أخرى أو تابع بدونها.");
-              }
-            }}
-          />
+          <div className="flex min-h-11 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={upload.isPending}
+              onClick={() => input.current?.click()}
+            >
+              <ImageIcon />
+              {upload.isPending ? "جارٍ الرفع…" : "رفع صورة"}
+            </Button>
+            <input
+              {...a11y}
+              ref={input}
+              type="file"
+              accept="image/jpeg,image/png"
+              className="sr-only"
+              tabIndex={-1}
+              disabled={upload.isPending}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                try {
+                  const url = await blobToDataUrl(file);
+                  const jpeg = await blobToDataUrl(await shrinkToJpeg(url));
+                  const { id } = await upload.mutateAsync({
+                    fileName: file.name,
+                    mimeType: "image/jpeg",
+                    dataUrl: jpeg,
+                  });
+                  setName(file.name);
+                  field.onChange(id);
+                } catch {
+                  toast.error("تعذّر رفع الصورة. جرّب صورة أخرى أو تابع بدونها.");
+                }
+              }}
+            />
+          </div>
         )
       }
     />
@@ -635,10 +680,16 @@ function MixedLines({
   methods: PaymentMethod[];
   currency: string;
 }) {
-  const { fields, append, remove } = useFieldArray<ReceivePaymentValues, "mixed">({
+  const { fields, append, remove } = useFieldArray<
+    ReceivePaymentValues,
+    "mixed"
+  >({
     name: "mixed",
   });
-  const [amountMinor, mixed] = useWatch<ReceivePaymentValues, ["amountMinor", "mixed"]>({
+  const [amountMinor, mixed] = useWatch<
+    ReceivePaymentValues,
+    ["amountMinor", "mixed"]
+  >({
     name: ["amountMinor", "mixed"],
   });
   const diff = mixedDifference({ amountMinor, mixed });
@@ -700,7 +751,10 @@ function MixedLines({
           size="sm"
           onClick={() =>
             append({
-              method: methods.find((m) => !mixed.some((l) => l.method === m)) ?? methods[0] ?? "cash",
+              method:
+                methods.find((m) => !mixed.some((l) => l.method === m)) ??
+                methods[0] ??
+                "cash",
               amountMinor: diff !== null && diff < 0 ? -diff : null,
             })
           }
@@ -756,7 +810,9 @@ function MoneyAfter({
   refundPolicy: PaymentDraft["refundPolicy"];
   payerName: string;
 }) {
-  const amount = useWatch<ReceivePaymentValues, "amountMinor">({ name: "amountMinor" });
+  const amount = useWatch<ReceivePaymentValues, "amountMinor">({
+    name: "amountMinor",
+  });
   if (amount === null) return null;
   const c = option.currency;
   const left = option.remainingMinor - amount;
@@ -782,20 +838,36 @@ function MoneyAfter({
   );
 }
 
-function DateField({ today, canBackdate }: { today: string; canBackdate: boolean }) {
+function DateField({
+  today,
+  canBackdate,
+}: {
+  today: string;
+  canBackdate: boolean;
+}) {
   const [editing, setEditing] = useState(false);
-  const value = useWatch<ReceivePaymentValues, "receivedOn">({ name: "receivedOn" });
+  const value = useWatch<ReceivePaymentValues, "receivedOn">({
+    name: "receivedOn",
+  });
   if (!editing)
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-muted-foreground">
         <span>
           التاريخ:{" "}
           <span className="font-medium text-foreground">
-            {value === today ? `اليوم، ${formatDateAr(today)}` : formatDateAr(value)}
+            {value === today
+              ? `اليوم، ${formatDateAr(today)}`
+              : formatDateAr(value)}
           </span>
         </span>
         {canBackdate && (
-          <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => setEditing(true)}>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto px-0"
+            onClick={() => setEditing(true)}
+          >
             تغيير التاريخ
           </Button>
         )}
@@ -859,16 +931,25 @@ function PaymentSuccess({
       }
     >
       <div className="grid gap-4">
-        <p className="flex items-center gap-2 text-lead font-semibold text-success" role="status">
+        <p
+          className="flex items-center gap-2 text-lead font-semibold text-success"
+          role="status"
+        >
           <CheckCircle2Icon className="size-6 shrink-0" aria-hidden />
           <span>
             استُلم{" "}
-            <MoneyText value={money(payment.receipt?.amountMinor ?? 0, payment.currency)} />{" "}
+            <MoneyText
+              value={money(payment.receipt?.amountMinor ?? 0, payment.currency)}
+            />{" "}
             — إيصال رقم <bdi className="tabular">{payment.number}</bdi>
           </span>
         </p>
         {data && (
-          <ReceiptPreview data={data} paper={out.paper} onPaperChange={out.setPaper} />
+          <ReceiptPreview
+            data={data}
+            paper={out.paper}
+            onPaperChange={out.setPaper}
+          />
         )}
         {out.copy}
       </div>

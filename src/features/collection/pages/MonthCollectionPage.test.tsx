@@ -73,7 +73,9 @@ describe("MonthCollectionPage", () => {
   });
 
   it("the reminder opens WhatsApp with the ready message and updates «آخر تذكير»", async () => {
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const open = vi
+      .spyOn(window, "open")
+      .mockImplementation(() => ({}) as Window);
     const user = userEvent.setup();
     show();
     const list = await screen.findByRole("list", { name: "المطلوب تحصيله" });
@@ -102,6 +104,22 @@ describe("MonthCollectionPage", () => {
           a.action === "family.remind" && a.actorId === seed.users.accountant,
       ),
     ).toBe(true);
+    open.mockRestore();
+  });
+
+  it("when the browser blocks WhatsApp, nothing is logged as sent", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const user = userEvent.setup();
+    show();
+    const list = await screen.findByRole("list", { name: "المطلوب تحصيله" });
+    const logs = seed.db.auditLogs.length;
+    await user.click(
+      within(within(list).getAllByRole("article")[0]!).getByRole("button", {
+        name: "تذكير عبر واتساب",
+      }),
+    );
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(seed.db.auditLogs.length).toBe(logs);
     open.mockRestore();
   });
 });

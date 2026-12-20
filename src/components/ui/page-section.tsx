@@ -26,7 +26,9 @@ function PageSection({
       data-slot="page-section"
       aria-labelledby={title ? titleId : undefined}
       className={cn(
-        "grid gap-4",
+        // A single column that may shrink (a wide table scrolls in its box
+        // instead of widening the page on a phone).
+        "grid min-w-0 grid-cols-1 gap-4",
         !bare && "rounded-xl border bg-card p-5",
         className,
       )}

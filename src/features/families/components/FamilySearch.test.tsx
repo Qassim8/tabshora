@@ -51,10 +51,9 @@ describe("home search (DEC-028)", () => {
         mother.fullName,
       );
     const card = await screen.findByRole("article", { name: payer.fullName });
-    expect(within(card).getByRole("link", { name: payer.fullName })).toHaveAttribute(
-      "href",
-      expect.stringMatching(/^\/families\//),
-    );
+    expect(
+      within(card).getByRole("link", { name: payer.fullName }),
+    ).toHaveAttribute("href", expect.stringMatching(/^\/families\//));
     expect(card).toHaveTextContent(`وُجد عبر الأم: ${mother.fullName}`);
     expect(card).toHaveTextContent("المتبقي");
   });

@@ -8,7 +8,8 @@ import {
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 /**
- * App-wide toasts. Light theme for now; the colors come from our CSS
+ * App-wide toasts, at the top so they never cover the primary button in the
+ * footer of a sheet (DEC-032). Light theme for now; the colors come from our CSS
  * variables, so a future dark theme only needs `theme` wired to it.
  * (shadcn's version reads next-themes, which this project does not use.)
  */
@@ -17,7 +18,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme="light"
       dir="rtl"
-      position="bottom-left"
+      position="top-center"
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

@@ -64,7 +64,7 @@ export function ReportTableView({
   emptyText?: string;
 }) {
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-1 gap-2">
       {table.title && (
         <h3 className="text-body font-semibold">{table.title}</h3>
       )}

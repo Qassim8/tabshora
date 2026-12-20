@@ -120,6 +120,7 @@ export default function MonthCollectionPage() {
                     <li key={r.key}>
                       <CollectionRow
                         row={r}
+                        today={data.today}
                         schoolName={school?.name ?? ""}
                         templates={
                           school?.messageTemplates ?? DEFAULT_MESSAGE_TEMPLATES
@@ -139,9 +140,11 @@ export default function MonthCollectionPage() {
 
 function CollectionRow({
   row: r,
+  today,
   schoolName,
   templates,
 }: {
+  today: string;
   row: MonthCollectionRow;
   schoolName: string;
   templates: { reminder: string; dueSoon: string };
@@ -160,7 +163,12 @@ function CollectionRow({
   const remind = () => {
     if (!url) return;
     // Open first (a pop-up blocker only allows it inside the tap), then log.
-    window.open(url, "_blank", "noopener");
+    const opened = window.open(url, "_blank");
+    if (!opened) {
+      toast.error("لم يُفتح واتساب. اسمح للموقع بفتح النوافذ ثم اضغط من جديد.");
+      return;
+    }
+    opened.opener = null;
     record.mutate(r.familyAccountId, {
       onError: () =>
         toast.error("فُتح واتساب لكن تعذّر تسجيل التذكير. حاول مرة أخرى."),
@@ -175,17 +183,19 @@ function CollectionRow({
       <div className="grid min-w-0 gap-1">
         <Link
           to={`/families/${r.familyAccountId}`}
-          className="truncate text-base font-semibold hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="truncate text-base font-semibold hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none max-md:flex max-md:min-h-11 max-md:items-center"
         >
           {r.guardianName}
         </Link>
         <PhoneText
           value={r.guardianPhone}
-          className="text-small text-muted-foreground"
+          className="justify-self-start text-small text-muted-foreground"
         />
         <p className="text-small text-muted-foreground">
           {r.late && r.oldestLateDate
-            ? `متأخر منذ ${formatDateAr(r.oldestLateDate)}`
+            ? r.oldestLateDate === today
+              ? "موعد الدفع اليوم"
+              : `متأخر منذ ${formatDateAr(r.oldestLateDate)}`
             : r.nextDueDate
               ? `موعد الدفع ${formatDateAr(r.nextDueDate)}`
               : null}

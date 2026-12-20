@@ -157,7 +157,7 @@ export function StudentFeesFields({
                       <span className="text-small text-muted-foreground">
                         يوفّر على {target.name}:{" "}
                         <MoneyText
-                          value={money(amount, cur)}
+                          value={money(Math.abs(amount), cur)}
                           className="font-semibold text-foreground"
                         />
                       </span>

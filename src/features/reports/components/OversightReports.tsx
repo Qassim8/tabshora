@@ -126,7 +126,7 @@ export function OversightReports({ range }: { range: Range | null }) {
               description="كل خصم مُنح في الفترة: لمن، ومن منحه، وسببه."
               onOutput={() => setOutput("discounts")}
             >
-              <div className="grid gap-5">
+              <div className="grid grid-cols-1 gap-5">
                 <BiggestDiscount report={r} />
                 {tables.length === 0 ? (
                   <p className="rounded-lg border border-dashed p-4 text-muted-foreground">
