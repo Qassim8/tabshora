@@ -23,3 +23,10 @@
 ## الأسرار
 
 لا أسرار في git. للتطوير: انسخ `server/.env.example` إلى `server/.env` (غير متتبَّع) واملأه.
+
+## الترحيلات
+
+- dbmate، ملفات SQL في `server/migrations/` باسم `YYYYMMDDHHMMSS_اسم.sql` بقسمي `-- migrate:up` و`-- migrate:down`. ملف لكل مهمة، وبجداول ما تحتاجه المهمة فقط (`schema.sql` مرجع التصميم لا يُنفَّذ كله).
+- `npm run migrate --prefix server -- --url "<رابط المالك>" up` (أو `rollback`). يُدخَل `?sslmode=disable` للعناقيد المحلية.
+- بعد تغيير ترحيل: `npm run codegen --prefix server` يعيد توليد `server/src/db/types.ts` على عنقود مؤقت.
+- الأدوار: `tabshora_app` و`tabshora_maintenance` تُنشأ بلا دخول في الترحيل الأول؛ كلماتها تُضبط خارج الترحيلات (الاختبارات تضبط كلمة عشوائية لكل تشغيل).

@@ -1,0 +1,50 @@
+import crypto from "node:crypto";
+import pg from "pg";
+import { inject } from "vitest";
+
+export type TestDb = {
+  name: string;
+  /** Superuser: for fixtures and for checking what the app role may not do. */
+  owner: pg.Pool;
+  /** The application role (tabshora_app): what the server really runs as. */
+  app: pg.Pool;
+  appUrl: string;
+  drop: () => Promise<void>;
+};
+
+const urlFor = (base: string, db: string, user?: string, password?: string) => {
+  const u = new URL(base);
+  u.pathname = `/${db}`;
+  if (user) {
+    u.username = user;
+    u.password = password ?? "";
+  }
+  return u.toString();
+};
+
+/** A clean, fully migrated database for one test file. */
+export async function createTestDb(): Promise<TestDb> {
+  const adminUrl = inject("adminUrl");
+  const name = `t_${crypto.randomBytes(6).toString("hex")}`;
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${name} TEMPLATE ${inject("templateDb")}`);
+  await admin.end();
+  const owner = new pg.Pool({ connectionString: urlFor(adminUrl, name), max: 4 });
+  const appUrl = urlFor(adminUrl, name, "tabshora_app", inject("appPassword"));
+  const app = new pg.Pool({ connectionString: appUrl, max: 8 });
+  return {
+    name,
+    owner,
+    app,
+    appUrl,
+    drop: async () => {
+      await app.end();
+      await owner.end();
+      const c = new pg.Client({ connectionString: adminUrl });
+      await c.connect();
+      await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      await c.end();
+    },
+  };
+}
