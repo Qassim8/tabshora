@@ -9,6 +9,7 @@ declare module "vitest" {
     adminUrl: string;
     templateDb: string;
     appPassword: string;
+    maintenancePassword: string;
   }
 }
 
@@ -51,11 +52,14 @@ async function prepare(project: TestProject, adminUrl: string, cluster: Cluster 
   // The application role gets a password only here, random per run.
   const appPassword = crypto.randomBytes(18).toString("base64url");
   await admin.query(`ALTER ROLE tabshora_app LOGIN PASSWORD '${appPassword}'`);
+  const maintenancePassword = crypto.randomBytes(18).toString("base64url");
+  await admin.query(`ALTER ROLE tabshora_maintenance LOGIN PASSWORD '${maintenancePassword}'`);
   await admin.end();
 
   project.provide("adminUrl", adminUrl);
   project.provide("templateDb", TEMPLATE);
   project.provide("appPassword", appPassword);
+  project.provide("maintenancePassword", maintenancePassword);
 
   return async () => {
     if (cluster) await cluster.stop();

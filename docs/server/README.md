@@ -39,3 +39,15 @@ npm run admin --prefix server -- reset-password <البريد>
 ```
 
 كلاهما يعمل باسم `system` ويطبع كلمة المرور المؤقتة مرة واحدة على شاشة من شغّله، ولا يكتبها في سجل أو ملف. يحتاج ملف `server/.env` (غير متتبَّع) وصدفة على الجهاز.
+
+## الصيانة الدورية (DEC-041)
+
+```
+npm run admin --prefix server -- maintenance
+```
+
+يعمل بدور القاعدة `tabshora_maintenance` عبر `MAINTENANCE_DATABASE_URL` (لا `DATABASE_URL`)، ويحذف `auth_events` الأقدم من 12 شهراً، والجلسات التي انتهت منذ أكثر من 7 أيام، ومفاتيح التكرار المنتهية، ثم يطبع الأعداد فقط. يُجدوَل بـsystemd timer في B5-1.
+
+## الوحدات المفعّلة (DEC-040)
+
+المتغير `ENABLED_MODULES` (مفاتيح مفصولة بفواصل، الفارغ = الإصدار الأول `core,fees,cash`). مفتاح مجهول أو مجموعة غير متسقة توقف الإقلاع. تقرأها الخدمات من `app.modules` عبر `requireModule`.

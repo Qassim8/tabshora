@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ModuleKey, defaultEnabledModules, moduleSetProblem } from "@/shared/modules";
 
 /**
  * Environment of the server, validated once at start. Missing or weak
@@ -9,6 +10,34 @@ const secret = z
   .string()
   .min(1, "مطلوب")
   .refine((v) => Buffer.byteLength(v) >= 32, "أقل من 32 بايتاً");
+
+/**
+ * ENABLED_MODULES (DEC-040): comma-separated module keys, set by the provider.
+ * Empty or missing means the first release's defaults. An unknown key or an
+ * inconsistent set (a module without what it requires) stops the start.
+ */
+const Modules = z
+  .string()
+  .optional()
+  .transform((raw, ctx): ModuleKey[] => {
+    const parts = (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length === 0) return defaultEnabledModules();
+    const keys: ModuleKey[] = [];
+    for (const p of parts) {
+      const r = ModuleKey.safeParse(p);
+      if (!r.success) {
+        ctx.addIssue({ code: "custom", message: `وحدة غير معروفة: ${p}` });
+        return z.NEVER;
+      }
+      if (!keys.includes(r.data)) keys.push(r.data);
+    }
+    const problem = moduleSetProblem(keys);
+    if (problem) {
+      ctx.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    return keys;
+  });
 
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -21,6 +50,7 @@ const Env = z.object({
   DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, "رابط postgres"),
   JWT_SECRET: secret,
   COMMIT_SHA: z.string().default("dev"),
+  ENABLED_MODULES: Modules,
 });
 
 export type Env = z.infer<typeof Env>;

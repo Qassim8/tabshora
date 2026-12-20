@@ -24,10 +24,17 @@ export type Fixture = {
   close: () => Promise<void>;
 };
 
-export async function startFixture(): Promise<Fixture> {
+export type FixtureOptions = {
+  /** ENABLED_MODULES of the app (default: the first release). */
+  modules?: string;
+  /** Insert the system roles (default). The parity harness loads the seed's own roles. */
+  seedRoles?: boolean;
+};
+
+export async function startFixture(opts: FixtureOptions = {}): Promise<Fixture> {
   const t = await createTestDb();
   const db = createDb(t.app);
-  await seedSystemRoles(createDb(t.owner));
+  if (opts.seedRoles !== false) await seedSystemRoles(createDb(t.owner));
   const jwtSecret = crypto.randomBytes(48).toString("base64url");
   const clock = { now: new Date("2027-03-01T08:00:00Z") };
   const logs: string[] = [];
@@ -43,6 +50,7 @@ export async function startFixture(): Promise<Fixture> {
     JWT_SECRET: jwtSecret,
     LOG_LEVEL: "info",
     NODE_ENV: "test",
+    ...(opts.modules !== undefined ? { ENABLED_MODULES: opts.modules } : {}),
   });
   const app = await buildApp({ env, db, clock: () => clock.now, logStream });
   return {

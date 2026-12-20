@@ -9,6 +9,8 @@ export type TestDb = {
   /** The application role (tabshora_app): what the server really runs as. */
   app: pg.Pool;
   appUrl: string;
+  /** The maintenance role (tabshora_maintenance): retention deletes only. */
+  maintenance: pg.Pool;
   drop: () => Promise<void>;
 };
 
@@ -33,12 +35,18 @@ export async function createTestDb(): Promise<TestDb> {
   const owner = new pg.Pool({ connectionString: urlFor(adminUrl, name), max: 4 });
   const appUrl = urlFor(adminUrl, name, "tabshora_app", inject("appPassword"));
   const app = new pg.Pool({ connectionString: appUrl, max: 8 });
+  const maintenance = new pg.Pool({
+    connectionString: urlFor(adminUrl, name, "tabshora_maintenance", inject("maintenancePassword")),
+    max: 2,
+  });
   return {
     name,
     owner,
     app,
     appUrl,
+    maintenance,
     drop: async () => {
+      await maintenance.end();
       await app.end();
       await owner.end();
       const c = new pg.Client({ connectionString: adminUrl });

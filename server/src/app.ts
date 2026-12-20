@@ -11,6 +11,7 @@ import type { Writable } from "node:stream";
 import type { Db } from "./db";
 import type { Env } from "./env";
 import { registerAuthHook } from "./http/authHook";
+import type { ModuleKey } from "@/shared/modules";
 import { GrantsStore } from "./services/grants";
 import { SingleBranch, registerSingleBranch } from "./services/singleBranch";
 import { registerAuthRoutes } from "./http/authRoutes";
@@ -32,6 +33,8 @@ export type AppDeps = {
 
 declare module "fastify" {
   interface FastifyInstance {
+    /** Product modules on for this installation (ENABLED_MODULES, DEC-040). */
+    modules: readonly ModuleKey[];
     /** Grants per user (30 s cache); call `invalidate` after a role change. */
     grants: GrantsStore;
     /** The only active branch, if there is exactly one; `invalidate` after branches change. */
@@ -57,6 +60,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   await app.register(cookie);
 
   const authDeps = { db: deps.db, clock, jwtSecret: env.JWT_SECRET };
+  app.decorate("modules", env.ENABLED_MODULES);
   const grants = new GrantsStore(deps.db, clock);
   const singleBranch = new SingleBranch(deps.db);
   app.decorate("grants", grants);

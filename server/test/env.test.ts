@@ -38,4 +38,18 @@ describe("loadEnv", () => {
   it("rejects an origin with a trailing slash (the CSRF check compares exactly)", () => {
     expect(() => loadEnv({ ...good, APP_ORIGIN: "http://localhost:5173/" })).toThrow(EnvError);
   });
+
+  it("ENABLED_MODULES: the first release when empty, else the listed keys (DEC-040)", () => {
+    expect(loadEnv(good).ENABLED_MODULES).toEqual(["core", "fees", "cash"]);
+    expect(loadEnv({ ...good, ENABLED_MODULES: "" }).ENABLED_MODULES).toEqual(["core", "fees", "cash"]);
+    expect(
+      loadEnv({ ...good, ENABLED_MODULES: " core, fees ,identity,platforms,fees" }).ENABLED_MODULES,
+    ).toEqual(["core", "fees", "identity", "platforms"]);
+  });
+
+  it("ENABLED_MODULES: an unknown key or an inconsistent set stops the start", () => {
+    expect(() => loadEnv({ ...good, ENABLED_MODULES: "core,fess" })).toThrow(/ENABLED_MODULES/);
+    expect(() => loadEnv({ ...good, ENABLED_MODULES: "fees,cash" })).toThrow(EnvError); // no core
+    expect(() => loadEnv({ ...good, ENABLED_MODULES: "core,platforms" })).toThrow(EnvError); // needs identity
+  });
 });
