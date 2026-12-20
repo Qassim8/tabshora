@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -168,6 +168,14 @@ function TemplateField({
   onReset: () => void;
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  const pendingSelection = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (pendingSelection.current === null) return;
+    const position = pendingSelection.current;
+    pendingSelection.current = null;
+    ref.current?.focus();
+    ref.current?.setSelectionRange(position, position);
+  }, [preview]);
   return (
     <FormField<MessageTemplates, typeof name>
       name={name}
@@ -180,10 +188,7 @@ function TemplateField({
           const at = el ? el.selectionStart : v.length;
           const end = el ? el.selectionEnd : v.length;
           field.onChange(v.slice(0, at) + token + v.slice(end));
-          requestAnimationFrame(() => {
-            el?.focus();
-            el?.setSelectionRange(at + token.length, at + token.length);
-          });
+          pendingSelection.current = at + token.length;
         };
         return (
           <div className="grid gap-2">
