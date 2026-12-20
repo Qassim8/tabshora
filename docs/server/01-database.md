@@ -1,0 +1,319 @@
+# 01 — قاعدة البيانات (PostgreSQL 17)
+
+> جزء من تصميم الخادم (DEC-038). المسودة الكاملة القابلة للتنفيذ: [`schema.sql`](schema.sql)، واختبار ثوابتها: [`schema-check.sql`](schema-check.sql).
+>
+> المرجع عند أي اختلاف: `docs/analysis-model.md` ثم مخططات `src/shared/schemas`. هذه الوثيقة تشرح **لماذا**، والـSQL هو **ماذا**.
+
+## 1. الأعراف
+
+| الموضوع | القاعدة |
+| --- | --- |
+| النطاق | مدرسة واحدة بفرع أو أكثر (DEC-018): لا `school_id`. `school_settings` صف واحد يفرضه `singleton boolean UNIQUE CHECK (singleton)`. |
+| الأسماء | `snake_case` للجداول (جمع) والأعمدة. الخادم يحوّل إلى `camelCase` عند الحد، فتبقى أسماء Zod كما هي. |
+| المعرّفات | `uuid` في كل جدول. التطبيق يولّد UUIDv7، والافتراضي في القاعدة `gen_random_uuid()` للسكربتات اليدوية فقط. العملات مفتاحها رمز ISO (`char(3)`). |
+| المبالغ | `bigint` بالوحدة الصغرى + عمود `currency char(3)` مفتاح أجنبي إلى `currencies`. لا `numeric` للمبالغ ولا floats. |
+| تحويل المبالغ | `pg` يعيد bigint نصاً، والخادم يحوّله إلى `number` مع حارس `Number.isSafeInteger` (يرفض ما فوق 2^53، أي نحو 90 تريليون ريال). المنطق المشترك (`finance.ts`) يعمل بـ`number`. |
+| النِّسب والأسعار | `numeric` محدد الدقة: النسبة `numeric(5,2)`، سعر الصرف `numeric(20,10)`، سعر بنكك `numeric(18,6)` (مطابق لـ`BANKAK_RATE_MAX_FRACTION = 6`). |
+| التواريخ | `date` لما بلا وقت (`IsoDate`)، و`timestamptz` للطوابع فقط. «اليوم» يحسبه الخادم بمنطقة الفرع (`shared/dates.today`)، لا `current_date` في القاعدة. |
+| أعمدة كل جدول | `created_at`، و`updated_at` (يحدّثها trigger `touch_updated_at`)، و`created_by → users`. الجداول التي تُلحق فقط بلا `updated_at`. |
+| الأرشفة | ما يُؤرشف له `archived_at timestamptz` بدل الحذف. |
+| القيم الفارغة | `NULL` لا نص فارغ؛ وZod يقابلها بـ`nullable()`. |
+| JSON | `jsonb` فقط لما هو لقطة أو إعداد تتحقق منه Zod عند الكتابة: `receipt`، و`summary`، و`finance_policy`، و`message_templates`، و`external_platforms.fields`، و`exchange_rate`، و`pickup_restrictions`. ما يُجمَّع أو يُبحث فيه بـSQL لا يوضع في jsonb (لهذا صارت خطوط مواعيد الدفع جدولاً). |
+
+## 2. الجداول
+
+الأعمدة الكاملة بأنواعها وقيودها في `schema.sql`. أدناه كل جدول مع المخطط الذي يقابله وأعمدته غير المعتادة. الأعمدة المعتادة `id` و`created_*` و`updated_at` و`archived_at` لا تتكرر.
+
+### 2.1 المستخدمون والوصول
+
+| الجدول | يقابل | الأعمدة والأنواع البارزة |
+| --- | --- | --- |
+| `users` | `User` | `full_name text`، `email citext UNIQUE`، `phone text (E.164)`، `employee_id uuid` (بلا FK، وحدة الموظفين مؤجلة)، `is_active`، **`password_hash text` (argon2id)، `must_change_password`، `password_changed_at`، `failed_login_count int`، `locked_until timestamptz`**، `last_login_at`. `created_by` مفتاح مؤجَّل (DEFERRABLE) ليُنشأ المالك الأول بنفسه. |
+| `roles` | `Role` | `key text UNIQUE (^[a-z_]+$)`، `name`، `is_system`. |
+| `permissions` | `Permission` | `role_id`، `resource text CHECK`، `action text CHECK`، وفريد (role, resource, action). |
+| `user_roles` | `UserRole` | `scope_type CHECK (school/branch/section/route)`، `scope_id uuid`؛ `CHECK ((scope_type='school') = (scope_id IS NULL))`. |
+| `sessions` | — جديد | جلسات التجديد: `family_id`، `refresh_token_hash bytea UNIQUE`، `expires_at`، `replaced_by`، `revoked_at`، `revoke_reason`، `ip inet`، `user_agent`. |
+| `auth_events` | — جديد | أحداث الدخول: `user_id` (قد يكون NULL لبريد مجهول)، `email_hash bytea` (لا البريد نفسه)، `kind CHECK`، `ip`، `at`. |
+
+### 2.2 المدرسة والفروع والعملات
+
+| الجدول | يقابل | الأعمدة البارزة |
+| --- | --- | --- |
+| `currencies` | `Currency` | `code char(3) PK`، `decimals smallint 0..4`. |
+| `school_settings` | `SchoolSettings` | `reference_currency`، `timezone`، `default_country_code`، `country char(2)`، `enabled_modules text[]` (DEC-019، للمزوّد)، `finance_policy jsonb` (يحمل `lastBankakRate`، DEC-034)، `message_templates jsonb`، `receipt_paper_size CHECK`. |
+| `branches` | `Branch` | `code text UNIQUE (^[A-Z0-9]{2,6}$)`، `status CHECK`، `gender_policy CHECK`، `operating_currency` و`timezone` و`default_country_code` و`country` (NULL = وراثة من المدرسة). |
+| `branch_currency_settings` | `BranchCurrencySetting` | فريد (branch, currency). |
+| `exchange_rates` | `ExchangeRate` | `rate numeric(20,10) > 0`، فريد (base, quote, effective_from)، و`base <> quote`. تُلحق فقط. |
+
+### 2.3 المرفقات
+
+| الجدول | يقابل | الأعمدة البارزة |
+| --- | --- | --- |
+| `attachments` | `Attachment` | **البايتات خارج القاعدة**: `storage_key text UNIQUE` (مسار على القرص أو مخزن S3)، `sha256 bytea`، `size_bytes ≤ 1,000,000` (`ATTACHMENT_MAX_BYTES`)، `mime_type CHECK`. الـmock يحفظ `dataUrl` في الصف، والخادم يعيد رابطاً قصير العمر (`AttachmentContent.url`). |
+
+### 2.4 الهيكل الأكاديمي
+
+| الجدول | يقابل | الأعمدة البارزة |
+| --- | --- | --- |
+| `academic_years` | `AcademicYear` | `start_date < end_date`؛ فهرس فريد جزئي: عام حالي واحد (`WHERE is_current`). |
+| `terms` | `Term` | فريد (year, "order"). |
+| `stages` / `grades` | `Stage` / `Grade` | `"order" smallint ≥ 1`. |
+| `sections` | `Section` | `branch_id`، `academic_year_id`، `grade_id`، `capacity 1..500`، `gender CHECK`؛ فريد جزئي على الاسم الحي داخل (فرع، عام، صف). |
+
+### 2.5 الطلاب وأولياء الأمور
+
+| الجدول | يقابل | الأعمدة البارزة |
+| --- | --- | --- |
+| `school_counters` | — جديد | عدّاد `student_number` على مستوى المدرسة (DEC-014). |
+| `students` | `Student` | `student_number text UNIQUE`، والأجزاء الأربعة (DEC-016)، و**`full_name GENERATED ALWAYS AS (…) STORED`** بنفس منطق `shared/names.deriveFullName` (قص المسافات وإسقاط الجد الفارغ)، `gender CHECK`، `birth_date date`، `status CHECK`، `photo_attachment_id`. |
+| `student_sensitive` | `StudentSensitive` | `student_id UNIQUE`، `pickup_restrictions jsonb (array)`. خلف `student_sensitive`، ولا يدخل التدقيق. |
+| `student_identity` | `StudentIdentity` | `student_id UNIQUE`، `nationality char(2)`، `document_type CHECK`؛ و`expiry_date ≥ issue_date`. |
+| `guardians` | `Guardian` | **`full_name text` وحده** (§11)، `phone text NOT NULL (E.164)`، `alt_phone`، `email citext`، `preferred_contact CHECK`، وهوية اختيارية (`nationality`، `document_type`، `document_number`). |
+| `student_guardians` | `StudentGuardian` | فريد (student, guardian)؛ **فهرس فريد جزئي: دافع واحد لكل طالب** (`WHERE is_payer`)، وجهة اتصال أساسية واحدة. شرط «دافع واحد على الأقل» تفرضه الخدمة في معاملة التسجيل. |
+| `enrollments` | `Enrollment` | `status CHECK`؛ `(status='active') = (end_date IS NULL)`؛ **قيد نشط واحد لكل طالب وعام** (فهرس فريد جزئي)، فالنقل إغلاق ثم فتح (DEC-020). |
+
+### 2.6 المنصات الخارجية (وحدة `platforms`)
+
+| الجدول | يقابل | الأعمدة البارزة |
+| --- | --- | --- |
+| `external_platforms` | `ExternalPlatform` | `fields jsonb` (مصفوفة مرتبة، يتحقق منها `SavePlatformInput`). |
+| `external_registrations` | `ExternalRegistration` | فريد (platform, year, student)؛ `needs_fix` يشترط `note`؛ القفل الناعم `locked_by/locked_at`. |
+| `platform_assignments` | `PlatformAssignment` | فريد (platform, year, section). |
+
+### 2.7 الرسوم
+
+| الجدول | يقابل | الأعمدة البارزة |
+| --- | --- | --- |
+| `fee_items` | `FeeItem` | `kind CHECK` (يرتّب التوزيع بـ`FEE_KIND_ORDER`). |
+| `price_list_entries` | `PriceListEntry` | فريد (year, branch, grade, fee_item)، `amount_minor > 0`. |
+| `discount_presets` | `DiscountPreset` | `type CHECK`، `value numeric(12,2)`؛ قيد شكل: النسبة ≤ 100 بلا عملة، والمبلغ عدد صحيح بعملة. |
+| `family_accounts` | `FamilyAccount` | `guardian_id UNIQUE`. **هدف القفل** في كل عملية مالية (04-transactions §0). |
+| `charges` | `Charge` | `kind CHECK`؛ قيد شكل: `fee` بطالب وبند، و`opening_balance` بلا طالب ولا بند؛ `amount_minor > 0` (الإجمالي)؛ `lifecycle CHECK` مع قيد شكل للإلغاء؛ **رسوم حية واحدة لكل (طالب، بند، عام)**. |
+| `charge_adjustments` | `ChargeAdjustment` | `amount_minor <> 0` (سالب خصم)؛ `percent numeric(5,2)` يلزم مع `input_mode='percent'`؛ `reason` إلزامي. **تُلحق فقط.** |
+| `discount_suggestion_dismissals` | `DiscountSuggestionDismissal` | فريد (student, preset, year). |
+| `payment_schedules` | `PaymentSchedule` | فريد (family, year, currency). |
+| `payment_schedule_lines` | `ScheduleLine` | **جدول فرعي بدل مصفوفة jsonb** ليُجمَّع بـSQL في «تحصيل الشهر» والتقارير؛ `position`، `due_date`، `amount_minor > 0`. الحفظ يستبدل الخطوط (خطة لا مال). |
+
+### 2.8 الصندوق والدفعات
+
+| الجدول | يقابل | الأعمدة البارزة |
+| --- | --- | --- |
+| `cashboxes` | `Cashbox` | `methods text[]` محصورة في طرق الدفع. |
+| `receipt_counters` | — جديد | **(branch_id, academic_year_id) PK**، `last_value int` (§7). |
+| `payments` | `Payment` | `number text` (عند الاعتماد)، `sequence_no int`، **`academic_year_id`** (نطاق الترقيم)، `status CHECK`، `idempotency_key uuid UNIQUE`، **`bankak_reference text`** (§12)، **`verification_token_hash bytea UNIQUE` + `verification_key_version`** بدل الرمز نفسه (02-api §8)، `receipt jsonb`. قيود شكل للاعتماد والإلغاء. |
+| `payment_lines` | `PaymentLine` | `method CHECK`، `amount_minor > 0` (بعملة الإيصال، وهو المعادل في بنكك)، `reference text`، **`foreign_currency` و`foreign_amount_minor` و`foreign_rate`** (معاً أو لا شيء، ولازمة لـ`bankak_sdg` وحده). تُلحق فقط. أضفتُ `created_at/created_by`. |
+| `payment_allocations` | `PaymentAllocation` | `amount_minor <> 0`؛ الموجب أصلي والسالب عكس يشير إلى أصله (قيد إشارة). تُلحق فقط. |
+| `payment_refunds` | `PaymentRefund` | تُلحق فقط. |
+| `expense_categories` | `ExpenseCategory` | اسم فريد بلا حساسية حالة. |
+| `expenses` | `Expense` | `method CHECK (cash, bank_transfer)`؛ قيد شكل للإلغاء (`cancelled_on` إلزامي). |
+| `cash_movements` | `CashMovement` | `direction`، `kind`، **`method` في كل صف (DEC-030)**، `occurred_on`؛ قيد: العكس وحده يحمل `reverses_movement_id`. تُلحق فقط. |
+| `cash_day_closings` | `CashDayClosing` | قيد حسابي: `difference = counted − expected` و`carried = counted − handed_over`؛ الفرق يشترط ملاحظة؛ صف حي واحد لكل (صندوق، تاريخ) بفهرس جزئي `WHERE reopened_at IS NULL`. |
+
+### 2.9 التدقيق والتكرار
+
+| الجدول | يقابل | الأعمدة البارزة |
+| --- | --- | --- |
+| `audit_logs` | `AuditLog` | `before/after jsonb` بلا قيم حساسة أو هوية (DEC-012/015)، `request_id uuid` يربط بسطر سجل الخادم. تُلحق فقط. |
+| `idempotency_keys` | — جديد | (user_id, key) PK، `route`، `request_hash bytea`، `status (in_progress/done)`، `response_code`، `response_body jsonb`، `expires_at` (7 أيام). |
+
+**خارج المخطط الآن:** الحضور والترحيل والموظفون والرواتب مؤجلة (DEC-019)، فلا جداول لها. الأعمدة التي ستشير إليها (`employee_id`، `manager_employee_id`، `homeroom_employee_id`) أعمدة `uuid` بلا مفتاح أجنبي، ويُضاف المفتاح في ترحيل الوحدة.
+
+## 3. القيم المعدودة
+
+- **القرار:** `text` + قيد `CHECK (… IN (…))` مسمّى، لا أنواع `ENUM` في PostgreSQL.
+- **السبب:**
+  - إضافة قيمة (مثل `bankak_sdg`) ترحيل من سطرين: إسقاط القيد ثم إعادته.
+  - حذف قيمة أو إعادة تسميتها ممكن، وهو شبه مستحيل مع `ENUM`.
+  - مصدر الحقيقة واحد: `z.enum` في `src/shared/schemas`.
+- **الحارس:** اختبار تكامل في B1 يقارن قائمة كل قيد بخيارات `z.enum` المقابلة، فلا تنحرف إحداهما عن الأخرى.
+
+## 4. الفهارس وسبب كل منها
+
+| الفهرس | السبب |
+| --- | --- |
+| `branches_live_idx` (جزئي: نشط وغير مؤرشف) | تحديد وضع الفرع الواحد بسرعة (DEC-032). |
+| `user_roles_unique_idx` (مع `coalesce` للنطاق) / `user_roles_user_idx` | منع تكرار الإسناد؛ تحميل صلاحيات المستخدم عند كل طلب. |
+| `sessions_user_live_idx` / `sessions_family_idx` | إلغاء جلسات المستخدم عند تعطيله أو تغيير كلمته؛ إلغاء عائلة التدوير عند كشف إعادة الاستخدام. |
+| `auth_events_*` | سجل دخول المستخدم وتنبيه محاولات القفل. |
+| `academic_years_one_current_idx` | عام حالي واحد. |
+| `sections_name_live_idx` / `sections_year_branch_idx` | لا تتكرر الشعبة الحية؛ قوائم الشعب بالعام والفرع. |
+| `students_name_birth_idx` | فحص الطالب المكرر (الاسم + الميلاد)، والبحث بالاسم. |
+| `student_identity_document_idx` (جزئي) | فحص تكرار رقم الوثيقة (تحذيري، فليس فريداً). |
+| `guardians_phone_idx` / `guardians_name_idx` | البحث برقم الهاتف عند التسجيل (DEC-013)، والبحث بأول الاسم في «تحصيل الرسوم». |
+| `student_guardians_one_payer_idx` / `_one_primary_idx` / `_guardian_idx` | دافع واحد؛ جهة اتصال واحدة؛ أبناء ولي الأمر. |
+| `enrollments_one_active_idx` | قيد نشط واحد لكل طالب وعام (DEC-020). |
+| `enrollments_section_idx` / `_year_branch_idx` | عدد طلاب الشعبة؛ قوائم الطلاب بالفرع والعام. |
+| `charges_one_fee_idx` (جزئي) | رسوم حية واحدة لكل طالب وبند وعام. |
+| `charges_family_idx` | كل حساب للأسرة (الرصيد، التوزيع، الحساب النهائي) يبدأ برسومها في عملة. |
+| `charge_adjustments_charge_idx` / `_created_idx` | صافي الرسوم؛ تقرير الخصومات بالفترة. |
+| `payment_schedule_lines_due_idx` (`INCLUDE amount_minor`) | «تحصيل الشهر» والمستحق في التقارير: الخطوط حتى نهاية الشهر دون قراءة الجدول. |
+| `payments_number_idx` / `payments_sequence_idx` | فرادة رقم الإيصال وتسلسله داخل (الفرع، العام). |
+| **`payments_bankak_reference_idx`** (جزئي: `status <> 'cancelled'`) | رقم عملية بنكك مرة واحدة في المدرسة؛ الملغى يُفرجه والمسترد لا (§12). |
+| `payments_family_idx` / `payments_branch_date_idx` | كشف حساب الأسرة؛ صفحة الإيصالات بالفرع والتاريخ. |
+| `payment_lines_reference_idx` (تعبير مطبَّع، جزئي) | البحث برقم التحويل البنكي (قرار ثابت: مرجع اختياري مع فهرس بحث). |
+| `payment_allocations_charge_idx` / `_payment_idx` | المدفوع على الرسوم؛ عكس توزيعات إيصال عند الإلغاء. |
+| `cash_movements_box_day_idx` | يوم الصندوق والمتوقع ولقطة الإقفال. |
+| `cash_movements_branch_day_idx` (`INCLUDE`) | تقرير المحصّل بتاريخ الحركة (DEC-031) بلا قراءة الجدول. |
+| `cash_movements_source_idx` | حركات إيصال أو مصروف (للعكس). |
+| `cash_closings_live_idx` (جزئي) / `_box_date_idx` | صف حي واحد لكل يوم؛ آخر يوم مقفل (يستعمله trigger النقد). |
+| `audit_logs_entity_idx` / `_branch_at_idx` / `_action_at_idx` | سجل عمليات كيان؛ سجل الفرع؛ أحداث الرقابة بالنوع والفترة. |
+| **`audit_logs_remind_idx`** (جزئي: `action='family.remind'`) | «آخر تذكير» لكل أسرة في «تحصيل الشهر» (DEC-036) بقراءة فهرس صغير. |
+| `idempotency_keys_expiry_idx` | تنظيف المفاتيح المنتهية يومياً. |
+
+## 5. ما لا يُحذف أبداً
+
+**يُرفض الحذف بالـtrigger وبسحب صلاحية DELETE معاً:**
+- `payments`، و`payment_lines`، و`payment_allocations`، و`payment_refunds`؛
+- `charges`، و`charge_adjustments`؛
+- `cash_movements`، و`cash_day_closings`، و`expenses`؛
+- `receipt_counters`، و`school_counters`، و`family_accounts`؛
+- `audit_logs`، و`auth_events`، و`exchange_rates`.
+
+**يُؤرشف ولا يُحذف إن استُخدم مرة (DEC-022):** الفروع والأعوام والمراحل والصفوف والشعب والبنود وتصنيفات المصروفات والخصومات الجاهزة. ما لم يُستخدم قط يُحذف (تفحصه الخدمة)، والمفاتيح الأجنبية بلا `ON DELETE CASCADE` تمنع حذف المستخدَم أصلاً.
+
+**الاستثناء الوحيد للحذف المتسلسل:** `payment_schedule_lines` مع جدولها، لأنها خطة تُستبدل لا سجل مال.
+
+## 6. الثبات على مستوى القاعدة لا في الكود وحده
+
+الطبقة الأولى قيود CHECK، والثانية triggers، والثالثة صلاحيات مستخدم القاعدة. التطبيق المخترق أو الخاطئ لا يستطيع إعادة كتابة التاريخ المالي. كل رفض يرفع `P0001` مع `HINT` يبدأ بـ`tabshora:` فيحوّله الخادم إلى `conflict` (02-api §4).
+
+| الثابت | كيف يُفرض |
+| --- | --- |
+| السجلات المالية تُلحق فقط | trigger `forbid_change()` قبل UPDATE/DELETE على `cash_movements` و`payment_lines` و`payment_allocations` و`payment_refunds` و`charge_adjustments` و`audit_logs` و`auth_events` و`exchange_rates`. **الخصم يُتراجع عنه بصف معاكس**، فلا يُعدَّل صف خصم. |
+| الإيصال المعتمد ثابت | `payments_guard`: لا حذف. الأعمدة الثابتة (الأسرة، الصندوق، الفرع، العام، التاريخ، العملة، مفتاح التكرار، رقم بنكك، الملاحظة) لا تتغير في أي انتقال. الانتقالات المسموحة فقط: `draft→approved|cancelled` و`approved→cancelled|refunded`، وفيها يبقى الرقم والتسلسل واللقطة والرمز والمعتمِد كما هي. `cancelled` و`refunded` نهائيتان. |
+| لقطة الإقفال ثابتة | `cash_closings_guard`: لا حذف، والتعديل الوحيد ملء حقول إعادة الفتح الثلاثة مرة واحدة (يُقارَن الصف كله `to_jsonb` عدا هذه الحقول). |
+| الرسوم الملغاة مجمَّدة | `charges_guard`: لا حذف؛ الأعمدة البنيوية ثابتة؛ الإجمالي يتغير والرسوم حية فقط (خطوة الرسوم، مع تدقيق)، ثم `active→cancelled` نهائي. |
+| لا نقد في يوم مقفل | §9. |
+| سطر بنكك يحمل رقم إيصاله | `payment_line_bankak_matches` قبل الإدراج: `reference` = `payments.bankak_reference`. |
+| TRUNCATE | يتخطى triggers الصفوف، فعليه trigger مستوى عبارة `BEFORE TRUNCATE … forbid_change()` على الجداول المالية والتاريخية (حتى للمالك)، **وتُسحب صلاحيته من مستخدم التطبيق** (أدناه). |
+
+**مستخدمو القاعدة:**
+
+| الدور | يملك | لا يملك |
+| --- | --- | --- |
+| `tabshora_owner` | المخطط؛ تشغّله أداة الترحيلات فقط. | الاتصال من الخادم في وقت التشغيل. |
+| `tabshora_app` (الخادم) | `SELECT, INSERT, UPDATE` على الجداول، و`DELETE` على غير المالية (مثل خطوط المواعيد ومفاتيح التكرار المنتهية والجلسات). | **`DELETE` و`TRUNCATE` على:** `payments`، `payment_lines`، `payment_allocations`، `payment_refunds`، `charges`، `charge_adjustments`، `cash_movements`، `cash_day_closings`، `expenses`، `receipt_counters`، `family_accounts`، `audit_logs`، `auth_events`، `exchange_rates`، `school_counters`. و**`UPDATE`** على الجداول التي تُلحق فقط. و**`TRUNCATE` على كل الجداول** (`REVOKE TRUNCATE ON ALL TABLES`). |
+| `tabshora_backup` | قراءة للنسخ (pgBackRest يعمل بمستخدم النظام `postgres` محلياً). | الكتابة. |
+
+## 7. ترقيم الإيصالات
+
+| البند | القرار |
+| --- | --- |
+| النطاق | **(الفرع، العام الدراسي)**: `receipt_counters (branch_id, academic_year_id, last_value)`. |
+| العام | العام الدراسي الذي يقع فيه `received_on`، وإلا العام الحالي (منطق `yearOfDate` في `mocks/ops/receipts.ts:33`). يُحفظ في `payments.academic_year_id` عند الإنشاء ولا يتغير. |
+| الصيغة | `RCPT-{رمز الفرع}-{YYYY-YYYY مختصراً}-{التسلسل 6 أرقام}`، مثل `RCPT-MAIN-2627-000001`. الجزء الأوسط من سنتي بداية العام ونهايته، فلا يتكرر الرقم بين الأعوام. |
+| بلا ثغرات | لا `SEQUENCE` (يحرق أرقاماً عند التراجع). داخل معاملة الاعتماد: `INSERT … ON CONFLICT DO NOTHING` ثم `UPDATE receipt_counters SET last_value = last_value + 1 WHERE … RETURNING last_value`. القفل الضمني على الصف يجعل اعتمادين متزامنين في الفرع والعام نفسيهما يتسلسلان، وإن فشلت المعاملة عاد الرقم معها. |
+| الفرادة | `payments_number_idx` و`payments_sequence_idx (branch, year, sequence_no)`. |
+| لا يُعاد الاستخدام | الإلغاء لا يمس الرقم، والحذف مرفوض. |
+
+> **فرق عن الكود الحالي:** `mocks/ops/payments.ts:312-315` يعدّ على الفرع وحده (`db.paymentSequences[branch.id]`)، والصيغة `RCPT-{code}-{seq}` بلا عام. قرار B0 (بطلب المالك) جعل النطاق (الفرع، العام)، فيلزم مواءمة الـmock (`paymentSequences` بمفتاح مركّب والصيغة الجديدة) في مهمة B2-1 (05-delivery-plan) قبل تشغيل اختبارات التطابق.
+
+**رقم الطالب:** `school_counters('student_number')` بالطريقة نفسها، على مستوى المدرسة (DEC-014).
+
+## 8. جدول مفاتيح idempotency
+
+- **المفتاح:** `idempotency_keys (user_id, key)`، فلا يصطدم مفتاحا مستخدمين مختلفين.
+- **القيد الأقوى:** `payments.idempotency_key UNIQUE`، وهو قيد العمل نفسه، فلا تُنشأ دفعتان بمفتاح واحد مهما حدث للجدول العام.
+- **السلوك:** مفصَّل في 02-api §6.
+  - الإدراج بـ`status='in_progress'` داخل معاملة العملية نفسها.
+  - التكرار بالجسم نفسه يعيد `response_body` المحفوظ.
+  - التكرار بجسم مختلف يعيد `conflict`.
+- **التنظيف:** مهمة يومية تحذف المنتهي (`expires_at`، 7 أيام).
+
+## 9. منع الحركة النقدية في يوم مقفل
+
+- **trigger `cash_movement_open_day` قبل إدراج أي حركة `method='cash'`:**
+  1. يأخذ `FOR SHARE` على صف الصندوق.
+  2. يقرأ `max(date)` من الإقفالات الحية.
+  3. يرفض إن كان `occurred_on ≤` آخر يوم مقفل.
+- **مطابقة القاعدة المشتركة:** هذا تعريف `isCashDayLocked` في `shared/cashDay.ts:80` نفسه: اليوم المقفل وما قبله، بما فيه يوم بلا نقد تُخطّي.
+- **التزامن:** `closeDay` يأخذ `FOR UPDATE` على الصندوق نفسه، فلا يتسلل نقد بين قراءة المتوقع وكتابة الإقفال. الحركات غير النقدية لا تمر بالقفل.
+- **الرسائل للمستخدم:** تأتي من الخدمة عبر `cashDateBlocker` قبل الوصول إلى الـtrigger. الـtrigger حارس أخير، ورسالته تقنية يحوّلها الخادم إلى `LOCKED_DAY_MESSAGE`.
+
+## 10. «تحصيل الشهر» (DEC-036)
+
+استعلام واحد مجمَّع لكل أسرة في العام والفرع:
+
+```sql
+-- $1 year, $2 month_start, $3 month_end, $4 as_of (today in the branch zone)
+WITH sched AS (
+  SELECT s.family_account_id, s.currency,
+         sum(l.amount_minor) FILTER (WHERE l.due_date <= $4)                     AS expected_to_date,
+         sum(l.amount_minor) FILTER (WHERE l.due_date BETWEEN $2 AND $3)         AS due_this_month,
+         min(l.due_date)                                                          AS first_due
+    FROM payment_schedules s
+    JOIN payment_schedule_lines l ON l.schedule_id = s.id
+   WHERE s.academic_year_id = $1 AND l.due_date <= $3
+   GROUP BY 1, 2),
+paid AS (  -- paid up to as_of = allocations of approved receipts of this year's charges
+  SELECT c.family_account_id, c.currency, sum(a.amount_minor) AS paid_to_date
+    FROM charges c
+    JOIN payment_allocations a ON a.charge_id = c.id
+    JOIN payments p ON p.id = a.payment_id AND p.status IN ('approved','refunded') AND p.received_on <= $4
+   WHERE c.academic_year_id = $1
+   GROUP BY 1, 2),
+last_reminder AS (
+  SELECT DISTINCT ON (entity_id) entity_id AS family_account_id, at, actor_id
+    FROM audit_logs WHERE action = 'family.remind'
+   ORDER BY entity_id, at DESC)
+SELECT … FROM sched LEFT JOIN paid USING (family_account_id, currency) LEFT JOIN last_reminder USING (family_account_id) …
+```
+
+- **ما لا يحسمه الاستعلام:** «الأقدم تأخراً» (أقدم خط غير مغطّى) والحالة لكل خط من `scheduleStatus` في `shared/finance.ts:427`. لذلك يجلب الاستعلام المرشَّحين، ثم يطبّق الخادم `monthRow`/`sortMonthRows` من `shared/monthCollection.ts` على خطوطهم. القاعدة مصدر الأرقام، والدالة النقية مصدر القرار.
+- **الفهارس المستعملة:** `payment_schedule_lines_due_idx` و`charges_family_idx` و`payment_allocations_charge_idx` و`audit_logs_remind_idx`.
+- **الحجم:** مدرسة بنحو 1000 أسرة تعطي آلاف الصفوف، فيكفي هذا بلا جداول مجمَّعة مسبقاً. إن احتجنا لاحقاً: `MATERIALIZED VIEW` يُحدَّث بعد كل دفعة.
+
+## 11. الاسم
+
+- **ولي الأمر:** `full_name` وحده (كما في `Guardian`). الاسم الأول يُشتق للعرض فقط (`/r/:token` ورسائل واتساب) بأول كلمة مع مراعاة المركّبات مثل «عبد الله»، ولا يُخزَّن. **لا يُقسَّم الاسم الرباعي** في أي مكان. هذا يزيل خلل التقسيم المذكور في report-09 (هـ-4).
+- **الطالب:** يبقى بأجزاء DEC-016 لأن المنصات الحكومية تطلبها منفصلة، و`full_name` عمود مولَّد لا يُكتب.
+
+## 12. بنكك بالجنيه (DEC-034)
+
+**تقييم:** هل يحمل الإيصال أكثر من سطر بنكك؟ لا: `checkBankakLines` في `mocks/ops/payments.ts:81-82` يرفض أي إيصال فيه سطر بنكك مع أي سطر آخر («تحويل بنكك يُستلم وحده»). فللإيصال رقم عملية واحد على الأكثر.
+
+| البند | القرار |
+| --- | --- |
+| موضع الرقم | `payments.bankak_reference` (مطبَّعاً بـ`normalizeBankakRef`: أرقام لاتينية، بلا شرطات أو مسافات، أحرف كبيرة). |
+| الفرادة | فهرس فريد جزئي `WHERE bankak_reference IS NOT NULL AND status <> 'cancelled'`. **الملغى يُفرج الرقم، والمسترد لا يُفرجه** (والمسودة تحجزه كما في `bankakRefTakenBy`). |
+| بلا تكرار أعمدة | لا عمود `payment_cancelled` مكرّر، ولا استثناء في trigger ثبات `payment_lines`. الإلغاء يغيّر `payments.status` وحده، وهو ما يقرأه الفهرس. |
+| السطر | `payment_lines.reference` يحمل الرقم نفسه للعرض والبحث، ويفرض trigger `payment_line_bankak_matches` تطابقهما. `foreign_currency='SDG'` و`foreign_amount_minor` و`foreign_rate` مجمَّدة، و`amount_minor` هو المعادل بعملة المدرسة. |
+| الحساب والدرج | التوزيع على حساب الأسرة بالمعادل. حركة الصندوق بـ`method='bankak_sdg'`، فلا تدخل الدرج ولا يمسها trigger اليوم المقفل. |
+| «آخر سعر بنكك» | `school_settings.finance_policy->>'lastBankakRate'`، يُحدَّث في معاملة الدفعة نفسها (04-transactions §1). |
+
+## 13. وضع الفرع الواحد (DEC-032)
+
+- `branch_id` يبقى في كل الجداول والصلاحيات.
+- حين يكون `count(*) FROM branches WHERE archived_at IS NULL AND status='active'` = 1، يحلّ الخادم الفرع تلقائياً لكل طلب لا يرسله (02-api §3). لا يتغير شيء في القاعدة.
+
+## 14. فروق عن الـmock يجب أن يعرفها B2
+
+| الموضوع | الـmock | القاعدة |
+| --- | --- | --- |
+| ترقيم الإيصال | فرع وحده | (فرع، عام) — §7 |
+| تعديل مصروف | يعدّل حركة الصندوق في مكانها (`mocks/ops/cash.ts:225-230`) | الحركات تُلحق فقط، فالتعديل = حركة `expense_reversal` بقيمة القديمة في يومها (المفتوح) + حركة `expense` جديدة. المتوقع والمجاميع لا تتغير. |
+| خطوط المواعيد | مصفوفة داخل `PaymentSchedule` | جدول `payment_schedule_lines`، والعقد (`PaymentSchedule.lines`) كما هو |
+| المرفق | `dataUrl` في الصف | ملف خارج القاعدة + `storage_key` |
+| رمز التحقق | نصاً في `verificationToken` | مجزَّأً ومشتقاً (02-api §8) |
+
+## 15. التحقق المنفَّذ
+
+- **التنفيذ:** نُفِّذ `schema.sql` كاملاً على PostgreSQL 17.11 في عنقود مؤقت أُنشئ لذلك بـ`initdb` (منفذ 55432، داخل مجلد مؤقت، وحُذف بعدها)، دون المساس بخادم PostgreSQL المثبت. أنشأ 48 جدولاً بلا خطأ.
+- **اختبار الثوابت:** نُفِّذ `schema-check.sql`، وجاءت النتائج كما صُممت، بعشرين رفضاً متوقعاً:
+  - الاسم المولَّد؛
+  - العدّاد؛
+  - رفض سطر بنكك بلا جنيه أو برقم مختلف؛
+  - رفض تكرار رقم بنكك، وثباته مع الاسترداد، وإفراجه بالإلغاء؛
+  - رفض تعديل إيصال معتمد أو حذفه، وتجميد الملغى؛
+  - رفض تعديل حركة صندوق أو حذفها؛
+  - رفض النقد في اليوم المقفل وما قبله، مع قبول التحويل؛
+  - القيد الحسابي للإقفال، وإعادة فتح مرة واحدة ثم قبول النقد في اليوم المُعاد فتحه؛
+  - رفض `TRUNCATE`/`DELETE` لمستخدم التطبيق؛
+  - رفض `TRUNCATE` للمالك؛
+  - دافع واحد لكل طالب.
+- **لم يُختبر هنا:** التزامن الفعلي بين معاملتين (يُختبر في B2 باتصالين متوازيين).
+
+## 16. النسخ لمشروع المنصة لاحقاً
+
+- يُنسخ المخطط بلا بيانات (DEC-018). لا شيء فيه يفترض أن المدرسة ستبقى واحدة إلا `school_settings.singleton` و`school_counters`، وكلاهما معزول في جدول.
+- لا أبني لذلك الآن شيئاً: لا `school_id`، ولا RLS، ولا مخطط لكل مدرسة.
