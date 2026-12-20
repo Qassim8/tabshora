@@ -67,6 +67,11 @@ const Dashboard = () => {
   // Who reads reports sees the management home (collected, arrears, each
   // branch's cash, oversight); the rest see the day card (DEC-031).
   const management = usePermission("view", "reports") && feesOn;
+  // The collector who also reads reports keeps the day card first: the
+  // management home is for the oversight holders (DEC-032).
+  const oversight = usePermission("view", "oversight");
+  const closer = usePermission("close", "cashboxes");
+  const dayCard = !management || (!oversight && closer);
   const { isVisible } = useCurrencyVisibility();
 
   const statsOf = (d: DashboardSummary): StatDef[] => [
@@ -113,7 +118,8 @@ const Dashboard = () => {
       <SetupChecklistCard />
       {hasYear && feesOn && canFees && <FamilySearch />}
       <QuickActionsBar />
-      {management ? <OwnerHome /> : <DayCard />}
+      {dayCard && <DayCard />}
+      {management && <OwnerHome />}
       {hasYear && (
         <QueryState query={dashboard}>
           {(d) => {

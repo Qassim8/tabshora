@@ -203,10 +203,14 @@ describe("who may see what", () => {
     );
   });
 
-  it("the collector has no reports, and the oversight reports are for the owner and the accountant", async () => {
+  it("the finance clerk reads the financial reports of their branch, and the oversight reports stay with the owner and the accountant (DEC-032)", async () => {
     as("financeAffairs");
-    expect((await rejection(svc.reports.periodReport({ branchId: null, ...range() }))).code).toBe("forbidden");
+    const mine = await svc.reports.periodReport({ branchId: null, ...range() });
+    expect(mine.collection.rows.map((r) => r.branchId)).toEqual([ryd()]);
     expect((await rejection(svc.reports.oversight({ branchId: null, userId: null, ...range() }))).code).toBe("forbidden");
+    expect((await rejection(svc.reports.discounts({ branchId: null, userId: null, ...range() }))).code).toBe("forbidden");
+    as("studentAffairs");
+    expect((await rejection(svc.reports.periodReport({ branchId: null, ...range() }))).code).toBe("forbidden");
     as("branchManager");
     expect((await rejection(svc.reports.discounts({ branchId: null, userId: null, ...range() }))).code).toBe("forbidden");
     as("accountant");
@@ -382,8 +386,12 @@ describe("the owner's home", () => {
     expect((await svc.reports.ownerHome({ branchId: null })).events.length).toBeLessThanOrEqual(5);
   });
 
-  it("is refused to the collector", async () => {
-    as("financeAffairs");
+  it("is refused to those without reports, and shows the finance clerk no oversight events", async () => {
+    as("studentAffairs");
     expect((await rejection(svc.reports.ownerHome({ branchId: null }))).code).toBe("forbidden");
+    as("financeAffairs");
+    const h = await svc.reports.ownerHome({ branchId: null });
+    expect(h.cash.map((c) => c.branchId)).toEqual([ryd()]);
+    expect(h.events).toEqual([]);
   });
 });

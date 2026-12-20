@@ -86,6 +86,12 @@ export type AppRoute = {
    */
   navPermission?: RoutePermission;
   /**
+   * Leaves the sidebar when keeping it would push the menu past the flat
+   * limit (DEC-032): the page stays reachable from the page that leads to
+   * it, and the owner's longer, grouped menu keeps it.
+   */
+  foldable?: boolean;
+  /**
    * Rarely used setup: the settings index folds it under «متقدم» (DEC-032).
    */
   advanced?: boolean;
@@ -311,6 +317,7 @@ export const appRoutes: readonly AppRoute[] = [
     icon: ReceiptIcon,
     group: "finance",
     permission: view("payments"),
+    foldable: true,
     status: "ready",
     page: () => import("@/features/payments/pages/PaymentsPage"),
   },

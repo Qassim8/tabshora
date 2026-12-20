@@ -158,7 +158,7 @@ describe("<SidebarNav> per user", () => {
     ).toBeInTheDocument();
   });
 
-  it("gives المسؤول المالي وشؤون الطلاب five plain links, no group titles", async () => {
+  it("gives المسؤول المالي وشؤون الطلاب six plain links, no group titles", async () => {
     renderAs(seed.users.financeAffairs);
     await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
     const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
@@ -166,7 +166,14 @@ describe("<SidebarNav> per user", () => {
       within(nav)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["الرئيسية", "تحصيل الرسوم", "الإيصالات", "الصندوق", "الطلاب"]);
+    ).toEqual([
+      "الرئيسية",
+      "تحصيل الرسوم",
+      "الإيصالات",
+      "الصندوق",
+      "الطلاب",
+      "التقارير",
+    ]);
     expect(within(nav).queryByRole("heading")).not.toBeInTheDocument();
   });
 });
@@ -227,12 +234,24 @@ describe("each role's menu stays small (DEC-031)", () => {
     expect(list).not.toContain("school-settings");
   });
 
-  it("the collectors have neither reports nor users", () => {
+  it("the collectors have no users page, and only the finance clerk has reports", () => {
     for (const who of ["financeAffairs", "studentAffairs", "teacher"] as const) {
       const list = menuOf(who);
-      expect(list).not.toContain("reports");
       expect(list).not.toContain("users");
-      expect(list.length).toBeLessThanOrEqual(5);
+      expect(list.includes("reports")).toBe(who === "financeAffairs");
+      expect(list.length).toBeLessThanOrEqual(6);
     }
+  });
+
+  it("folds a foldable page out of a menu that is one too long, only when that is enough", () => {
+    const grants = [grant("fees"), grant("payments"), grant("students"), grant("cashboxes"), grant("reports")];
+    const full = ids(navSections(grants, { folded: true }));
+    expect(full).toContain("payments");
+    const more = [...grants, grant("academic")];
+    expect(ids(navSections(more, { folded: true })).length).toBeGreaterThanOrEqual(
+      ids(navSections(more)).length - 1,
+    );
+    // Not asked to fold: the page stays.
+    expect(ids(navSections(more))).toContain("payments");
   });
 });

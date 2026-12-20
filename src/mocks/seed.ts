@@ -301,9 +301,11 @@ const ROLE_DEFS: RoleDef[] = [
       ["payments", ["view", "create", "approve", "cancel"]],
       // Records and edits own expenses while the day is open; closes the
       // day and reopens the last one (DEC-030). No categories, no
-      // cancelling after closing, no reports.
+      // cancelling after closing. The financial reports (collected against
+      // due, expenses, net cash) but not the oversight ones (DEC-032).
       ["expenses", ["view", "create", "update"]],
       ["cashboxes", ["view", "close"]],
+      ["reports", ["view", "export"]],
     ],
   },
   {

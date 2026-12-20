@@ -22,7 +22,11 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const { enabled } = useEnabledModules();
   const { single } = useBranchMode();
   const sections = navBlocks(
-    navSections(useGrants(), { modules: enabled, singleBranch: single }),
+    navSections(useGrants(), {
+      modules: enabled,
+      singleBranch: single,
+      folded: true,
+    }),
   );
 
   return (

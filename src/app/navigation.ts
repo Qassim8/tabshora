@@ -76,6 +76,11 @@ export function navSections(
     modules?: ModuleSet;
     /** The school has one active branch: branch-only pages leave the menu. */
     singleBranch?: boolean;
+    /**
+     * The sidebar: when the menu would pass the flat limit, `foldable` pages
+     * leave it if that brings it back within the limit.
+     */
+    folded?: boolean;
   } = {},
 ): NavSection[] {
   const {
@@ -83,6 +88,7 @@ export function navSections(
     routes = appRoutes,
     modules,
     singleBranch = false,
+    folded = false,
   } = options;
   const visible = activeRoutes(routes, includePlanned).filter(
     (r) =>
@@ -93,11 +99,16 @@ export function navSections(
       (r.navPermission === undefined ||
         can(grants, r.navPermission.action, r.navPermission.resource)),
   );
-  return navGroups
-    .map((g) => ({
-      id: g.id,
-      label: g.label,
-      items: visible.filter((r) => r.group === g.id),
-    }))
-    .filter((s) => s.items.length > 0);
+  const build = (routes: readonly AppRoute[]): NavSection[] =>
+    navGroups
+      .map((g) => ({
+        id: g.id,
+        label: g.label,
+        items: routes.filter((r) => r.group === g.id),
+      }))
+      .filter((s) => s.items.length > 0);
+  const all = build(visible);
+  if (!folded || visible.length <= FLAT_NAV_MAX) return all;
+  const slim = visible.filter((r) => !r.foldable);
+  return slim.length <= FLAT_NAV_MAX ? build(slim) : all;
 }
