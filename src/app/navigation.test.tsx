@@ -32,6 +32,14 @@ describe("navSections", () => {
     ]);
   });
 
+  it("drops the branch-only pages for a school with one branch, and keeps them otherwise", () => {
+    const grants = [grant("branches"), { ...grant("branches"), action: "update" as const }];
+    expect(ids(navSections(grants))).toContain("branches");
+    expect(ids(navSections(grants, { singleBranch: true }))).not.toContain(
+      "branches",
+    );
+  });
+
   it("adds the pages a grant opens, in the §15 group order", () => {
     const sections = navSections([grant("students"), grant("fees")], {
       includePlanned: false,

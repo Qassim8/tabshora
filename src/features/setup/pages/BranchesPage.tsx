@@ -52,7 +52,7 @@ export default function BranchesPage() {
         createAction={
           canCreate
             ? {
-                label: "فرع جديد",
+                label: "إضافة فرع",
                 onClick: () => setEditing({ branch: null }),
                 schoolWide: true,
               }

@@ -5,30 +5,37 @@ import {
 } from "@/shared/modules";
 import { buildSeed, type Seed } from "./seed";
 import { buildEmptySeed } from "./seedEmpty";
+import { buildDemoSeed } from "./seedDemo";
 import type { MockDb } from "./types";
 
-/** Which data the session starts from (development switch). */
-export type Dataset = "demo" | "empty";
+/**
+ * Which data the session starts from (development switch): "demo" is the
+ * preview school (one branch, DEC-032), "full" the multi-branch school the
+ * tests are written against, "empty" a new school.
+ */
+export type Dataset = "demo" | "full" | "empty";
 
 const DATASET_KEY = "tabshora.dataset";
 
 /** Development only: the chosen dataset survives a reload. */
 export function storedDataset(): Dataset {
+  // Tests build their own data with resetDb(); the app opens on the preview.
+  const fallback: Dataset = import.meta.env.MODE === "test" ? "full" : "demo";
   try {
-    return import.meta.env.DEV &&
-      globalThis.localStorage?.getItem(DATASET_KEY) === "empty"
-      ? "empty"
-      : "demo";
+    if (!import.meta.env.DEV) return fallback;
+    const v = globalThis.localStorage?.getItem(DATASET_KEY);
+    return v === "empty" || v === "full" || v === "demo" ? v : fallback;
   } catch {
-    return "demo";
+    return fallback;
   }
 }
 
 let current: Seed | null = null;
 let empty: MockDb | null = null;
+let preview: MockDb | null = null;
 const dataset: Dataset = storedDataset();
 
-/** The demo seed (users and scenarios for tests and the demo switcher). */
+/** The multi-branch seed (users and scenarios for tests and the switcher). */
 export function getSeed(): Seed {
   current ??= buildSeed();
   return current;
@@ -37,6 +44,7 @@ export function getSeed(): Seed {
 /** The session's in-memory database: built lazily, gone on page reload. */
 export const getDb = (): MockDb => {
   if (dataset === "empty") return (empty ??= buildEmptySeed().db);
+  if (dataset === "demo") return (preview ??= buildDemoSeed().db);
   return getSeed().db;
 };
 

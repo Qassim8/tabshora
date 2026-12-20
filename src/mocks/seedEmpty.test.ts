@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as S from "@/shared/schemas";
 import { can, grantsFor } from "@/shared/permissions";
-import { buildEmptySeed } from "./seedEmpty";
+import { buildEmptySeed, MAIN_BRANCH } from "./seedEmpty";
 import { setupFacts } from "./ops/setup";
 
 describe("the empty school", () => {
@@ -11,8 +11,9 @@ describe("the empty school", () => {
     expect(S.SchoolSettings.safeParse(db.school).success).toBe(true);
     expect(db.users).toHaveLength(1);
     expect(db.users[0]?.id).toBe(ownerId);
+    // The one branch «الرئيسي» is made with the school (DEC-032).
+    expect(db.branches.map((b) => b.name)).toEqual([MAIN_BRANCH.name]);
     for (const t of [
-      "branches",
       "academicYears",
       "stages",
       "grades",
@@ -38,7 +39,7 @@ describe("the empty school", () => {
   it("reports every setup step as undone", () => {
     expect(setupFacts(db)).toEqual({
       schoolProfileDone: false,
-      activeBranches: 0,
+      activeBranches: 1,
       currentYearId: null,
       grades: 0,
       sections: 0,

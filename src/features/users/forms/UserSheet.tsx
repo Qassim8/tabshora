@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { branchModeOf } from "@/hooks/useBranchMode";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -63,6 +65,14 @@ export function UserSheet({
   const activeBranches = (branches.data ?? []).filter(
     (b) => b.archivedAt === null,
   );
+  // One branch only: the branch field is hidden and a new user is filled in.
+  const { only } = branchModeOf(branches.data);
+  const onlyId = only?.id ?? null;
+  useEffect(() => {
+    if (onlyId && user === null && !allBranches && branchIds.length === 0) {
+      form.setValue("branchIds", [onlyId], { shouldValidate: true });
+    }
+  }, [onlyId, user, allBranches, branchIds.length, form]);
 
   return (
     <FormSheet
@@ -139,6 +149,7 @@ export function UserSheet({
       />
 
       {roleKey !== "" &&
+        onlyId === null &&
         (owner ? (
           <p className="text-small text-muted-foreground">
             المالك يرى كل الفروع.

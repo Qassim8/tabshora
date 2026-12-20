@@ -186,7 +186,7 @@ export function OwnerHome() {
           })}
 
           {cashOn && h.cash.length > 0 && (
-            <PageSection title="نقدية الفروع">
+            <PageSection title={h.cash.length > 1 ? "نقدية الفروع" : "صندوق المدرسة"}>
               <ul className="grid gap-1">
                 {h.cash.map((b) => (
                   <CashRow key={b.cashboxId} b={b} several={h.cash.length > 1} />

@@ -12,6 +12,7 @@ import {
   useMe,
 } from "@/hooks/queries";
 import { QueryState } from "@/components/ui/query-state";
+import { branchModeOf } from "@/hooks/useBranchMode";
 
 const isMock = dataSource === "mock";
 
@@ -65,6 +66,13 @@ export function AppContextGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!branches.data || !me.data) return;
+    // One branch: it is the context, even for those who see the whole school
+    // (DEC-032), so what needs a branch (registering, collecting) just works.
+    const { only } = branchModeOf(branches.data);
+    if (only) {
+      if (branch !== only.id) setBranch(only.id);
+      return;
+    }
     const schoolWide = hasSchoolScope(me.data.grants);
     const valid =
       branch === ALL_BRANCHES

@@ -74,12 +74,20 @@ export function navSections(
     routes?: readonly AppRoute[];
     /** Switched-on modules; routes of other modules are dropped. */
     modules?: ModuleSet;
+    /** The school has one active branch: branch-only pages leave the menu. */
+    singleBranch?: boolean;
   } = {},
 ): NavSection[] {
-  const { includePlanned = false, routes = appRoutes, modules } = options;
+  const {
+    includePlanned = false,
+    routes = appRoutes,
+    modules,
+    singleBranch = false,
+  } = options;
   const visible = activeRoutes(routes, includePlanned).filter(
     (r) =>
       r.inNav !== false &&
+      !(singleBranch && r.multiBranchOnly) &&
       routeEnabled(r, modules) &&
       canOpen(r, grants) &&
       (r.navPermission === undefined ||

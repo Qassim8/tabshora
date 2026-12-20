@@ -85,6 +85,15 @@ export type AppRoute = {
    * (DEC-028); anyone with `permission` may still open them.
    */
   navPermission?: RoutePermission;
+  /**
+   * Rarely used setup: the settings index folds it under «متقدم» (DEC-032).
+   */
+  advanced?: boolean;
+  /**
+   * Meaningless for a school with one active branch: out of the menu then
+   * (the page still opens by address; DEC-032).
+   */
+  multiBranchOnly?: boolean;
   /** planned: shown in development only, as an "under construction" page. */
   status: "ready" | "planned";
   /** false for detail pages reached from a list (/students/:id). */
@@ -447,6 +456,8 @@ export const appRoutes: readonly AppRoute[] = [
     group: "settings",
     permission: view("branches"),
     navPermission: { resource: "branches", action: "update" },
+    advanced: true,
+    multiBranchOnly: true,
     status: "ready",
     contextFree: true,
     page: () => import("@/features/setup/pages/BranchesPage"),

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { hasSchoolScope } from "@/shared/permissions";
 import { useAcademicYears, useBranches, useMe } from "@/hooks/queries";
+import { useBranchMode } from "@/hooks/useBranchMode";
 import { ALL_BRANCHES, useAppContext } from "@/stores/appContext";
 import { runDiscardingChanges } from "@/stores/unsavedChanges";
 import {
@@ -37,6 +38,7 @@ export function ContextBar({ onOpenSearch }: { onOpenSearch: () => void }) {
   const branches = useBranches();
   const years = useAcademicYears();
   const me = useMe();
+  const { single } = useBranchMode();
   const schoolWide = me.data ? hasSchoolScope(me.data.grants) : false;
   const year = years.data?.find((y) => y.id === academicYearId);
   const archived = Boolean(year?.archivedAt);
@@ -62,30 +64,36 @@ export function ContextBar({ onOpenSearch }: { onOpenSearch: () => void }) {
           <MenuIcon className="size-5" />
         </button>
 
-        <div className="order-last grid w-full grid-cols-2 gap-2 sm:order-none sm:flex sm:w-auto sm:items-center">
-          <Select
-            value={branch ?? undefined}
-            onValueChange={(v) => runDiscardingChanges(() => setBranch(v))}
-            disabled={!branches.data}
-          >
-            <SelectTrigger
-              aria-label="الفرع"
-              className={cn("w-full min-w-0 sm:w-52", barControl)}
+        <div className={cn(
+            "order-last grid w-full gap-2 sm:order-none sm:flex sm:w-auto sm:items-center",
+            single ? "grid-cols-1" : "grid-cols-2",
+          )}>
+          {!single && (
+            <Select
+              value={branch ?? undefined}
+              onValueChange={(v) => runDiscardingChanges(() => setBranch(v))}
+              disabled={!branches.data}
             >
-              <Building2Icon aria-hidden />
-              <SelectValue placeholder="الفرع" />
-            </SelectTrigger>
-            <SelectContent>
-              {schoolWide && (
-                <SelectItem value={ALL_BRANCHES}>كل الفروع</SelectItem>
-              )}
-              {branches.data?.map((b) => (
-                <SelectItem key={b.id} value={b.id}>
-                  {b.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                aria-label="الفرع"
+                className={cn("w-full min-w-0 sm:w-52", barControl)}
+              >
+                <Building2Icon aria-hidden />
+                <SelectValue placeholder="الفرع" />
+              </SelectTrigger>
+              <SelectContent>
+                {schoolWide && (
+                  <SelectItem value={ALL_BRANCHES}>كل الفروع</SelectItem>
+                )}
+                {branches.data?.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+          )}
 
           <Select
             value={academicYearId ?? undefined}

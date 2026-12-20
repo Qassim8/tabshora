@@ -13,6 +13,10 @@ import { createRng } from "./rng";
 import { demoCurrencies, emptyTables, seedRoles, SEED } from "./seed";
 import { DEFAULT_EXPENSE_CATEGORIES } from "@/shared/schemas";
 import type { MockDb } from "./types";
+import { createBranch } from "./ops/setup";
+
+/** The branch every new school starts with (DEC-032). */
+export const MAIN_BRANCH = { name: "الرئيسي", code: "MAIN" } as const;
 
 export type EmptySeed = { db: MockDb; ownerId: Id };
 
@@ -70,6 +74,22 @@ export function buildEmptySeed(): EmptySeed {
     scopeId: null,
     ...audit,
   });
+  // A new school starts with its one branch, «الرئيسي» (DEC-032): the owner
+  // never has to create it, and a school that stays single never sees branches.
+  createBranch(
+    { db, actorId: ownerId, now: WHEN, today: "2026-12-04", newId },
+    {
+      name: MAIN_BRANCH.name,
+      code: MAIN_BRANCH.code,
+      address: null,
+      phone: null,
+      managerEmployeeId: null,
+      genderPolicy: "mixed",
+      timezone: null,
+      defaultCountryCode: null,
+      operatingCurrency: null,
+    },
+  );
   // A new school starts with the default expense categories (DEC-030).
   for (const name of DEFAULT_EXPENSE_CATEGORIES)
     db.expenseCategories.push({

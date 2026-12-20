@@ -10,8 +10,10 @@ import type { DiscountReport, OversightReport } from "@/shared/schemas";
 import {
   discountTables,
   oversightTables,
+  withoutBranchColumn,
   type ReportTable,
 } from "../lib/reportTables";
+import { useBranchMode } from "@/hooks/useBranchMode";
 import { ReportOutputSheet } from "./ReportOutputSheet";
 import { ReportSection } from "./ReportSection";
 import { ReportTableView } from "./ReportTableView";
@@ -82,6 +84,8 @@ const oversightMessage = (r: OversightReport) => {
 export function OversightReports({ range }: { range: Range | null }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [output, setOutput] = useState<Which | null>(null);
+  const { single } = useBranchMode();
+  const shown = (t: ReportTable[]) => (single ? withoutBranchColumn(t) : t);
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const discounts = useDiscountReport(range, userId);
   const oversight = useOversightReport(range, userId);
@@ -115,7 +119,7 @@ export function OversightReports({ range }: { range: Range | null }) {
 
       <QueryState query={discounts}>
         {(r) => {
-          const tables = discountTables(r);
+          const tables = shown(discountTables(r));
           return (
             <ReportSection
               title={TITLES.discounts.title}
@@ -149,7 +153,7 @@ export function OversightReports({ range }: { range: Range | null }) {
 
       <QueryState query={oversight}>
         {(r) => {
-          const tables: ReportTable[] = oversightTables(r);
+          const tables: ReportTable[] = shown(oversightTables(r));
           return (
             <ReportSection
               title={TITLES.oversight.title}

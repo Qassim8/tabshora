@@ -37,15 +37,6 @@ export const setupSteps: readonly SetupStep[] = [
     isDone: (f) => f.schoolProfileDone,
   },
   {
-    id: "branches",
-    title: "الفروع",
-    description: "أضف فرعاً واحداً على الأقل برمزه وسياسة الجنس فيه.",
-    href: "/settings/branches",
-    permission: { resource: "branches", action: "create" },
-    module: "core",
-    isDone: (f) => f.activeBranches > 0,
-  },
-  {
     id: "year",
     title: "العام الدراسي الحالي",
     description: "أنشئ العام الدراسي بتاريخيه، وفترات الدراسة إن أردت.",

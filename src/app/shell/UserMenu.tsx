@@ -172,8 +172,8 @@ function DevModulesSwitch() {
 }
 
 /**
- * Development + mock data only: the full demo data or a brand-new empty
- * school (to try the setup from scratch). Reloads, since the mock database is
+ * Development + mock data only: the preview school, the full multi-branch
+ * data or a brand-new empty school (to try the setup from scratch). Reloads, since the mock database is
  * built once per page load.
  */
 function DevDatasetSwitch() {
@@ -189,12 +189,16 @@ function DevDatasetSwitch() {
           value={current}
           onValueChange={(v) =>
             runDiscardingChanges(() => {
-              if (v === "demo" || v === "empty") switchDataset(v);
+              if (v === "demo" || v === "full" || v === "empty")
+                switchDataset(v);
             })
           }
         >
           <DropdownMenuRadioItem value="demo">
-            بيانات تجريبية كاملة
+            مدرسة المعاينة (فرع واحد)
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="full">
+            بيانات كاملة متعددة الفروع
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="empty">
             مدرسة جديدة فارغة

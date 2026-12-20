@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { QueryState } from "@/components/ui/query-state";
 import { useModule } from "@/hooks/useModule";
+import { useBranchMode } from "@/hooks/useBranchMode";
 import { usePeriodReport } from "@/hooks/queries";
 import { CASH_NET_NOTE } from "@/shared/reports";
 import type { PeriodReport } from "@/shared/schemas";
@@ -9,6 +10,7 @@ import {
   expenseTables,
   netTables,
   summaryMessage,
+  withoutBranchColumn,
   type ReportTable,
 } from "../lib/reportTables";
 import { ReportOutputSheet } from "./ReportOutputSheet";
@@ -24,7 +26,7 @@ const TITLES: Record<Kind, { title: string; file: string }> = {
   net: { title: "صافي الربح على أساس نقدي", file: "تقرير-الصافي-النقدي" },
 };
 
-const tablesOf = (kind: Kind, r: PeriodReport): ReportTable[] =>
+const rawTablesOf = (kind: Kind, r: PeriodReport): ReportTable[] =>
   kind === "collection"
     ? collectionTables(r)
     : kind === "expenses"
@@ -39,6 +41,9 @@ export function PeriodReports({ range }: { range: Range | null }) {
   const cashOn = useModule("cash");
   const report = usePeriodReport(range);
   const [output, setOutput] = useState<Kind | null>(null);
+  const { single } = useBranchMode();
+  const tablesOf = (kind: Kind, r: PeriodReport) =>
+    single ? withoutBranchColumn(rawTablesOf(kind, r)) : rawTablesOf(kind, r);
 
   return (
     <QueryState query={report}>

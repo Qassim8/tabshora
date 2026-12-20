@@ -64,3 +64,20 @@ describe("the context gate with a stored user that no longer matches (DEC-031)",
     expect(useAppContext.getState().currentUserId).toBe(seed.users.accountant);
   });
 });
+
+describe("a school with one active branch (DEC-032)", () => {
+  it("pins the context to that branch, even for the school-wide owner", async () => {
+    const [keep, ...rest] = seed.db.branches;
+    for (const b of rest) b.archivedAt = "2026-01-01T00:00:00+00:00";
+    useAppContext.setState({
+      currentUserId: seed.users.owner,
+      branch: "all",
+      academicYearId: null,
+    });
+    renderGate();
+    await waitFor(() => expect(screen.getByText("الصفحة")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(useAppContext.getState().branch).toBe(keep?.id),
+    );
+  });
+});

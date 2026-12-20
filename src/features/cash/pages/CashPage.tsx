@@ -1,3 +1,4 @@
+import { useBranchMode } from "@/hooks/useBranchMode";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -53,6 +54,7 @@ export default function CashPage() {
   const date = dateParam.success ? dateParam.data : null;
   const day = useCashDay(boxId, date);
 
+  const { single } = useBranchMode();
   const set = (patch: Record<string, string | null>) =>
     setParams(
       (prev) => {
@@ -70,7 +72,7 @@ export default function CashPage() {
     <PageContainer>
       <PageHeader
         title="الصندوق"
-        description="نقد اليوم في صندوق الفرع: ما دخل وما خرج، ثم إقفال اليوم بالمبلغ المعدود."
+        description={`نقد اليوم في ${single ? "صندوق المدرسة" : "صندوق الفرع"}: ما دخل وما خرج، ثم إقفال اليوم بالمبلغ المعدود.`}
       />
       <QueryState
         query={overview}

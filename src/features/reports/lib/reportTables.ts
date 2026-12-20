@@ -291,3 +291,25 @@ export function summaryMessage(
   }
   return lines.join("\n");
 }
+
+/* ---------- one-branch school (DEC-032) ---------- */
+
+export const BRANCH_HEADER = "الفرع";
+
+/**
+ * A school with one active branch has no use for the «الفرع» column: every
+ * row would name the same branch. The tables drop it; the data is untouched.
+ */
+export function withoutBranchColumn(tables: ReportTable[]): ReportTable[] {
+  return tables.map((t) => {
+    const at = t.headers.indexOf(BRANCH_HEADER);
+    if (at === -1) return t;
+    const drop = <T,>(xs: readonly T[]) => xs.filter((_, i) => i !== at);
+    return {
+      ...t,
+      headers: drop(t.headers),
+      numeric: drop(t.numeric),
+      rows: t.rows.map((r) => ({ ...r, cells: drop(r.cells) })),
+    };
+  });
+}

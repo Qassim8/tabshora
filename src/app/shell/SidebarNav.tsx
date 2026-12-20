@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useEnabledModules } from "@/hooks/useModule";
+import { useBranchMode } from "@/hooks/useBranchMode";
 import { navBlocks, navSections } from "../navigation";
 
 type SidebarNavProps = {
@@ -19,7 +20,10 @@ type SidebarNavProps = {
 /** Grouped links the current user may open (§15). */
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const { enabled } = useEnabledModules();
-  const sections = navBlocks(navSections(useGrants(), { modules: enabled }));
+  const { single } = useBranchMode();
+  const sections = navBlocks(
+    navSections(useGrants(), { modules: enabled, singleBranch: single }),
+  );
 
   return (
     <nav aria-label="القائمة الرئيسية" className="grid gap-5 py-4">

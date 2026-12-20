@@ -8,6 +8,7 @@ import {
   expenseTables,
   netTables,
   summaryMessage,
+  withoutBranchColumn,
 } from "./reportTables";
 
 const context: ReportContext = {
@@ -170,3 +171,21 @@ describe("the owner's cash warnings", () => {
     ]);
   });
 });
+
+describe("withoutBranchColumn (one-branch school)", () => {
+  it("drops the branch column from every row and keeps the rest aligned", () => {
+    const [sar] = withoutBranchColumn(
+      collectionTables({ ...report, collection: { ...report.collection, rows: report.collection.rows.filter((r) => r.currency === "SAR") } }),
+    );
+    expect(sar?.headers).not.toContain("الفرع");
+    expect(sar?.headers).toHaveLength(sar?.numeric.length ?? -1);
+    for (const r of sar?.rows ?? [])
+      expect(r.cells).toHaveLength(sar?.headers.length ?? -1);
+  });
+
+  it("leaves a table without it as it was", () => {
+    const [t] = expenseTables(report);
+    expect(withoutBranchColumn([t as NonNullable<typeof t>])[0]).toBe(t);
+  });
+});
+

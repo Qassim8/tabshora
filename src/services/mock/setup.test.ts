@@ -253,8 +253,8 @@ describe("branches", () => {
 
   it("the last active branch cannot be archived", async () => {
     empty();
-    const b = await svc.school.createBranch(branchInput());
-    expect(await messageOf(svc.school.archiveBranch(b.id))).toContain(
+    const [main] = await svc.school.listAllBranches();
+    expect(await messageOf(svc.school.archiveBranch(main?.id ?? ""))).toContain(
       "آخر فرع",
     );
   });
@@ -612,7 +612,7 @@ describe("setup facts", () => {
     let f = await svc.school.getSetupFacts();
     expect(f).toMatchObject({
       schoolProfileDone: false,
-      activeBranches: 0,
+      activeBranches: 1,
       currentYearId: null,
       grades: 0,
       sections: 0,
@@ -625,7 +625,7 @@ describe("setup facts", () => {
     expect(f.schoolProfileDone).toBe(true);
 
     const branch = await svc.school.createBranch(branchInput());
-    expect((await svc.school.getSetupFacts()).activeBranches).toBe(1);
+    expect((await svc.school.getSetupFacts()).activeBranches).toBe(2);
 
     await svc.academic.createYear(yearInput());
     f = await svc.school.getSetupFacts();

@@ -30,11 +30,11 @@ describe("setupProgress", () => {
   it("starts at the first step and advances with each fact", () => {
     const states = (f: SetupFacts) =>
       setupProgress(f, owner, ["core"]).items.map((i) => i.state);
-    expect(states(none)).toEqual(["next", "todo", "todo", "todo", "todo"]);
+    expect(states(none)).toEqual(["next", "todo", "todo", "todo"]);
     const a = { ...none, schoolProfileDone: true };
-    expect(states(a)).toEqual(["done", "next", "todo", "todo", "todo"]);
-    const b = { ...a, activeBranches: 1, currentYearId: "y" };
-    expect(states(b)).toEqual(["done", "done", "done", "next", "todo"]);
+    expect(states(a)).toEqual(["done", "next", "todo", "todo"]);
+    const b = { ...a, currentYearId: "y" };
+    expect(states(b)).toEqual(["done", "done", "next", "todo"]);
     const c = { ...b, grades: 12, sections: 3 };
     const p = setupProgress(c, owner, ["core"]);
     expect(p.complete).toBe(true);
@@ -46,7 +46,6 @@ describe("setupProgress", () => {
     const p = setupProgress({ ...none, grades: 5 }, owner, ["core"]);
     expect(p.items.map((i) => i.state)).toEqual([
       "next",
-      "todo",
       "todo",
       "done",
       "todo",
@@ -69,9 +68,9 @@ describe("setupProgress", () => {
   });
 
   it("follows the modules: a step of an off module is not counted", () => {
-    expect(setupProgress(none, owner, ["core"]).total).toBe(5);
+    expect(setupProgress(none, owner, ["core"]).total).toBe(4);
     const withFees = setupProgress(none, owner, ["core", "fees"]);
-    expect(withFees.total).toBe(6);
+    expect(withFees.total).toBe(5);
     expect(withFees.items.at(-1)?.step.id).toBe("price-list");
     const priced = setupProgress({ ...none, pricesThisYear: 3 }, owner, [
       "core",

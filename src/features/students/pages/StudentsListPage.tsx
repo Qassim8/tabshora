@@ -20,6 +20,7 @@ import { QueryState } from "@/components/ui/query-state";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useBranches, useStudents } from "@/hooks/queries";
+import { useBranchMode } from "@/hooks/useBranchMode";
 import type { StudentListItem } from "@/shared/schemas";
 import { toBranchFilter, useAppContext } from "@/stores/appContext";
 import { PayerLink } from "../components/PayerLink";
@@ -57,7 +58,9 @@ export default function StudentsListPage() {
   const identityOn = useModule("identity");
   const platformsOn = useModule("platforms");
   const [exportOpen, setExportOpen] = useState(false);
-  const allBranches = useAppContext((s) => toBranchFilter(s.branch) === null);
+  const { showBranch } = useBranchMode();
+  const allBranches =
+    useAppContext((s) => toBranchFilter(s.branch) === null) && showBranch;
   const branches = useBranches();
   const branchName = (id: string | null) =>
     branches.data?.find((b) => b.id === id)?.name ?? "—";

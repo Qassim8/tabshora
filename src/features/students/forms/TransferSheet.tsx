@@ -1,3 +1,4 @@
+import { useBranchMode } from "@/hooks/useBranchMode";
 import { useMemo, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -128,6 +129,7 @@ function TransferFlow({
   );
   const grants = useGrants();
   const branches = useBranches();
+  const { single } = useBranchMode();
   const feesOn = useModule("fees");
   const canSeeFees =
     usePermission("view", "fees", { branchId: enrollment.branchId }) && feesOn;
@@ -249,44 +251,46 @@ function TransferFlow({
       >
         {step === "details" ? (
           <Form id={FORM_ID} form={form} onSubmit={next} className="gap-6">
-            <FormField
-              control={form.control}
-              name="kind"
-              label="نوع النقل"
-              render={({ field, a11y }) => (
-                <RadioGroup
-                  {...a11y}
-                  value={field.value}
-                  onValueChange={(v) => {
-                    field.onChange(v);
-                    form.setValue(
-                      "branchId",
-                      v === "section"
-                        ? enrollment.branchId
-                        : (targetBranches[0]?.id ?? ""),
-                    );
-                    form.setValue("sectionId", "");
-                  }}
-                  className="grid gap-3 sm:grid-cols-2"
-                >
-                  <KindOption
-                    value="section"
-                    title="بين الشعب"
-                    text={`داخل ${enrollment.branchName}`}
-                  />
-                  <KindOption
-                    value="branch"
-                    title="إلى فرع آخر"
-                    text={
-                      targetBranches.length === 0
-                        ? "لا يوجد فرع آخر ضمن صلاحياتك"
-                        : "ينتقل سجل الطالب إلى الفرع الجديد"
-                    }
-                    disabled={targetBranches.length === 0}
-                  />
-                </RadioGroup>
-              )}
-            />
+            {!single && (
+              <FormField
+                control={form.control}
+                name="kind"
+                label="نوع النقل"
+                render={({ field, a11y }) => (
+                  <RadioGroup
+                    {...a11y}
+                    value={field.value}
+                    onValueChange={(v) => {
+                      field.onChange(v);
+                      form.setValue(
+                        "branchId",
+                        v === "section"
+                          ? enrollment.branchId
+                          : (targetBranches[0]?.id ?? ""),
+                      );
+                      form.setValue("sectionId", "");
+                    }}
+                    className="grid gap-3 sm:grid-cols-2"
+                  >
+                    <KindOption
+                      value="section"
+                      title="بين الشعب"
+                      text={`داخل ${enrollment.branchName}`}
+                    />
+                    <KindOption
+                      value="branch"
+                      title="إلى فرع آخر"
+                      text={
+                        targetBranches.length === 0
+                          ? "لا يوجد فرع آخر ضمن صلاحياتك"
+                          : "ينتقل سجل الطالب إلى الفرع الجديد"
+                      }
+                      disabled={targetBranches.length === 0}
+                    />
+                  </RadioGroup>
+                )}
+              />
+            )}
             {kind === "branch" && (
               <FormField
                 control={form.control}

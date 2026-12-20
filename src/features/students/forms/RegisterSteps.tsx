@@ -27,6 +27,7 @@ import {
 import { genderLabels } from "@/shared/labels";
 import { capacityState, genderPlacementProblem } from "@/shared/placement";
 import { deriveFullName } from "@/shared/names";
+import { useBranchMode } from "@/hooks/useBranchMode";
 import { NameFields } from "./NameFields";
 import { nameValuesToParts } from "./nameValues";
 import { IdentityFields } from "./IdentityFields";
@@ -239,6 +240,7 @@ type PlacementProps = {
 };
 
 export function StepPlacement({ branch, yearName }: PlacementProps) {
+  const { single } = useBranchMode();
   const { control, setValue } = useFormContext<RegisterFormInput>();
   const [gradeId, sectionId, gender] = useWatch({
     control,
@@ -271,8 +273,9 @@ export function StepPlacement({ branch, yearName }: PlacementProps) {
   return (
     <div className="grid gap-5">
       <p className="text-small text-muted-foreground">
-        الصف في {branch?.name ?? "الفرع المحدد"}، العام {yearName}. لتسجيله في
-        فرع آخر غيّر الفرع من أعلى الصفحة.
+        {single
+          ? `الصف في العام ${yearName}.`
+          : `الصف في ${branch?.name ?? "الفرع المحدد"}، العام ${yearName}. لتسجيله في فرع آخر غيّر الفرع من أعلى الصفحة.`}
       </p>
 
       <div className="grid gap-5 sm:grid-cols-3">
