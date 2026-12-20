@@ -201,13 +201,13 @@
 | البند | القرار |
 | --- | --- |
 | النطاق | **(الفرع، العام الدراسي)**: `receipt_counters (branch_id, academic_year_id, last_value)`. |
-| العام | العام الدراسي الذي يقع فيه `received_on`، وإلا العام الحالي (منطق `yearOfDate` في `mocks/ops/receipts.ts:33`). يُحفظ في `payments.academic_year_id` عند الإنشاء ولا يتغير. |
+| العام | `receiptYearOf` في `shared/receiptNumber.ts` (DEC-039): العام الذي يقع فيه `received_on`؛ وإن وقع بين عامين فأقرب عام **سابق**؛ وإن سبق كل الأعوام فأول عام؛ ويُرفض الإيصال فقط إن لم يوجد أي عام. يُحفظ في `payments.academic_year_id` عند الإنشاء ولا يتغير. |
 | الصيغة | `RCPT-{رمز الفرع}-{YYYY-YYYY مختصراً}-{التسلسل 6 أرقام}`، مثل `RCPT-MAIN-2627-000001`. الجزء الأوسط من سنتي بداية العام ونهايته، فلا يتكرر الرقم بين الأعوام. |
 | بلا ثغرات | لا `SEQUENCE` (يحرق أرقاماً عند التراجع). داخل معاملة الاعتماد: `INSERT … ON CONFLICT DO NOTHING` ثم `UPDATE receipt_counters SET last_value = last_value + 1 WHERE … RETURNING last_value`. القفل الضمني على الصف يجعل اعتمادين متزامنين في الفرع والعام نفسيهما يتسلسلان، وإن فشلت المعاملة عاد الرقم معها. |
 | الفرادة | `payments_number_idx` و`payments_sequence_idx (branch, year, sequence_no)`. |
 | لا يُعاد الاستخدام | الإلغاء لا يمس الرقم، والحذف مرفوض. |
 
-> **فرق عن الكود الحالي:** `mocks/ops/payments.ts:312-315` يعدّ على الفرع وحده (`db.paymentSequences[branch.id]`)، والصيغة `RCPT-{code}-{seq}` بلا عام. قرار B0 (بطلب المالك) جعل النطاق (الفرع، العام)، فيلزم مواءمة الـmock (`paymentSequences` بمفتاح مركّب والصيغة الجديدة) في مهمة B2-1 (05-delivery-plan) قبل تشغيل اختبارات التطابق.
+> **وُوئم الـmock في B2-1a:** `paymentSequences` بمفتاح `branchId/academicYearId` (`counterKey`)، والصيغة من `formatReceiptNumber`، والدوال النقية في `shared/receiptNumber.ts` يستعملها الخادم نفسها. رمز العام: سنتا البداية والنهاية (`2627`)، ولعام داخل سنة ميلادية واحدة تُقرأ بداية/بداية+1.
 
 **رقم الطالب:** `school_counters('student_number')` بالطريقة نفسها، على مستوى المدرسة (DEC-014).
 
