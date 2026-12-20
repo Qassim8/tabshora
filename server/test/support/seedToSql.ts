@@ -1,0 +1,168 @@
+/**
+ * The mock's seed (MockDb) loaded into PostgreSQL, so the same scenario ids
+ * and rows exist on both sides of the parity harness (05-delivery-plan §3).
+ *
+ * Table by table: the rows are sent as JSON (keys in snake_case) and
+ * `jsonb_populate_recordset` fills the columns, so uuid, date, timestamptz,
+ * text[] and jsonb all convert in the database. A field the mock row has
+ * that the table lacks is an error, not silently dropped: each table says
+ * what it leaves out. The tables the server does not have yet are listed in
+ * `PENDING`, which shrinks with every task (a test keeps the two lists
+ * complete).
+ */
+import type pg from "pg";
+import type { MockDb } from "@/mocks/types";
+
+export type SeedLoadOptions = {
+  /** Argon2id hash given to every user (the tests know the password). */
+  passwordHash: string;
+};
+
+type Row = Record<string, unknown>;
+
+type Spec = {
+  mock: keyof MockDb;
+  table: string;
+  /** Mock fields that have no column (and why, in the comment beside them). */
+  omit?: readonly string[];
+  /** Extra columns computed from the whole database. */
+  extra?: (row: Row, db: MockDb, o: SeedLoadOptions) => Row;
+};
+
+/** In insertion order (foreign keys). `users.created_by` is deferred. */
+export const SPECS: readonly Spec[] = [
+  { mock: "currencies", table: "currencies" },
+  {
+    mock: "users",
+    table: "users",
+    extra: (row, db, o) => ({
+      password_hash: o.passwordHash,
+      must_change_password: db.mustChangePassword.includes(row.id as string),
+      password_changed_at: db.mustChangePassword.includes(row.id as string)
+        ? null
+        : row.created_at,
+    }),
+  },
+  { mock: "roles", table: "roles" },
+  { mock: "permissions", table: "permissions" },
+  { mock: "branches", table: "branches" },
+  { mock: "userRoles", table: "user_roles" },
+];
+
+/** MockDb keys with no server table yet, by the task that adds them. */
+export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
+  "B2-2": [
+    "school",
+    "branchCurrencySettings",
+    "exchangeRates",
+    "academicYears",
+    "terms",
+    "stages",
+    "grades",
+    "sections",
+    "auditLogs",
+  ],
+  "B2-3": [
+    "students",
+    "guardians",
+    "studentGuardians",
+    "enrollments",
+    "studentSensitive",
+    "studentIdentity",
+    "attachments",
+    "externalPlatforms",
+    "externalRegistrations",
+    "platformAssignments",
+    "studentSequence",
+  ],
+  "B2-4": [
+    "feeItems",
+    "familyAccounts",
+    "charges",
+    "priceListEntries",
+    "paymentSchedules",
+    "discountPresets",
+    "chargeAdjustments",
+    "discountSuggestionDismissals",
+  ],
+  "B3 (not in B2)": [
+    "payments",
+    "paymentLines",
+    "paymentAllocations",
+    "paymentRefunds",
+    "paymentSequences",
+    "cashboxes",
+    "cashMovements",
+    "expenseCategories",
+    "expenses",
+    "cashDayClosings",
+  ],
+  "deferred modules": [
+    "attendanceSessions",
+    "attendanceRecords",
+    "transportRoutes",
+    "routeStops",
+    "transportSubscriptions",
+    "employees",
+    "teacherAssignments",
+  ],
+  "folded into other tables": ["mustChangePassword"],
+};
+
+export const pendingKeys = (): Set<string> =>
+  new Set(Object.values(PENDING).flat() as string[]);
+
+const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+
+const toSnake = (row: Row): Row =>
+  Object.fromEntries(Object.entries(row).map(([k, v]) => [snake(k), v]));
+
+async function columnsOf(c: pg.Pool | pg.PoolClient, table: string) {
+  const r = await c.query<{ column_name: string }>(
+    "select column_name from information_schema.columns where table_schema = 'public' and table_name = $1",
+    [table],
+  );
+  return new Set(r.rows.map((x) => x.column_name));
+}
+
+/** Loads the seed as the database owner, in one transaction. */
+export async function seedToSql(
+  owner: pg.Pool,
+  db: MockDb,
+  o: SeedLoadOptions,
+): Promise<void> {
+  const client = await owner.connect();
+  try {
+    await client.query("begin");
+    // The base migration may have added system roles; the seed brings its own.
+    await client.query("delete from permissions");
+    await client.query("delete from roles");
+    for (const spec of SPECS) {
+      const source = db[spec.mock] as unknown as Row[];
+      if (source.length === 0) continue;
+      const cols = await columnsOf(client, spec.table);
+      const omit = new Set((spec.omit ?? []).map(snake));
+      const rows = source.map((r) => {
+        const row = { ...toSnake(r), ...(spec.extra ? spec.extra(toSnake(r), db, o) : {}) };
+        for (const k of Object.keys(row)) {
+          if (omit.has(k)) delete row[k];
+          else if (!cols.has(k))
+            throw new Error(`seedToSql: ${spec.table}.${k} has no column (mock field ${spec.mock}.${k})`);
+        }
+        return row;
+      });
+      // Only the columns the rows carry: the others take their defaults.
+      const list = [...new Set(rows.flatMap((r) => Object.keys(r)))].join(", ");
+      await client.query(
+        `insert into ${spec.table} (${list}) select ${list} from jsonb_populate_recordset(null::${spec.table}, $1::jsonb)`,
+        [JSON.stringify(rows)],
+      );
+    }
+    await client.query("commit");
+  } catch (e) {
+    await client.query("rollback");
+    throw e;
+  } finally {
+    client.release();
+  }
+}

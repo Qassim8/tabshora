@@ -325,7 +325,7 @@ export function buildSeed(): Seed {
       code,
       name,
       address,
-      phone: `011${rng.int(1000000, 9999999)}`,
+      phone: `+96611${rng.int(1000000, 9999999)}`,
       managerEmployeeId: null,
       status: "active",
       genderPolicy,

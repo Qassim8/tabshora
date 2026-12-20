@@ -51,3 +51,14 @@ npm run admin --prefix server -- maintenance
 ## الوحدات المفعّلة (DEC-040)
 
 المتغير `ENABLED_MODULES` (مفاتيح مفصولة بفواصل، الفارغ = الإصدار الأول `core,fees,cash`). مفتاح مجهول أو مجموعة غير متسقة توقف الإقلاع. تقرأها الخدمات من `app.modules` عبر `requireModule`.
+
+## عُدّة التطابق (mock ↔ http)
+
+اختبارات الخدمات المسماة `src/services/mock/*.parity.test.ts` تُكتب مرة واحدة وتعمل في مكانين:
+
+- **الجذر** (`npm test`): `@/test/parity` يعيد الـmock (`src/test/parity.ts`).
+- **الخادم** (`npm run server:test`): إعداد vitest في `server/` يبدّل `@/test/parity` إلى `server/test/support/parityHttp.ts`، فيجري الاختبار نفسه على Fastify حقيقي داخل العملية فوق PostgreSQL، عبر `createHttpServices` الحقيقي (طلبات `inject` وكوكيز كالمتصفح).
+
+القاعدة المحمَّلة من **الـseed نفسه** (`test/support/seedToSql.ts`، من `MockDb` إلى إدراجات)، فالمعرّفات في الاختبارات صالحة على الجانبين. لكل اختبار قاعدة مستنسخة من قالب مُحمَّل مرة لكل ملف. الجداول التي لم يبنها الخادم بعد مدرجة في `PENDING` بحسب المهمة، ويحرس اختبار أن لا جدول يضيع بينهما.
+
+ما لا يخرج من الواجهة العامة للخدمات يُقرأ عبر `probe.rows(table, where)` (حقول camelCase بقيم العقد). الفروق الحقيقية بين الجانبين تُكتب `it.runIf(kind === "http")` مع سبب في تعليق، وتُجمع في تقرير المهمة.

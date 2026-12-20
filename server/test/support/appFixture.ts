@@ -29,10 +29,12 @@ export type FixtureOptions = {
   modules?: string;
   /** Insert the system roles (default). The parity harness loads the seed's own roles. */
   seedRoles?: boolean;
+  /** Clone this database instead of the migrated template. */
+  template?: string;
 };
 
 export async function startFixture(opts: FixtureOptions = {}): Promise<Fixture> {
-  const t = await createTestDb();
+  const t = await createTestDb(opts.template);
   const db = createDb(t.app);
   if (opts.seedRoles !== false) await seedSystemRoles(createDb(t.owner));
   const jwtSecret = crypto.randomBytes(48).toString("base64url");

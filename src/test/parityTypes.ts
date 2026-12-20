@@ -1,0 +1,47 @@
+/**
+ * The contract between a service test and the thing it runs against.
+ * The same test file runs on the mock (root `npm test`) and on the real
+ * server (`npm run server:test`); only `@/test/parity` differs: the root
+ * resolves it to the mock, the server's vitest config to an in-process
+ * Fastify on PostgreSQL (05-delivery-plan §3).
+ */
+import type { Seed } from "@/mocks/seed";
+import type { MockDb } from "@/mocks/types";
+import type { ModuleKey } from "@/shared/modules";
+import type { Id } from "@/shared/schemas";
+import type { Services } from "@/services/contracts";
+
+export type ParityKind = "mock" | "http";
+
+export type ParityOptions = {
+  /** Modules on for the installation (default: all, as the mock tests did). */
+  modules?: ModuleKey[] | "all";
+};
+
+/** Reads of what was persisted, the same on both sides. */
+export type Probe = {
+  /**
+   * Rows of a table, named like the mock's tables (`auditLogs`, `users`…),
+   * filtered by equality on camelCase fields. Values are the contract's
+   * (IsoDate strings, numbers for money), not the driver's.
+   */
+  rows<T = Record<string, unknown>>(
+    table: keyof MockDb,
+    where?: Record<string, unknown>,
+  ): Promise<T[]>;
+};
+
+export type Parity = {
+  kind: ParityKind;
+  /** The scenario: users, ids and the rows both sides were loaded from. Read only. */
+  seed: Seed;
+  services: Services;
+  /** Calls as this seeded user from now on (the mock sets the actor; http signs in). */
+  as(who: keyof Seed["users"]): Promise<void>;
+  /** The id of the user the calls are made as, or null. */
+  actorId(): Id | null;
+  probe: Probe;
+  close(): Promise<void>;
+};
+
+export type ParityFactory = (options?: ParityOptions) => Promise<Parity>;

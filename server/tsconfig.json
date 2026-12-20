@@ -19,5 +19,7 @@
       "zod": ["./node_modules/zod"]
     }
   },
-  "include": ["src", "test", "scripts", "*.ts"]
+  "include": ["src", "test", "scripts", "*.ts"],
+  // The parity harness imports the web app's mock and client: it has its own config.
+  "exclude": ["test/support/parityHttp.ts", "test/support/seedToSql.ts", "test/parity"]
 }

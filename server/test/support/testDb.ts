@@ -12,6 +12,8 @@ export type TestDb = {
   /** The maintenance role (tabshora_maintenance): retention deletes only. */
   maintenance: pg.Pool;
   drop: () => Promise<void>;
+  /** Closes the pools but keeps the database, to use it as a template. */
+  release: () => Promise<void>;
 };
 
 const urlFor = (base: string, db: string, user?: string, password?: string) => {
@@ -25,12 +27,12 @@ const urlFor = (base: string, db: string, user?: string, password?: string) => {
 };
 
 /** A clean, fully migrated database for one test file. */
-export async function createTestDb(): Promise<TestDb> {
+export async function createTestDb(template?: string): Promise<TestDb> {
   const adminUrl = inject("adminUrl");
   const name = `t_${crypto.randomBytes(6).toString("hex")}`;
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
-  await admin.query(`CREATE DATABASE ${name} TEMPLATE ${inject("templateDb")}`);
+  await admin.query(`CREATE DATABASE ${name} TEMPLATE ${template ?? inject("templateDb")}`);
   await admin.end();
   const owner = new pg.Pool({ connectionString: urlFor(adminUrl, name), max: 4 });
   const appUrl = urlFor(adminUrl, name, "tabshora_app", inject("appPassword"));
@@ -39,16 +41,25 @@ export async function createTestDb(): Promise<TestDb> {
     connectionString: urlFor(adminUrl, name, "tabshora_maintenance", inject("maintenancePassword")),
     max: 2,
   });
+  let released = false;
   return {
     name,
     owner,
     app,
     appUrl,
     maintenance,
-    drop: async () => {
+    release: async () => {
+      released = true;
       await maintenance.end();
       await app.end();
       await owner.end();
+    },
+    drop: async () => {
+      if (!released) {
+        await maintenance.end();
+        await app.end();
+        await owner.end();
+      }
       const c = new pg.Client({ connectionString: adminUrl });
       await c.connect();
       await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);

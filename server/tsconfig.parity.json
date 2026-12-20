@@ -1,0 +1,17 @@
+{
+  // The parity harness: server test code that runs the web app's own service
+  // tests against the real server. It type-checks with the web app's files it
+  // imports (DOM types, import.meta.env), which the server itself must not see.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@/test/parity": ["./test/support/parityHttp.ts"],
+      "@/*": ["../src/*"],
+      "zod": ["./node_modules/zod"]
+    }
+  },
+  "include": ["test/support/parityHttp.ts", "test/support/seedToSql.ts", "test/support/globalSetup.ts", "test/parity"],
+  "exclude": []
+}
