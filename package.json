@@ -10,7 +10,12 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "test": "vitest run",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "server:install": "npm ci --prefix server",
+    "server:lint": "npm run lint --prefix server",
+    "server:typecheck": "npm run typecheck --prefix server",
+    "server:test": "npm test --prefix server",
+    "server:build": "npm run build --prefix server"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",

@@ -216,12 +216,12 @@ export const shortcutLabel = (index: number, mac: boolean): string | null =>
   index > 9 ? null : `${mac ? "⌘" : "Ctrl"}+Shift+${(index + 1) % 10}`;
 
 /** Enter means "entered, next" only when the user is not typing/pressing. */
-export function enterMeansNext(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return true;
-  if (target.isContentEditable) return false;
-  return !["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(
-    target.tagName,
-  );
+export function enterMeansNext(target: object | null): boolean {
+  // Structural, not `instanceof HTMLElement`: src/shared has no DOM (DEC-038).
+  const el = target as { tagName?: unknown; isContentEditable?: unknown } | null;
+  if (!el || typeof el.tagName !== "string") return true;
+  if (el.isContentEditable === true) return false;
+  return !["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(el.tagName);
 }
 
 /* ---------- soft lock ---------- */

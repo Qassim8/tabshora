@@ -14,7 +14,7 @@ export default defineConfig({
     globals: false,
     setupFiles: ["./src/test/setup.ts"],
     // Agent worktrees under .claude/ are other checkouts, not this project's tests.
-    exclude: [...configDefaults.exclude, ".claude/**"],
+    exclude: [...configDefaults.exclude, ".claude/**", "server/**"],
     // UI flows run through the mock services and are slow under parallel load.
     testTimeout: 20000,
   },
