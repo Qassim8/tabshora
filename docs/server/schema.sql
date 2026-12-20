@@ -905,7 +905,10 @@ CREATE TRIGGER charge_adjustments_append_only BEFORE UPDATE OR DELETE ON charge_
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER audit_logs_append_only BEFORE UPDATE OR DELETE ON audit_logs
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER auth_events_append_only BEFORE UPDATE OR DELETE ON auth_events
+-- auth_events: never edited; old rows are deleted after 12 months by the
+-- tabshora_maintenance role only (03-auth-security §6), so DELETE is
+-- controlled by privileges, not by this trigger.
+CREATE TRIGGER auth_events_no_update BEFORE UPDATE ON auth_events
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER exchange_rates_append_only BEFORE UPDATE OR DELETE ON exchange_rates
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
@@ -1099,5 +1102,16 @@ REVOKE UPDATE ON
 FROM tabshora_app;
 -- Belt and braces: TRUNCATE is never granted to the app on any table.
 REVOKE TRUNCATE ON ALL TABLES IN SCHEMA public FROM tabshora_app;
+
+-- tabshora_maintenance: the nightly job. Deletes only what has a retention
+-- period: sign-in events (12 months), expired idempotency keys and sessions.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tabshora_maintenance') THEN
+    CREATE ROLE tabshora_maintenance NOLOGIN;
+  END IF;
+END $$;
+GRANT USAGE ON SCHEMA public TO tabshora_maintenance;
+GRANT SELECT, DELETE ON auth_events, idempotency_keys, sessions TO tabshora_maintenance;
 
 COMMIT;

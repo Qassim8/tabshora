@@ -167,7 +167,7 @@
 - `charges`، و`charge_adjustments`؛
 - `cash_movements`، و`cash_day_closings`، و`expenses`؛
 - `receipt_counters`، و`school_counters`، و`family_accounts`؛
-- `audit_logs`، و`auth_events`، و`exchange_rates`.
+- `audit_logs`، و`exchange_rates`. (`auth_events` لا يُعدَّل، ويُحذف منه ما تجاوز 12 شهراً بدور الصيانة وحده.)
 
 **يُؤرشف ولا يُحذف إن استُخدم مرة (DEC-022):** الفروع والأعوام والمراحل والصفوف والشعب والبنود وتصنيفات المصروفات والخصومات الجاهزة. ما لم يُستخدم قط يُحذف (تفحصه الخدمة)، والمفاتيح الأجنبية بلا `ON DELETE CASCADE` تمنع حذف المستخدَم أصلاً.
 
@@ -179,7 +179,7 @@
 
 | الثابت | كيف يُفرض |
 | --- | --- |
-| السجلات المالية تُلحق فقط | trigger `forbid_change()` قبل UPDATE/DELETE على `cash_movements` و`payment_lines` و`payment_allocations` و`payment_refunds` و`charge_adjustments` و`audit_logs` و`auth_events` و`exchange_rates`. **الخصم يُتراجع عنه بصف معاكس**، فلا يُعدَّل صف خصم. |
+| السجلات المالية تُلحق فقط | trigger `forbid_change()` قبل UPDATE/DELETE على `cash_movements` و`payment_lines` و`payment_allocations` و`payment_refunds` و`charge_adjustments` و`audit_logs` و`exchange_rates` (و`auth_events` للتعديل فقط؛ حذفه بعد 12 شهراً لدور الصيانة وحده). **الخصم يُتراجع عنه بصف معاكس**، فلا يُعدَّل صف خصم. |
 | الإيصال المعتمد ثابت | `payments_guard`: لا حذف. الأعمدة الثابتة (الأسرة، الصندوق، الفرع، العام، التاريخ، العملة، مفتاح التكرار، رقم بنكك، الملاحظة) لا تتغير في أي انتقال. الانتقالات المسموحة فقط: `draft→approved|cancelled` و`approved→cancelled|refunded`، وفيها يبقى الرقم والتسلسل واللقطة والرمز والمعتمِد كما هي. `cancelled` و`refunded` نهائيتان. |
 | لقطة الإقفال ثابتة | `cash_closings_guard`: لا حذف، والتعديل الوحيد ملء حقول إعادة الفتح الثلاثة مرة واحدة (يُقارَن الصف كله `to_jsonb` عدا هذه الحقول). |
 | الرسوم الملغاة مجمَّدة | `charges_guard`: لا حذف؛ الأعمدة البنيوية ثابتة؛ الإجمالي يتغير والرسوم حية فقط (خطوة الرسوم، مع تدقيق)، ثم `active→cancelled` نهائي. |
@@ -193,6 +193,7 @@
 | --- | --- | --- |
 | `tabshora_owner` | المخطط؛ تشغّله أداة الترحيلات فقط. | الاتصال من الخادم في وقت التشغيل. |
 | `tabshora_app` (الخادم) | `SELECT, INSERT, UPDATE` على الجداول، و`DELETE` على غير المالية (مثل خطوط المواعيد ومفاتيح التكرار المنتهية والجلسات). | **`DELETE` و`TRUNCATE` على:** `payments`، `payment_lines`، `payment_allocations`، `payment_refunds`، `charges`، `charge_adjustments`، `cash_movements`، `cash_day_closings`، `expenses`، `receipt_counters`، `family_accounts`، `audit_logs`، `auth_events`، `exchange_rates`، `school_counters`. و**`UPDATE`** على الجداول التي تُلحق فقط. و**`TRUNCATE` على كل الجداول** (`REVOKE TRUNCATE ON ALL TABLES`). |
+| `tabshora_maintenance` | `SELECT, DELETE` على `auth_events` (بعد 12 شهراً) و`idempotency_keys` و`sessions` المنتهية؛ تشغّله المهمة الليلية. | أي جدول آخر. |
 | `tabshora_backup` | قراءة للنسخ (pgBackRest يعمل بمستخدم النظام `postgres` محلياً). | الكتابة. |
 
 ## 7. ترقيم الإيصالات
