@@ -4,7 +4,17 @@
  * the machine, run as `system`, and print the temporary password once, to the
  * terminal of whoever ran them, never to a log.
  */
+import { sql } from "kysely";
 import { z } from "zod";
+import {
+  CurrencyCode,
+  DEFAULT_FINANCE_POLICY,
+  DEFAULT_MESSAGE_TEMPLATES,
+  DEFAULT_TIMEZONE,
+  Timezone,
+} from "@/shared/schemas";
+import { COUNTRY_CODE_PATTERN, DEFAULT_COUNTRY_CODE } from "@/shared/phone";
+import type { Json } from "../db/types";
 import * as auth from "../auth/service";
 import type { AuthDeps } from "../auth/service";
 import { SYSTEM_USER_ID, seedSystemRoles } from "../db/systemRoles";
@@ -13,6 +23,7 @@ const CLI_META = { ip: null, userAgent: "admin-cli" } as const;
 
 const USAGE = `الأوامر:
   create-owner --email <البريد> --name "<الاسم الكامل>" [--phone <E.164>]
+  create-school --name "<اسم المدرسة>" --currency <رمز العملة> [--timezone <المنطقة>] [--country-code <رمز الدولة>]
   reset-password <البريد>`;
 
 function flag(args: string[], name: string): string | null {
@@ -65,6 +76,72 @@ export async function runAdmin(
     out(`تم إنشاء المالك ${input.data.email}`);
     out(`كلمة المرور المؤقتة (تظهر مرة واحدة): ${created.temporaryPassword}`);
     out("يغيّرها عند أول دخول.");
+    return 0;
+  }
+
+  if (cmd === "create-school") {
+    const input = z
+      .object({
+        name: z.string().trim().min(2).max(120),
+        currency: CurrencyCode,
+        timezone: Timezone,
+        countryCode: z.string().regex(COUNTRY_CODE_PATTERN),
+      })
+      .safeParse({
+        name: flag(args, "name"),
+        currency: flag(args, "currency"),
+        timezone: flag(args, "timezone") ?? DEFAULT_TIMEZONE,
+        countryCode: flag(args, "country-code") ?? DEFAULT_COUNTRY_CODE,
+      });
+    if (!input.success) {
+      out("بيانات ناقصة أو غير صالحة.");
+      out(USAGE);
+      return 2;
+    }
+    if (await db.selectFrom("schoolSettings").select("id").executeTakeFirst()) {
+      out("المدرسة مهيّأة من قبل.");
+      return 1;
+    }
+    const currency = await db.selectFrom("currencies").select("code").where("code", "=", input.data.currency).executeTakeFirst();
+    if (!currency) {
+      out("العملة غير معروفة.");
+      return 1;
+    }
+    await db.transaction().execute(async (tx) => {
+      await tx
+        .insertInto("schoolSettings")
+        .values({
+          name: input.data.name,
+          referenceCurrency: input.data.currency,
+          timezone: input.data.timezone,
+          defaultCountryCode: input.data.countryCode,
+          financePolicy: sql<Json>`${JSON.stringify(DEFAULT_FINANCE_POLICY)}::jsonb`,
+          messageTemplates: sql<Json>`${JSON.stringify(DEFAULT_MESSAGE_TEMPLATES)}::jsonb`,
+          createdBy: SYSTEM_USER_ID,
+        })
+        .execute();
+      // The branch every new school starts with (DEC-032), able to take payments from day one.
+      const branch = await tx
+        .insertInto("branches")
+        .values({ code: "MAIN", name: "الرئيسي", genderPolicy: "mixed", createdBy: SYSTEM_USER_ID })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      await tx
+        .insertInto("branchCurrencySettings")
+        .values({ branchId: branch.id, currency: input.data.currency, createdBy: SYSTEM_USER_ID })
+        .execute();
+      await tx
+        .insertInto("cashboxes")
+        .values({
+          branchId: branch.id,
+          name: "الصندوق الرئيسي",
+          currency: input.data.currency,
+          methods: ["cash", "bank_transfer", "payroll_deduction"],
+          createdBy: SYSTEM_USER_ID,
+        })
+        .execute();
+    });
+    out(`تمت تهيئة المدرسة «${input.data.name}» بعملة ${input.data.currency} وفرع رئيسي. أكمل بقية الإعداد من التطبيق.`);
     return 0;
   }
 

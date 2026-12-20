@@ -42,7 +42,10 @@ export async function startFixture(opts: FixtureOptions = {}): Promise<Fixture> 
   const logs: string[] = [];
   const logStream = new Writable({
     write(chunk: Buffer, _enc, cb) {
-      logs.push(chunk.toString("utf8"));
+      const line = chunk.toString("utf8");
+      logs.push(line);
+      // Debug aid: TEST_SHOW_ERRORS=1 prints server errors (level 50) as they happen.
+      if (process.env.TEST_SHOW_ERRORS && line.includes('"level":50')) console.error(line.slice(0, 1500));
       cb();
     },
   });

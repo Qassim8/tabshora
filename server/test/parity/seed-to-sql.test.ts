@@ -29,7 +29,8 @@ describe("seedToSql", () => {
 
   it("loads the same rows (ids) that the mock holds, table by table", async () => {
     for (const spec of SPECS) {
-      const rows = seed.db[spec.mock] as unknown as { id?: string; code?: string }[];
+      const raw = seed.db[spec.mock] as unknown;
+      const rows = (spec.single ? [raw] : raw) as { id?: string; code?: string }[];
       const key = rows[0] && "id" in rows[0] ? "id" : "code";
       const got = await t.owner.query(`select ${key} as k from ${spec.table}`);
       const want = rows.map((r) => String(r[key as "id"]));

@@ -23,6 +23,8 @@ type Row = Record<string, unknown>;
 type Spec = {
   mock: keyof MockDb;
   table: string;
+  /** The mock keeps one object (the school), the table one row. */
+  single?: boolean;
   /** Mock fields that have no column (and why, in the comment beside them). */
   omit?: readonly string[];
   /** Extra columns computed from the whole database. */
@@ -47,21 +49,22 @@ export const SPECS: readonly Spec[] = [
   { mock: "permissions", table: "permissions" },
   { mock: "branches", table: "branches" },
   { mock: "userRoles", table: "user_roles" },
+  // B2-2. `enabledModules` is the provider's ENABLED_MODULES, not a column (DEC-040).
+  { mock: "school", table: "school_settings", single: true, omit: ["enabledModules"] },
+  { mock: "branchCurrencySettings", table: "branch_currency_settings" },
+  { mock: "exchangeRates", table: "exchange_rates" },
+  { mock: "cashboxes", table: "cashboxes" },
+  { mock: "academicYears", table: "academic_years" },
+  { mock: "terms", table: "terms" },
+  { mock: "stages", table: "stages" },
+  { mock: "grades", table: "grades" },
+  { mock: "sections", table: "sections" },
 ];
 
 /** MockDb keys with no server table yet, by the task that adds them. */
 export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
-  "B2-2": [
-    "school",
-    "branchCurrencySettings",
-    "exchangeRates",
-    "academicYears",
-    "terms",
-    "stages",
-    "grades",
-    "sections",
-    "auditLogs",
-  ],
+  // The audit read side (the AuditRepository) is built with the reports.
+  "B3 audit read side": ["auditLogs"],
   "B2-3": [
     "students",
     "guardians",
@@ -91,7 +94,6 @@ export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
     "paymentAllocations",
     "paymentRefunds",
     "paymentSequences",
-    "cashboxes",
     "cashMovements",
     "expenseCategories",
     "expenses",
@@ -137,8 +139,11 @@ export async function seedToSql(
     // The base migration may have added system roles; the seed brings its own.
     await client.query("delete from permissions");
     await client.query("delete from roles");
+    // Reference currencies come with the migration too; the seed brings its own list.
+    await client.query("delete from currencies");
     for (const spec of SPECS) {
-      const source = db[spec.mock] as unknown as Row[];
+      const raw = db[spec.mock] as unknown;
+      const source = (spec.single ? [raw] : raw) as Row[];
       if (source.length === 0) continue;
       const cols = await columnsOf(client, spec.table);
       const omit = new Set((spec.omit ?? []).map(snake));
@@ -152,7 +157,7 @@ export async function seedToSql(
         return row;
       });
       // Only the columns the rows carry: the others take their defaults.
-      const list = [...new Set(rows.flatMap((r) => Object.keys(r)))].join(", ");
+      const list = [...new Set(rows.flatMap((r) => Object.keys(r)))].map((c) => `"${c}"`).join(", ");
       await client.query(
         `insert into ${spec.table} (${list}) select ${list} from jsonb_populate_recordset(null::${spec.table}, $1::jsonb)`,
         [JSON.stringify(rows)],

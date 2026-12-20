@@ -10,7 +10,7 @@ import {
   type Paginated,
   type User,
 } from "@/shared/schemas";
-import { AppError, forbidden, moduleDisabled, network } from "@/shared/errors";
+import { AppError, forbidden, moduleDisabled, network, notFound } from "@/shared/errors";
 import { isModuleEnabled, moduleLabel, type ModuleKey } from "@/shared/modules";
 import {
   accessFilter,
@@ -101,6 +101,22 @@ export function createKernel(opts: MockOptions) {
     return a;
   }
 
+  /**
+   * For a row fetched by id: one the actor cannot reach answers not_found,
+   * like a missing one, so its existence is not disclosed (02-api §4; the
+   * server does the same). Pass the scope of the STORED row.
+   */
+  function requireRow(
+    action: PermissionAction,
+    resource: Resource,
+    stored: ScopeTarget | undefined,
+    what: string,
+  ): Actor {
+    const a = actor();
+    if (!stored || !can(a.grants, action, resource, stored)) throw notFound(what);
+    return a;
+  }
+
   /** Row filter for lists; throws forbidden if the actor sees nothing at all. */
   function access(
     action: PermissionAction,
@@ -157,6 +173,7 @@ export function createKernel(opts: MockOptions) {
     run,
     actor,
     require,
+    requireRow,
     access,
     opContext,
     requireModule,

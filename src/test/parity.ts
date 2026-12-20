@@ -2,7 +2,8 @@
  * The mock side of the parity harness (see parityTypes.ts). The server's
  * vitest config replaces this module with the http side.
  */
-import { resetDb } from "@/mocks/db";
+import { resetDb, resetEmptyDb } from "@/mocks/db";
+import type { Seed } from "@/mocks/seed";
 import { SEED_NOW } from "@/mocks/seed";
 import { createMockServices } from "@/services/mock";
 import type { Id } from "@/shared/schemas";
@@ -18,13 +19,22 @@ export type { Parity, ParityFactory, ParityKind, ParityOptions, Probe } from "./
 const matches = (row: Record<string, unknown>, where: Record<string, unknown>) =>
   Object.entries(where).every(([k, v]) => row[k] === v);
 
+/** The empty school as a `Seed`: only `db` and the owner exist (see ParityOptions.dataset). */
+const emptyAsSeed = (e: { db: Seed["db"]; ownerId: Id }): Seed =>
+  ({ db: e.db, users: { owner: e.ownerId }, scenarios: {} }) as unknown as Seed;
+
 const makeMock: ParityFactory = async (options) => {
-  const seed = resetDb(options?.modules ?? "all");
+  const modules = options?.modules ?? "all";
+  const seed: Seed =
+    options?.dataset === "empty"
+      ? emptyAsSeed(resetEmptyDb(modules))
+      : resetDb(modules);
   const db = seed.db;
   let actor: Id | null = null;
   const probe: Probe = {
     rows: async (table, where = {}) => {
-      const rows = db[table] as unknown as Record<string, unknown>[];
+      const raw = db[table] as unknown;
+      const rows = (Array.isArray(raw) ? raw : [raw]) as Record<string, unknown>[];
       return structuredClone(rows.filter((r) => matches(r, where))) as never;
     },
   };

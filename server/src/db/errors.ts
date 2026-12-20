@@ -20,6 +20,9 @@ export const UNIQUE_MESSAGES: Record<string, string> = {
   users_email_key: "هذا البريد مسجَّل لمستخدم آخر",
   user_roles_unique_idx: "هذا الدور مسند للمستخدم في هذا النطاق من قبل",
   branches_code_key: "رمز الفرع مستخدم لفرع آخر",
+  sections_name_live_idx: "يوجد شعبة بهذا الاسم لهذا الصف",
+  academic_years_one_current_idx: "تغيّر العام الحالي في عملية أخرى؛ حاول مرة أخرى",
+  terms_year_order_key: "تعارضت الفترات؛ حاول مرة أخرى",
   roles_key_key: "مفتاح الدور مستخدم من قبل",
   payments_bankak_reference_idx:
     "رقم عملية بنكك هذا مسجَّل في إيصال آخر؛ تأكد أن التحويل لم يُسجَّل من قبل",

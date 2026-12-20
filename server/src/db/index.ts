@@ -11,6 +11,11 @@ pg.types.setTypeParser(pg.types.builtins.INT8, (v: string) => {
   return n;
 });
 
+// A `date` column is a calendar day, not an instant: it stays "YYYY-MM-DD"
+// (the default parser builds a Date in the server's time zone, which can
+// shift the day).
+pg.types.setTypeParser(pg.types.builtins.DATE, (v: string) => v);
+
 export type Db = Kysely<DB>;
 export type Tx = Transaction<DB>;
 

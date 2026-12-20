@@ -11,12 +11,11 @@ import { randomUUID } from "node:crypto";
 let f: Fixture;
 beforeAll(async () => {
   f = await startFixture();
-  // Stand-ins for tables that arrive in B2, with the names the design uses.
+  // Stand-ins for tables that arrive later (families: B2-4, counters: B3), with the names the design uses.
   await f.t.owner.query(`
     create table lockdemo (id int primary key);
     insert into lockdemo values (1), (2);
     create table family_accounts (id uuid primary key);
-    create table cashboxes (id uuid primary key);
     create table receipt_counters (branch_id uuid, academic_year_id uuid, primary key (branch_id, academic_year_id));
     create table bankak_demo (ref text);
     create unique index payments_bankak_reference_idx on bankak_demo (ref);
@@ -221,7 +220,16 @@ describe("lock order helpers (04 §0.2)", () => {
     const branch = randomUUID();
     const year = randomUUID();
     await f.t.owner.query("insert into family_accounts values ($1), ($2)", [fam1, fam2]);
-    await f.t.owner.query("insert into cashboxes values ($1)", [box]);
+    // A real cashbox (B2-2): it needs a branch, which needs a user.
+    const code = `T${Math.floor(Math.random() * 1e6)}`;
+    const b = await f.t.owner.query(
+      "insert into branches (code, name, gender_policy, created_by) values ($1, 'ف', 'mixed', $2) returning id",
+      [code, SYSTEM_USER_ID],
+    );
+    await f.t.owner.query(
+      "insert into cashboxes (id, branch_id, name, currency, methods, created_by) values ($1, $2, 'ص', 'SAR', array['cash'], $3)",
+      [box, b.rows[0].id, SYSTEM_USER_ID],
+    );
     await f.t.owner.query("insert into receipt_counters values ($1, $2)", [branch, year]);
     const locked = await f.db.transaction().execute((tx) =>
       lockInOrder(tx, {

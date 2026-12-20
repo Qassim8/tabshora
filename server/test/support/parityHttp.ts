@@ -7,10 +7,11 @@
 import type pg from "pg";
 import { afterAll } from "vitest";
 import { buildSeed, SEED_NOW, type Seed } from "@/mocks/seed";
+import { buildEmptySeed } from "@/mocks/seedEmpty";
 import { moduleRegistry } from "@/shared/modules";
 import { createHttpServices } from "@/services/http";
 import type { Id } from "@/shared/schemas";
-import type { Parity, ParityFactory, ParityKind, Probe } from "@/test/parityTypes";
+import type { Parity, ParityFactory, ParityKind, ParityOptions, Probe } from "@/test/parityTypes";
 import { hashPassword } from "../../src/auth/passwordHash";
 import {
   ORIGIN,
@@ -26,21 +27,37 @@ import { createTestDb } from "./testDb";
 import { seedToSql } from "./seedToSql";
 
 const TEST_PASSWORD = randomPassword();
-let seed: Seed | null = null;
-let seeded: Promise<{ name: string; dropAdmin: () => Promise<void> }> | null = null;
+type Dataset = NonNullable<ParityOptions["dataset"]>;
+type Template = { name: string; dropAdmin: () => Promise<void> };
+const seeds = new Map<Dataset, Seed>();
+const templates = new Map<Dataset, Promise<Template>>();
 
-/** Built once per test file: the seed is read-only on this side. */
-const theSeed = (): Seed => (seed ??= buildSeed());
+/** Built once per test file and dataset: the seed is read-only on this side. */
+function theSeed(d: Dataset): Seed {
+  let s = seeds.get(d);
+  if (!s) {
+    if (d === "empty") {
+      const e = buildEmptySeed();
+      s = { db: e.db, users: { owner: e.ownerId }, scenarios: {} } as unknown as Seed;
+    } else s = buildSeed();
+    seeds.set(d, s);
+  }
+  return s;
+}
 
-/** The seeded database every test of this file clones. */
-function seededTemplate() {
-  seeded ??= (async () => {
-    const t = await createTestDb();
-    await seedToSql(t.owner, theSeed().db, { passwordHash: await hashPassword(TEST_PASSWORD) });
-    await t.release();
-    return { name: t.name, dropAdmin: t.drop };
-  })();
-  return seeded;
+/** The seeded database every test of this file (and dataset) clones. */
+function seededTemplate(d: Dataset): Promise<Template> {
+  let p = templates.get(d);
+  if (!p) {
+    p = (async () => {
+      const t = await createTestDb();
+      await seedToSql(t.owner, theSeed(d).db, { passwordHash: await hashPassword(TEST_PASSWORD) });
+      await t.release();
+      return { name: t.name, dropAdmin: t.drop };
+    })();
+    templates.set(d, p);
+  }
+  return p;
 }
 
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
@@ -52,17 +69,24 @@ const types = {
     if (oid === 1082) return (v) => v;
     if (oid === 1184 || oid === 1114) return (v) => new Date(v).toISOString();
     if (oid === 20) return (v) => Number(v);
+    if (oid === 3802 || oid === 114) return (v) => JSON.parse(v) as unknown;
     return (v) => v;
   },
 } as unknown as pg.CustomTypesConfig;
+
+/** MockDb keys whose table has another name. */
+const TABLE_OF: Record<string, string> = { school: "school_settings" };
 
 function probeOf(owner: pg.Pool): Probe {
   return {
     rows: async (table, where = {}) => {
       const keys = Object.keys(where);
-      const text = `select * from ${snake(String(table))}${
+      const name = TABLE_OF[String(table)] ?? snake(String(table));
+      // Insertion order, like the mock's arrays; the audit log by time first.
+      const order = name === "audit_logs" ? " order by at, ctid" : " order by ctid";
+      const text = `select * from ${name}${
         keys.length ? ` where ${keys.map((k, i) => `${snake(k)} = $${i + 1}`).join(" and ")}` : ""
-      }`;
+      }${order}`;
       const r = await owner.query({ text, values: keys.map((k) => where[k]), types });
       return r.rows.map((row: Record<string, unknown>) =>
         Object.fromEntries(Object.entries(row).map(([k, v]) => [camel(k), v])),
@@ -97,9 +121,10 @@ function injectFetch(f: Fixture, jar: () => Jar, ip: string): typeof fetch {
 }
 
 const makeHttp: ParityFactory = async (options) => {
-  const s = theSeed();
+  const dataset = options?.dataset ?? "full";
+  const s = theSeed(dataset);
   const modules = options?.modules ?? "all";
-  const template = await seededTemplate();
+  const template = await seededTemplate(dataset);
   const f = await startFixture({
     template: template.name,
     seedRoles: false,
@@ -137,7 +162,8 @@ const makeHttp: ParityFactory = async (options) => {
     probe: probeOf(f.t.owner),
     close: () => f.close(),
   };
-  return parity;
+  // For the server-only tests: raw SQL as the owner, to show what the schema itself refuses.
+  return Object.assign(parity, { rawPool: f.t.owner });
 };
 
 export const parityTargets: ReadonlyArray<readonly [ParityKind, ParityFactory]> = [
@@ -146,8 +172,7 @@ export const parityTargets: ReadonlyArray<readonly [ParityKind, ParityFactory]> 
 
 /** After the file: remove the seeded template database. */
 afterAll(async () => {
-  if (!seeded) return;
-  const t = await seeded;
-  seeded = null;
-  await t.dropAdmin();
+  const all = [...templates.values()];
+  templates.clear();
+  for (const p of all) await (await p).dropAdmin();
 });

@@ -16,6 +16,12 @@ export type ParityKind = "mock" | "http";
 export type ParityOptions = {
   /** Modules on for the installation (default: all, as the mock tests did). */
   modules?: ModuleKey[] | "all";
+  /**
+   * "full" (default): the multi-branch school the tests are written against.
+   * "empty": a new school (one branch, the owner and nothing else); `seed`
+   * then holds only `db` and `users.owner`.
+   */
+  dataset?: "full" | "empty";
 };
 
 /** Reads of what was persisted, the same on both sides. */
@@ -23,7 +29,9 @@ export type Probe = {
   /**
    * Rows of a table, named like the mock's tables (`auditLogs`, `users`…),
    * filtered by equality on camelCase fields. Values are the contract's
-   * (IsoDate strings, numbers for money), not the driver's.
+   * (IsoDate strings, numbers for money), not the driver's. Rows come in
+   * insertion order (the audit log by time, then insertion). `school` gives
+   * the one settings row.
    */
   rows<T = Record<string, unknown>>(
     table: keyof MockDb,

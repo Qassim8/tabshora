@@ -2,9 +2,10 @@ import { AppError } from "@/shared/errors";
 import { CurrentUser, LoginResult } from "@/shared/schemas";
 import type { Services, SessionRepository } from "../contracts";
 import { createRequester, type RequesterDeps } from "./request";
+import { httpAcademic, httpSchool } from "./setup";
 
 /**
- * The API client. Only the session is wired so far (B1); every other
+ * The API client. The session (B1) and the school setup (B2-2) are wired so far; every other
  * repository answers "not available yet" until its server task lands (B2+).
  */
 export function createHttpServices(
@@ -40,7 +41,8 @@ export function createHttpServices(
       },
     );
 
-  return new Proxy({ session } as unknown as Services, {
+  return new Proxy(
+    { session, school: httpSchool(request), academic: httpAcademic(request) } as unknown as Services, {
     get: (target, key) =>
       key in target
         ? Reflect.get(target, key)

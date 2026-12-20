@@ -3,7 +3,6 @@
  * Each call checks permission and scope, then runs the operation in one
  * transaction, so a refusal half way leaves nothing behind.
  */
-import { notFound } from "@/shared/errors";
 import { allows } from "@/shared/permissions";
 import type { ScopeTarget } from "@/shared/permissions";
 import type { Id, PermissionAction, Resource } from "@/shared/schemas";
@@ -130,10 +129,13 @@ export function academicAdmin(k: Kernel): AcademicAdmin {
   ) =>
     k.run(() => {
       const section = k.db().sections.find((x) => x.id === id);
-      if (!section) throw notFound("الشعبة");
-      const target = { branchId: section.branchId };
-      k.require(action, "academic", target);
-      return k.transaction(() => fn(k.opContext(section.branchId)));
+      k.requireRow(
+        action,
+        "academic",
+        section && { branchId: section.branchId, sectionId: section.id },
+        "الشعبة",
+      );
+      return k.transaction(() => fn(k.opContext(section?.branchId ?? null)));
     });
 
   return {

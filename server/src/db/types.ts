@@ -21,7 +21,21 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
+export type Numeric = ColumnType<string, number | string, number | string>;
+
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
+
+export interface AcademicYears {
+  archivedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  endDate: Timestamp;
+  id: Generated<string>;
+  isCurrent: Generated<boolean>;
+  name: string;
+  startDate: Timestamp;
+  updatedAt: Generated<Timestamp>;
+}
 
 export interface AuditLogs {
   action: string;
@@ -48,6 +62,17 @@ export interface AuthEvents {
   userId: string | null;
 }
 
+export interface BranchCurrencySettings {
+  acceptsExpenses: Generated<boolean>;
+  acceptsPayments: Generated<boolean>;
+  branchId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  id: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Branches {
   address: string | null;
   archivedAt: Timestamp | null;
@@ -67,12 +92,45 @@ export interface Branches {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface Cashboxes {
+  archivedAt: Timestamp | null;
+  branchId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  id: Generated<string>;
+  methods: string[];
+  name: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Currencies {
   code: string;
   decimals: number;
   isActive: Generated<boolean>;
   nameAr: string;
   symbol: string;
+}
+
+export interface ExchangeRates {
+  baseCurrency: string;
+  createdAt: Generated<Timestamp>;
+  effectiveFrom: Timestamp;
+  enteredBy: string;
+  id: Generated<string>;
+  quoteCurrency: string;
+  rate: Numeric;
+}
+
+export interface Grades {
+  archivedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  id: Generated<string>;
+  name: string;
+  order: number;
+  stageId: string;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface IdempotencyKeys {
@@ -108,6 +166,45 @@ export interface SchemaMigrations {
   version: string;
 }
 
+export interface SchoolSettings {
+  address: string | null;
+  commercialRegister: string | null;
+  country: Generated<string>;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  defaultCountryCode: Generated<string>;
+  email: string | null;
+  financePolicy: Json;
+  id: Generated<string>;
+  logoAttachmentId: string | null;
+  messageTemplates: Json;
+  name: string;
+  phone: string | null;
+  receiptFooter: string | null;
+  receiptPaperSize: Generated<string>;
+  referenceCurrency: string;
+  singleton: Generated<boolean>;
+  taxNumber: string | null;
+  timezone: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface Sections {
+  academicYearId: string;
+  archivedAt: Timestamp | null;
+  branchId: string;
+  capacity: number | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  gender: string;
+  gradeId: string;
+  homeroomEmployeeId: string | null;
+  id: Generated<string>;
+  name: string;
+  room: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Sessions {
   createdAt: Generated<Timestamp>;
   expiresAt: Timestamp;
@@ -122,6 +219,28 @@ export interface Sessions {
   revokeReason: string | null;
   userAgent: string | null;
   userId: string;
+}
+
+export interface Stages {
+  archivedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  id: Generated<string>;
+  name: string;
+  order: number;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface Terms {
+  academicYearId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  endDate: Timestamp;
+  id: Generated<string>;
+  name: string;
+  order: number;
+  startDate: Timestamp;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface UserRoles {
@@ -154,15 +273,24 @@ export interface Users {
 }
 
 export interface DB {
+  academicYears: AcademicYears;
   auditLogs: AuditLogs;
   authEvents: AuthEvents;
+  branchCurrencySettings: BranchCurrencySettings;
   branches: Branches;
+  cashboxes: Cashboxes;
   currencies: Currencies;
+  exchangeRates: ExchangeRates;
+  grades: Grades;
   idempotencyKeys: IdempotencyKeys;
   permissions: Permissions;
   roles: Roles;
   schemaMigrations: SchemaMigrations;
+  schoolSettings: SchoolSettings;
+  sections: Sections;
   sessions: Sessions;
+  stages: Stages;
+  terms: Terms;
   userRoles: UserRoles;
   users: Users;
 }

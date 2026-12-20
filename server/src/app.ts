@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import cookie from "@fastify/cookie";
 import { sql } from "kysely";
 import Fastify, { LogController, type FastifyInstance } from "fastify";
@@ -15,6 +16,7 @@ import type { ModuleKey } from "@/shared/modules";
 import { GrantsStore } from "./services/grants";
 import { SingleBranch, registerSingleBranch } from "./services/singleBranch";
 import { registerAuthRoutes } from "./http/authRoutes";
+import { registerSetupRoutes } from "./http/setupRoutes";
 import { errorHandler } from "./http/errors";
 import { RateLimiter } from "./http/rateLimit";
 import { loggerOptions } from "./http/logging";
@@ -50,6 +52,8 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   const app = Fastify({
     logger: loggerOptions(env.LOG_LEVEL, deps.logStream),
     logController: new LogController({ disableRequestLogging: true }),
+    // The audit log's request_id is a uuid: the request id is one too.
+    genReqId: () => crypto.randomUUID(),
     // Behind Caddy on the same machine: trust the proxy for the client IP.
     trustProxy: env.NODE_ENV === "production",
     bodyLimit: 100 * 1024,
@@ -86,6 +90,8 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     authDeps,
     new RateLimiter([{ max: 10, ms: 60_000 }, { max: 100, ms: 3_600_000 }], clock),
   );
+
+  registerSetupRoutes(app, deps.db, clock);
 
   const api = app.withTypeProvider<ZodTypeProvider>();
 

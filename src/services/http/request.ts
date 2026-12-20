@@ -20,7 +20,7 @@ const CODES: readonly AppErrorCode[] = [
 ];
 
 export type RequestOptions = {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   query?: Record<string, string | number | boolean | null | undefined>;
   /** Extra headers, e.g. Idempotency-Key. */

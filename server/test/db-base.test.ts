@@ -14,11 +14,13 @@ describe("base migration", () => {
   });
 
   it("each test database is independent", async () => {
+    // The migrations bring the reference currencies; this row exists in this database only.
+    const before = (await db.owner.query("select count(*)::int as n from currencies")).rows[0].n;
     await db.owner.query(
-      "insert into currencies (code, name_ar, symbol, decimals) values ('SAR','ريال','ر.س',2)",
+      "insert into currencies (code, name_ar, symbol, decimals) values ('XTS','اختبار','ت',2)",
     );
     const { rows } = await db.owner.query("select count(*)::int as n from currencies");
-    expect(rows[0].n).toBe(1);
+    expect(rows[0].n).toBe(before + 1);
   });
 
   it("the app role can read and write but never truncate", async () => {
