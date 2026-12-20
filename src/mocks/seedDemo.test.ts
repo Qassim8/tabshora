@@ -89,6 +89,18 @@ describe("the preview school (one branch)", () => {
     const methods = new Set(db.paymentLines.map((l) => l.method));
     expect(methods.has("cash")).toBe(true);
     expect(methods.has("bank_transfer")).toBe(true);
+    expect(methods.has("bankak_sdg")).toBe(true);
+  });
+
+  it("has Bankak payments in pounds, each with its own number, and the last rate saved", () => {
+    const lines = db.paymentLines.filter((l) => l.method === "bankak_sdg");
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(lines.map((l) => l.reference)).size).toBe(lines.length);
+    for (const l of lines) {
+      expect(l.foreign?.currency).toBe("SDG");
+      expect(l.foreign?.amountMinor).toBeGreaterThan(l.amountMinor);
+    }
+    expect(db.school.financePolicy.lastBankakRate).toMatch(/^\d+$/);
   });
 
   it("has two closed cash days, in order, and the last school day still open", () => {

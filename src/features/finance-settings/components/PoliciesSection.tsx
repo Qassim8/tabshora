@@ -18,6 +18,7 @@ import {
   siblingOrderByLabels,
   withdrawalPolicyLabels,
 } from "@/shared/labels";
+import { normalizeDecimalInput } from "@/shared/money";
 import { formatPhoneDisplay, normalizePhone } from "@/shared/phone";
 import {
   FinancePolicy,
@@ -314,6 +315,29 @@ export function PoliciesSection({
                   </bdi>
                 </p>
               )}
+
+            <FormField
+              control={form.control}
+              name="lastBankakRate"
+              label="آخر سعر بنكك"
+              hint="كم جنيهاً سودانياً مقابل وحدة واحدة من عملة المدرسة. يُقترح في استلام دفعة بنكك التالية، ويتحدّث بعد كل دفعة."
+              render={({ field, a11y }) => (
+                <Input
+                  {...a11y}
+                  ref={field.ref}
+                  name={field.name}
+                  inputMode="decimal"
+                  dir="ltr"
+                  className="text-end sm:max-w-40"
+                  value={field.value ?? ""}
+                  onChange={(e) => {
+                    const t = normalizeDecimalInput(e.target.value);
+                    field.onChange(t === "" ? null : t);
+                  }}
+                  onBlur={field.onBlur}
+                />
+              )}
+            />
 
             <FormField
               control={form.control}

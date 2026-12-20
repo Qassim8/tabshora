@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FormProvider,
   useFieldArray,
   useForm,
+  useFormContext,
   useFormState,
   useWatch,
 } from "react-hook-form";
@@ -46,7 +47,8 @@ import { cn } from "@/lib/utils";
 import { formatDateAr } from "@/shared/dates";
 import { paymentMethodLabels } from "@/shared/labels";
 import { receiptMessage } from "@/shared/messages";
-import { money } from "@/shared/money";
+import { BANKAK_CURRENCY } from "@/shared/bankak";
+import { currencySymbol, money, normalizeDecimalInput } from "@/shared/money";
 import {
   DEFAULT_MESSAGE_TEMPLATES,
   type Id,
@@ -56,6 +58,7 @@ import {
   type PaymentMethod,
 } from "@/shared/schemas";
 import {
+  bankakEquivalentOf,
   emptyPaymentValues,
   mixedDifference,
   paymentModeLabels,
@@ -75,11 +78,16 @@ function methodsFor(draft: PaymentDraft, box: { methods: PaymentMethod[] }) {
   );
 }
 
+/** «مختلط» mixes the ordinary methods; Bankak is taken on its own. */
+const mixable = (methods: PaymentMethod[]) =>
+  methods.filter((m) => m !== "bankak_sdg");
+
 function modesFor(methods: PaymentMethod[]): PaymentMode[] {
   const out: PaymentMode[] = [];
   if (methods.includes("cash")) out.push("cash");
   if (methods.includes("bank_transfer")) out.push("bank_transfer");
-  if (methods.length >= 2) out.push("mixed");
+  if (methods.includes("bankak_sdg")) out.push("bankak_sdg");
+  if (mixable(methods).length >= 2) out.push("mixed");
   if (methods.includes("payroll_deduction")) out.push("payroll_deduction");
   return out;
 }
@@ -190,7 +198,7 @@ function PaymentFormPanel({
   const form = useForm<ReceivePaymentValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      ...emptyPaymentValues(draft.today || today),
+      ...emptyPaymentValues(draft.today || today, draft.lastBankakRate),
       mode: modes[0] ?? "cash",
     },
   });
@@ -264,7 +272,11 @@ function PaymentFormPanel({
             </Field>
           )}
           <AmountField option={option} payerName={draft.payerName} />
-          <MethodField modes={modes} methods={methods} currency={option.currency} />
+          <MethodField
+            modes={modes}
+            methods={mixable(methods)}
+            currency={option.currency}
+          />
           <MoneyAfter option={option} refundPolicy={draft.refundPolicy} payerName={draft.payerName} />
           <FormField
             control={form.control}
@@ -313,7 +325,12 @@ function AmountField({
   payerName: string;
 }) {
   const c = option.currency;
-  const suggestions = [
+  const form = useFormContext<ReceivePaymentValues>();
+  const mode = useWatch<ReceivePaymentValues, "mode">({ name: "mode" });
+  const bankak = mode === "bankak_sdg";
+  const suggestions = bankak
+    ? []
+    : [
     option.overdueMinor > 0 && { label: "المتأخر", amountMinor: option.overdueMinor },
     option.nextDue && { label: "الدفعة القادمة", amountMinor: option.nextDue.amountMinor },
     option.remainingMinor > 0 && { label: "كامل المتبقي", amountMinor: option.remainingMinor },
@@ -321,7 +338,7 @@ function AmountField({
   return (
     <FormField<ReceivePaymentValues, "amountMinor">
       name="amountMinor"
-      label="المبلغ المستلم"
+      label={bankak ? "المعادل المستلم" : "المبلغ المستلم"}
       required
       hint={
         option.remainingMinor > 0 ? (
@@ -339,7 +356,11 @@ function AmountField({
             {...a11y}
             currency={c}
             value={field.value}
-            onChange={field.onChange}
+            onChange={(v) => {
+              field.onChange(v);
+              // Typed by hand: the pounds and the rate stop recomputing it.
+              if (bankak) form.setValue("equivalentEdited", true);
+            }}
             onBlur={field.onBlur}
             autoFocus
             className="h-16 rounded-xl"
@@ -388,7 +409,7 @@ function MethodField({
             role="radiogroup"
             aria-labelledby={`${a11y.id}-label`}
             id={a11y.id}
-            className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
           >
             {modes.map((m) => {
               const on = field.value === m;
@@ -400,7 +421,7 @@ function MethodField({
                   aria-checked={on}
                   onClick={() => field.onChange(m)}
                   className={cn(
-                    "min-h-12 rounded-xl border-2 px-3 text-body font-semibold transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+                    "min-h-12 rounded-xl border-2 px-3 text-body leading-snug font-semibold transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
                     on
                       ? "border-primary bg-primary-subtle text-primary"
                       : "bg-card hover:bg-accent",
@@ -414,7 +435,100 @@ function MethodField({
         )}
       />
       {mode === "bank_transfer" && <TransferFields />}
+      {mode === "bankak_sdg" && <BankakFields currency={currency} />}
       {mode === "mixed" && <MixedLines methods={methods} currency={currency} />}
+    </div>
+  );
+}
+
+/**
+ * Bankak in Sudanese pounds (DEC-032): what was sent, the rate, and the
+ * operation number. The equivalent (the amount above) follows the first two
+ * until the collector types it; only the equivalent reaches the account.
+ */
+function BankakFields({ currency }: { currency: string }) {
+  const form = useFormContext<ReceivePaymentValues>();
+  const [pounds, rate, edited] = useWatch<
+    ReceivePaymentValues,
+    ["pounds", "rate", "equivalentEdited"]
+  >({ name: ["pounds", "rate", "equivalentEdited"] });
+  const equivalent = bankakEquivalentOf({ pounds, rate }, currency);
+  useEffect(() => {
+    if (edited || equivalent === null) return;
+    form.setValue("amountMinor", equivalent, { shouldValidate: false });
+  }, [edited, equivalent, form]);
+  const sdg = currencySymbol(BANKAK_CURRENCY);
+  const own = currencySymbol(currency);
+  return (
+    <div className="grid gap-4 rounded-xl border bg-muted/40 p-4 sm:grid-cols-2">
+      <FormField<ReceivePaymentValues, "pounds">
+        name="pounds"
+        label={`المبلغ المحوَّل بالجنيه (${sdg})`}
+        required
+        render={({ field, a11y }) => (
+          <Input
+            {...field}
+            {...a11y}
+            inputMode="decimal"
+            dir="ltr"
+            className="text-end"
+            autoComplete="off"
+            onChange={(e) =>
+              field.onChange(normalizeDecimalInput(e.target.value))
+            }
+          />
+        )}
+      />
+      <FormField<ReceivePaymentValues, "rate">
+        name="rate"
+        label={`السعر: كم جنيهاً مقابل 1 ${own}`}
+        required
+        render={({ field, a11y }) => (
+          <Input
+            {...field}
+            {...a11y}
+            inputMode="decimal"
+            dir="ltr"
+            className="text-end"
+            autoComplete="off"
+            onChange={(e) =>
+              field.onChange(normalizeDecimalInput(e.target.value))
+            }
+          />
+        )}
+      />
+      <FormField<ReceivePaymentValues, "reference">
+        name="reference"
+        label="رقم عملية بنكك"
+        required
+        render={({ field, a11y }) => (
+          <Input {...field} {...a11y} dir="ltr" className="text-end" autoComplete="off" />
+        )}
+      />
+      <NoticeUpload />
+      <p className="text-small text-muted-foreground sm:col-span-2" aria-live="polite">
+        {equivalent === null ? (
+          "اكتب المبلغ بالجنيه والسعر ليظهر المعادل."
+        ) : edited ? (
+          <>
+            عدّلتَ المعادل بيدك.{" "}
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="h-auto px-0"
+              onClick={() => form.setValue("equivalentEdited", false)}
+            >
+              احسبه من المبلغ والسعر
+            </Button>
+          </>
+        ) : (
+          <>
+            المعادل المحسوب: <MoneyText value={money(equivalent, currency)} />. يمكنك
+            تعديله من خانة المبلغ أعلاه.
+          </>
+        )}
+      </p>
     </div>
   );
 }

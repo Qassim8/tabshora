@@ -5,12 +5,24 @@ import {
   PaymentMethod,
   type CreatePaymentInput,
 } from "@/shared/schemas";
-import { formatMoney, money } from "@/shared/money";
+import {
+  BANKAK_CURRENCY,
+  bankakEquivalentMinor,
+  normalizeBankakRef,
+  parseBankakRate,
+} from "@/shared/bankak";
+import {
+  formatMoney,
+  money,
+  normalizeDecimalInput,
+  toMinor,
+} from "@/shared/money";
 
-/** The four choices the collector sees; «مختلط» splits into lines. */
+/** The choices the collector sees; «مختلط» splits into lines. */
 export const PaymentMode = z.enum([
   "cash",
   "bank_transfer",
+  "bankak_sdg",
   "mixed",
   "payroll_deduction",
 ]);
@@ -19,6 +31,7 @@ export type PaymentMode = z.infer<typeof PaymentMode>;
 export const paymentModeLabels: Record<PaymentMode, string> = {
   cash: "نقداً",
   bank_transfer: "تحويل بنكي",
+  bankak_sdg: "تحويل بنكك (جنيه سوداني)",
   mixed: "مختلط",
   payroll_deduction: "خصم من الراتب",
 };
@@ -36,6 +49,11 @@ export const ReceivePaymentValues = z.object({
   ),
   receivedOn: IsoDate,
   notes: z.string().trim().max(200, "200 حرف على الأكثر"),
+  /** Bankak: the pounds as typed (major units), and the rate as typed. */
+  pounds: z.string(),
+  rate: z.string(),
+  /** Bankak: the collector typed the equivalent, so it is not recomputed. */
+  equivalentEdited: z.boolean(),
 });
 export type ReceivePaymentValues = z.infer<typeof ReceivePaymentValues>;
 
@@ -75,6 +93,20 @@ export function paymentIssues(
   ctx: PaymentCheckContext,
 ): Issue[] {
   const out: Issue[] = [];
+  if (v.mode === "bankak_sdg") {
+    if (poundsMinorOf(v.pounds) === null)
+      out.push({
+        path: ["pounds"],
+        message: "اكتب المبلغ المحوَّل بالجنيه السوداني",
+      });
+    if (parseBankakRate(v.rate) === null)
+      out.push({
+        path: ["rate"],
+        message: "اكتب سعر الجنيه مقابل العملة (عدد أكبر من صفر)",
+      });
+    if (normalizeBankakRef(v.reference) === "")
+      out.push({ path: ["reference"], message: "اكتب رقم عملية بنكك" });
+  }
   if (v.amountMinor === null)
     out.push({ path: ["amountMinor"], message: "اكتب المبلغ المستلم" });
   else if (v.amountMinor > ctx.remainingMinor && !ctx.allowCredit)
@@ -132,7 +164,36 @@ export function receivePaymentSchema(ctx: PaymentCheckContext | null) {
   });
 }
 
-export const emptyPaymentValues = (today: IsoDate): ReceivePaymentValues => ({
+/**
+ * The pounds as minor units, or null when empty or not a number of pounds
+ * (extra decimals are refused, never rounded).
+ */
+export function poundsMinorOf(text: string): number | null {
+  const t = normalizeDecimalInput(text);
+  if (t === "") return null;
+  try {
+    const minor = toMinor(t, BANKAK_CURRENCY);
+    return minor > 0 ? minor : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The equivalent the pounds and the rate give now, null while unusable. */
+export function bankakEquivalentOf(
+  v: Pick<ReceivePaymentValues, "pounds" | "rate">,
+  currency: string,
+): number | null {
+  const pounds = poundsMinorOf(v.pounds);
+  return pounds === null
+    ? null
+    : bankakEquivalentMinor(pounds, v.rate, currency);
+}
+
+export const emptyPaymentValues = (
+  today: IsoDate,
+  lastBankakRate: string | null = null,
+): ReceivePaymentValues => ({
   amountMinor: null,
   mode: "cash",
   reference: "",
@@ -143,6 +204,9 @@ export const emptyPaymentValues = (today: IsoDate): ReceivePaymentValues => ({
   ],
   receivedOn: today,
   notes: "",
+  pounds: "",
+  rate: lastBankakRate ?? "",
+  equivalentEdited: false,
 });
 
 /** The service request: approved at once (the draft is not shown here). */
@@ -159,17 +223,35 @@ export function toCreatePaymentInput(
   const line = (
     method: PaymentMethod,
     amountMinor: number,
-    extra: { reference?: string; attachmentId?: Id | null } = {},
+    extra: {
+      reference?: string;
+      attachmentId?: Id | null;
+      foreign?: { amountMinor: number; rate: string } | null;
+    } = {},
   ) => ({
     method,
     currency: target.currency,
     amountMinor,
     reference: extra.reference?.trim() || null,
     attachmentId: extra.attachmentId ?? null,
+    foreign: extra.foreign
+      ? { currency: BANKAK_CURRENCY, ...extra.foreign }
+      : null,
   });
   const lines =
     v.mode === "mixed"
       ? v.mixed.map((l) => line(l.method, l.amountMinor ?? 0))
+      : v.mode === "bankak_sdg"
+        ? [
+            line("bankak_sdg", amount, {
+              reference: normalizeBankakRef(v.reference),
+              attachmentId: v.attachmentId,
+              foreign: {
+                amountMinor: poundsMinorOf(v.pounds) ?? 0,
+                rate: parseBankakRate(v.rate) ?? v.rate,
+              },
+            }),
+          ]
       : v.mode === "bank_transfer"
         ? [
             line("bank_transfer", amount, {

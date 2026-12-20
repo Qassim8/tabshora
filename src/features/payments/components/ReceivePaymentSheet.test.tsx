@@ -126,4 +126,39 @@ describe("<ReceivePaymentSheet>", () => {
     );
     expect(seed.db.payments.length).toBe(before);
   });
+
+  it("takes Bankak in pounds: the equivalent follows the rate, then the receipt says all three", async () => {
+    const { user, dialog } = await openSheet();
+    await user.click(within(dialog).getByRole("radio", { name: /تحويل بنكك/ }));
+    await user.type(within(dialog).getByRole("textbox", { name: /المبلغ المحوَّل بالجنيه/ }), "150000");
+    await user.type(within(dialog).getByRole("textbox", { name: /^السعر/ }), "600");
+    await user.type(within(dialog).getByRole("textbox", { name: /رقم عملية بنكك/ }), "BK-5001");
+    // 150,000 pounds at 600 = 250.00, in the amount field (editable).
+    await waitFor(() =>
+      expect(within(dialog).getByRole("textbox", { name: /المعادل المستلم/ })).toHaveValue("250.00"),
+    );
+    expect(within(dialog).getByText(/المعادل المحسوب/)).toBeInTheDocument();
+    const before = seed.db.payments.length;
+    await user.click(within(dialog).getByRole("button", { name: "استلام وإصدار الإيصال" }));
+    const done = await screen.findByRole("dialog", { name: "تم استلام الدفعة" }, { timeout: 4000 });
+    expect(seed.db.payments.length).toBe(before + 1);
+    const saved = seed.db.payments.at(-1);
+    expect(saved?.receipt?.amountMinor).toBe(25000);
+    expect(within(done).getAllByText(/تحويل بنكك: .*600/).length).toBeGreaterThan(0);
+    expect(seed.db.school.financePolicy.lastBankakRate).toBe("600");
+  });
+
+  it("asks for the operation number and says when it was already used", async () => {
+    const { user, dialog } = await openSheet();
+    await user.click(within(dialog).getByRole("radio", { name: /تحويل بنكك/ }));
+    await user.type(within(dialog).getByRole("textbox", { name: /المبلغ المحوَّل بالجنيه/ }), "60000");
+    await user.type(within(dialog).getByRole("textbox", { name: /^السعر/ }), "600");
+    const before = seed.db.payments.length;
+    await user.click(within(dialog).getByRole("button", { name: "استلام وإصدار الإيصال" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("textbox", { name: /رقم عملية بنكك/ })).toHaveAttribute("aria-invalid", "true"),
+    );
+    expect(seed.db.payments.length).toBe(before);
+  });
 });
+

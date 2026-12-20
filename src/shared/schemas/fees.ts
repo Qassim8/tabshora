@@ -388,8 +388,27 @@ export const PaymentMethod = z.enum([
   "cheque",
   /** Withheld from a staff member's salary (staff children, or by policy). */
   "payroll_deduction",
+  /**
+   * A Bankak transfer paid in Sudanese pounds (DEC-032): a transfer method,
+   * never in the drawer. The line's amount is its equivalent in the
+   * payment's currency; the pounds and the rate live in `foreign`.
+   */
+  "bankak_sdg",
 ]);
 export type PaymentMethod = z.infer<typeof PaymentMethod>;
+
+/**
+ * What was really paid, when it was not in the payment's currency (Bankak,
+ * DEC-032): the amount in that currency and the rate used, written down once
+ * so the receipt never changes when today's rate does.
+ */
+export const ForeignAmount = z.object({
+  currency: CurrencyCode,
+  amountMinor: MinorAmount.positive(),
+  /** Units of `currency` for 1 unit of the payment's currency (decimal text). */
+  rate: DecimalString,
+});
+export type ForeignAmount = z.infer<typeof ForeignAmount>;
 
 /**
  * What the receipt shows, copied when the payment is approved (DEC-023): a
@@ -431,6 +450,8 @@ export const ReceiptSnapshot = z.object({
       method: PaymentMethod,
       amountMinor: MinorAmount.positive(),
       reference: z.string().nullable(),
+      /** Bankak: the pounds paid and the rate, frozen with the receipt. */
+      foreign: ForeignAmount.nullable().default(null),
     }),
   ),
   /** The employee who took the money. */
@@ -503,6 +524,8 @@ export const PaymentLine = z.object({
   reference: z.string().nullable(),
   /** The bank transfer notice (image), when attached. */
   attachmentId: Id.nullable(),
+  /** Bankak in pounds: `amountMinor` above is its equivalent (DEC-032). */
+  foreign: ForeignAmount.nullable().default(null),
 });
 export type PaymentLine = z.infer<typeof PaymentLine>;
 
@@ -546,6 +569,8 @@ export const CreatePaymentLineInput = z.object({
   amountMinor: MinorAmount.positive("المبلغ أكبر من صفر"),
   reference: z.string().trim().max(60).nullable().default(null),
   attachmentId: Id.nullable().default(null),
+  /** Bankak only: the pounds and the rate behind `amountMinor`. */
+  foreign: ForeignAmount.nullable().default(null),
 });
 
 export const CreatePaymentInput = z

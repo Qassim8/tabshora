@@ -10,7 +10,7 @@ import type {
   ReceiptSnapshot,
 } from "./schemas";
 import { formatDateAr } from "./dates";
-import { formatMoney, money } from "./money";
+import { currencySymbol, formatMoney, money } from "./money";
 
 export const MESSAGE_VARIABLES = [
   { key: "الاسم", hint: "اسم ولي الأمر" },
@@ -62,13 +62,32 @@ const nextDueText = (
     ? `الموعد القادم: ${formatDateAr(next.dueDate)} بمبلغ ${plainMoney(next.amountMinor, currency)}.`
     : "";
 
+/**
+ * The Bankak line of a receipt, from its frozen lines (DEC-032):
+ * «تحويل بنكك: 150,000.00 ج.س بسعر 600 ج.س لكل 1 ر.س = 250.00 ر.س».
+ * Empty when no line was paid in pounds.
+ */
+export function bankakNotes(
+  lines: readonly ReceiptSnapshot["lines"][number][],
+  currency: CurrencyCode,
+): string[] {
+  return lines.flatMap((l) =>
+    l.foreign
+      ? [
+          `تحويل بنكك: ${plainMoney(l.foreign.amountMinor, l.foreign.currency)} بسعر ${l.foreign.rate} ${currencySymbol(l.foreign.currency)} لكل 1 ${currencySymbol(currency)} = ${plainMoney(l.amountMinor, currency)}`,
+        ]
+      : [],
+  );
+}
+
 /** The receipt message, from the receipt's frozen copy. */
 export function receiptMessage(
   template: string,
   receipt: Pick<
     ReceiptSnapshot,
     "payer" | "amountMinor" | "totals" | "nextDue" | "school"
-  >,
+  > &
+    Partial<Pick<ReceiptSnapshot, "lines">>,
   payment: {
     number: string | null;
     receivedOn: IsoDate;
@@ -76,7 +95,7 @@ export function receiptMessage(
   },
 ): string {
   const c = payment.currency;
-  return renderTemplate(template, {
+  const text = renderTemplate(template, {
     الاسم: receipt.payer.fullName,
     المبلغ: plainMoney(receipt.amountMinor, c),
     المتبقي: plainMoney(receipt.totals.remainingMinor, c),
@@ -85,6 +104,9 @@ export function receiptMessage(
     التاريخ: formatDateAr(payment.receivedOn),
     رقم_الإيصال: payment.number ?? "",
   });
+  // A Bankak payment names the pounds and the rate under the message.
+  const notes = bankakNotes(receipt.lines ?? [], c);
+  return notes.length > 0 ? `${text}\n${notes.join("\n")}` : text;
 }
 
 /**

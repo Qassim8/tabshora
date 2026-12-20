@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bankakEquivalentOf,
   emptyPaymentValues,
   mixedDifference,
   paymentIssues,
@@ -64,7 +65,7 @@ describe("receive payment rules", () => {
     };
     const cash = toCreatePaymentInput(values({ notes: " قسط يونيو " }), target);
     expect(cash.lines).toEqual([
-      { method: "cash", currency: "SAR", amountMinor: 100000, reference: null, attachmentId: null },
+      { method: "cash", currency: "SAR", amountMinor: 100000, reference: null, attachmentId: null, foreign: null },
     ]);
     expect(cash.notes).toBe("قسط يونيو");
     expect(cash.approve).toBe(true);
@@ -92,3 +93,68 @@ describe("receive payment rules", () => {
     expect(payroll.lines[0]?.method).toBe("payroll_deduction");
   });
 });
+
+describe("Bankak in pounds (DEC-032)", () => {
+  const target = {
+    idempotencyKey: "00000000-0000-4000-8000-000000000001",
+    familyAccountId: "00000000-0000-4000-8000-000000000002",
+    cashboxId: "00000000-0000-4000-8000-000000000003",
+    currency: "SAR",
+  };
+  const bankak = (o: Partial<ReceivePaymentValues> = {}) =>
+    values({
+      mode: "bankak_sdg",
+      pounds: "150000",
+      rate: "600",
+      reference: "BK 1001",
+      amountMinor: 25000,
+      ...o,
+    });
+
+  it("starts from the last rate", () => {
+    expect(emptyPaymentValues("2026-12-04", "612.5").rate).toBe("612.5");
+    expect(emptyPaymentValues("2026-12-04").rate).toBe("");
+  });
+
+  it("computes the equivalent from the pounds and the rate", () => {
+    expect(bankakEquivalentOf({ pounds: "150000", rate: "600" }, "SAR")).toBe(25000);
+    expect(bankakEquivalentOf({ pounds: "١٥٠٠٠٠", rate: "٦٠٠" }, "SAR")).toBe(25000);
+    expect(bankakEquivalentOf({ pounds: "", rate: "600" }, "SAR")).toBeNull();
+    expect(bankakEquivalentOf({ pounds: "150000", rate: "0" }, "SAR")).toBeNull();
+    expect(bankakEquivalentOf({ pounds: "150000.555", rate: "600" }, "SAR")).toBeNull();
+  });
+
+  it("needs the pounds, the rate and the operation number, each said apart", () => {
+    expect(paths(bankak())).toEqual([]);
+    expect(paths(bankak({ pounds: "", rate: "x", reference: " " }))).toEqual([
+      "pounds",
+      "rate",
+      "reference",
+    ]);
+  });
+
+  it("sends one Bankak line: the equivalent as the amount, the pounds beside it", () => {
+    const r = toCreatePaymentInput(bankak({ reference: " bk 10-01 " }), target);
+    expect(r.lines).toEqual([
+      {
+        method: "bankak_sdg",
+        currency: "SAR",
+        amountMinor: 25000,
+        reference: "BK1001",
+        attachmentId: null,
+        foreign: { currency: "SDG", amountMinor: 15000000, rate: "600" },
+      },
+    ]);
+    expect(r.totalMinor).toBe(25000);
+  });
+
+  it("keeps the equivalent as typed when it was edited by hand", () => {
+    const r = toCreatePaymentInput(
+      bankak({ amountMinor: 24900, equivalentEdited: true }),
+      target,
+    );
+    expect(r.lines[0]?.amountMinor).toBe(24900);
+    expect(r.lines[0]?.foreign?.amountMinor).toBe(15000000);
+  });
+});
+

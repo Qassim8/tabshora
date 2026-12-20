@@ -73,6 +73,14 @@ export const FinancePolicy = z.object({
       (v) => v === null || isE164(v),
       "اكتب الرقم كاملاً مع رمز الدولة، مثل 0501234567",
     ),
+  /**
+   * «آخر سعر بنكك»: pounds for one unit of the school's currency, as of the
+   * last Bankak payment; offered again on the next one (DEC-032).
+   */
+  lastBankakRate: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/, "اكتب السعر عدداً مثل 600 أو 598.5")
+    .nullable(),
 });
 export type FinancePolicy = z.infer<typeof FinancePolicy>;
 
@@ -85,6 +93,7 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicy = {
   siblingOrderBy: "enrollment",
   payrollDeductionForAll: false,
   closingManagerPhone: null,
+  lastBankakRate: null,
 };
 
 /** Paper the receipt prints on by default (the collector may switch). */

@@ -20,6 +20,7 @@ import type {
   StudentFeesDraft,
 } from "@/shared/schemas";
 import { forbidden, notFound, validation } from "@/shared/errors";
+import { offeredMethods } from "@/shared/bankak";
 import { allows, can, type AccessFilter } from "@/shared/permissions";
 import { matchesNameSearch, matchesSearch } from "@/shared/text";
 import { looksLikePhone, phoneMatchesQuery } from "@/shared/phone";
@@ -1139,7 +1140,11 @@ export function mockFinance(k: Kernel): FinanceRepository {
             currency,
             cashboxes: boxes
               .filter((c) => c.currency === currency)
-              .map((c) => ({ id: c.id, name: c.name, methods: c.methods })),
+              .map((c) => ({
+                id: c.id,
+                name: c.name,
+                methods: offeredMethods(c.methods),
+              })),
             remainingMinor,
             overdueMinor: summary?.hasSchedule ? summary.overdueMinor : 0,
             hasSchedule: summary?.hasSchedule ?? false,
@@ -1157,6 +1162,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
           payrollAllowed: payrollDeductionAllowed(db, family.id),
           canBackdate: can(grants, "backdate", "payments", { branchId }),
           refundPolicy: db.school.financePolicy.refundPolicy,
+          lastBankakRate: db.school.financePolicy.lastBankakRate,
         };
       }),
 

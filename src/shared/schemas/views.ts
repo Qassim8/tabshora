@@ -5,6 +5,7 @@
 import { z } from "zod";
 import {
   CurrencyCode,
+  DecimalString,
   Gender,
   Id,
   IsoDate,
@@ -571,6 +572,8 @@ export const PaymentDraft = z.object({
   /** payments:backdate in the branch. */
   canBackdate: z.boolean(),
   refundPolicy: RefundPolicy,
+  /** «آخر سعر بنكك»: offered again on the next Bankak payment (DEC-032). */
+  lastBankakRate: DecimalString.nullable(),
 });
 export type PaymentDraft = z.infer<typeof PaymentDraft>;
 

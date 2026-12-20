@@ -139,6 +139,7 @@ export function buildReceiptSnapshot(
       method: l.method,
       amountMinor: l.convertedAmountMinor ?? l.amountMinor,
       reference: l.reference,
+      foreign: l.foreign,
     }));
 
   return {

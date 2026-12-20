@@ -4,6 +4,7 @@ import { PhoneText } from "@/components/ui/phone-text";
 import { cn } from "@/lib/utils";
 import { formatDateAr } from "@/shared/dates";
 import { paymentMethodLabels } from "@/shared/labels";
+import { bankakNotes } from "@/shared/messages";
 import { money } from "@/shared/money";
 import type {
   CurrencyCode,
@@ -205,6 +206,11 @@ export function ReceiptDocument({
             </bdi>
           </span>
         )}
+        {bankakNotes(r.lines, c).map((note) => (
+          <span key={note} className="text-[12px] font-semibold">
+            {note}
+          </span>
+        ))}
         {data.notes && <span className="text-[12px]">ملاحظة: {data.notes}</span>}
       </section>
 

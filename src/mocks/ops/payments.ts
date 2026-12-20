@@ -11,6 +11,12 @@ import {
   type RateSnapshot,
 } from "@/shared/schemas";
 import { conflict, notFound, validation } from "@/shared/errors";
+import {
+  BANKAK_CURRENCY,
+  cashboxAccepts,
+  normalizeBankakRef,
+  parseBankakRate,
+} from "@/shared/bankak";
 import { allocatePayment } from "@/shared/finance";
 import { formatMoney, money } from "@/shared/money";
 import type { MockDb, OpContext } from "../types";
@@ -41,6 +47,53 @@ export function payrollDeductionAllowed(db: MockDb, familyId: Id): boolean {
   return db.chargeAdjustments.some(
     (a) => a.kind === "staff_child" && charges.has(a.chargeId),
   );
+}
+
+/**
+ * The receipt that already holds this Bankak operation number, if any: a
+ * number is paid once in the whole school. A cancelled receipt frees it, so
+ * the corrected receipt can use it again.
+ */
+export function bankakRefTakenBy(
+  db: MockDb,
+  reference: string,
+): Payment | null {
+  const wanted = normalizeBankakRef(reference);
+  if (wanted === "") return null;
+  for (const l of db.paymentLines) {
+    if (l.method !== "bankak_sdg" || l.reference === null) continue;
+    if (normalizeBankakRef(l.reference) !== wanted) continue;
+    const p = db.payments.find((x) => x.id === l.paymentId);
+    if (p && p.status !== "cancelled") return p;
+  }
+  return null;
+}
+
+/** Bankak's own rules, before anything is saved (DEC-032). */
+function checkBankakLines(
+  db: MockDb,
+  lines: CreatePaymentInput["lines"],
+): void {
+  const bankak = lines.filter((l) => l.method === "bankak_sdg");
+  if (lines.some((l) => l.method !== "bankak_sdg" && l.foreign != null))
+    throw validation("المبلغ بالجنيه لتحويل بنكك فقط");
+  if (bankak.length === 0) return;
+  if (lines.length > 1)
+    throw validation("تحويل بنكك يُستلم وحده؛ سجّل الباقي في إيصال آخر");
+  for (const l of bankak) {
+    const f = l.foreign ?? null;
+    if (f === null || f.currency !== BANKAK_CURRENCY)
+      throw validation("اكتب المبلغ بالجنيه وسعر التحويل");
+    if (parseBankakRate(f.rate) === null)
+      throw validation("سعر التحويل غير صالح؛ اكتب عدداً أكبر من صفر");
+    if (normalizeBankakRef(l.reference ?? "") === "")
+      throw validation("اكتب رقم عملية بنكك");
+    const taken = bankakRefTakenBy(db, l.reference ?? "");
+    if (taken)
+      throw conflict(
+        `رقم عملية بنكك هذا مسجَّل في الإيصال ${taken.number ?? "(مسودة)"}؛ تأكد أن التحويل لم يُسجَّل من قبل`,
+      );
+  }
 }
 
 const paymentTotal = (lines: readonly Pick<PaymentLine, "amountMinor">[]) =>
@@ -93,8 +146,9 @@ export function createPayment(
   if (input.lines.some((l) => l.currency !== input.currency)) {
     throw validation("الدفع بعملة غير عملة الرسوم غير مفعّل بعد");
   }
+  checkBankakLines(db, input.lines);
   for (const l of input.lines) {
-    if (!cashbox.methods.includes(l.method))
+    if (!cashboxAccepts(cashbox.methods, l.method))
       throw validation("طريقة الدفع غير مقبولة في هذا الصندوق");
     if (
       l.attachmentId !== null &&
@@ -164,9 +218,23 @@ export function createPayment(
       amountMinor: l.amountMinor,
       rateToChargeCurrency: null,
       convertedAmountMinor: null,
-      reference: l.reference || null,
+      reference:
+        l.method === "bankak_sdg"
+          ? normalizeBankakRef(l.reference ?? "")
+          : l.reference || null,
       attachmentId: l.attachmentId,
+      foreign: l.foreign
+        ? {
+            ...l.foreign,
+            rate: parseBankakRate(l.foreign.rate) ?? l.foreign.rate,
+          }
+        : null,
     });
+    // The next Bankak payment starts from this rate (DEC-032).
+    if (l.foreign) {
+      const rate = parseBankakRate(l.foreign.rate);
+      if (rate !== null) db.school.financePolicy.lastBankakRate = rate;
+    }
   }
   writeAudit(ctx, {
     action: "payment.create",

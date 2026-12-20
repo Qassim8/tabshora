@@ -923,10 +923,50 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
       ? accountOf(a.fam).id.localeCompare(accountOf(b.fam).id)
       : a.date.localeCompare(b.date),
   );
+  // Bankak in Sudanese pounds: the rate drifts a little over the months, and
+  // the last one becomes «آخر سعر بنكك» (DEC-032).
+  const BANKAK_RATES = ["596", "602", "610", "618", "625"] as const;
+  let bankakCount = 0;
+  const payBankak = (
+    fam: Family,
+    amountMinor: number,
+    date: IsoDate,
+    minute: number,
+  ) => {
+    const rate = BANKAK_RATES[bankakCount % BANKAK_RATES.length] ?? "600";
+    bankakCount += 1;
+    return createPayment(opCtx(financeAffairs.id, date, 10, minute % 60), {
+      idempotencyKey: newId(),
+      familyAccountId: accountOf(fam).id,
+      cashboxId: box.id,
+      currency: "SAR",
+      receivedOn: date,
+      notes: null,
+      lines: [
+        {
+          method: "bankak_sdg",
+          currency: "SAR",
+          amountMinor,
+          reference: `BK${10_000_000 + bankakCount * 7919}`,
+          foreign: {
+            currency: "SDG",
+            // pounds (minor) = riyals (minor) × rate, exact for whole rates
+            amountMinor: amountMinor * Number(rate),
+            rate,
+          },
+        },
+      ],
+      approve: true,
+    });
+  };
   planned.forEach((p, i) => {
     // Before the last school days the money came by transfer or card: the
     // drawer only holds the recent days, so two closed days are the whole
     // closing history and nothing older is left open.
+    if (!cashDays.includes(p.date) && i % 4 === 1) {
+      payBankak(p.fam, p.amountMinor, p.date, i);
+      return;
+    }
     const method: PaymentMethod =
       cashDays.includes(p.date)
         ? rng.pick(["cash", "cash", "card"] as const)

@@ -142,6 +142,7 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
   card: "بطاقة",
   cheque: "شيك",
   payroll_deduction: "خصم من الراتب",
+  bankak_sdg: "تحويل بنكك (جنيه سوداني)",
 };
 
 export const chargeStatusLabels: Record<ChargeStatus, string> = {
