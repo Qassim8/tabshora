@@ -30,3 +30,12 @@
 - `npm run migrate --prefix server -- --url "<رابط المالك>" up` (أو `rollback`). يُدخَل `?sslmode=disable` للعناقيد المحلية.
 - بعد تغيير ترحيل: `npm run codegen --prefix server` يعيد توليد `server/src/db/types.ts` على عنقود مؤقت.
 - الأدوار: `tabshora_app` و`tabshora_maintenance` تُنشأ بلا دخول في الترحيل الأول؛ كلماتها تُضبط خارج الترحيلات (الاختبارات تضبط كلمة عشوائية لكل تشغيل).
+
+## أوامر المدير (على الخادم)
+
+```
+npm run admin --prefix server -- create-owner --email <البريد> --name "<الاسم>"
+npm run admin --prefix server -- reset-password <البريد>
+```
+
+كلاهما يعمل باسم `system` ويطبع كلمة المرور المؤقتة مرة واحدة على شاشة من شغّله، ولا يكتبها في سجل أو ملف. يحتاج ملف `server/.env` (غير متتبَّع) وصدفة على الجهاز.

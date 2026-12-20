@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { Navigate } from "react-router";
 import { hasSchoolScope } from "@/shared/permissions";
 import { registerCurrencies } from "@/shared/money";
 import { dataSource } from "@/services";
@@ -84,6 +85,14 @@ export function AppContextGate({ children }: { children: ReactNode }) {
       if (fallback) setBranch(fallback);
     }
   }, [branches.data, me.data, branch, setBranch]);
+
+  // With the API there is no demo user to fall back to: no session, no app.
+  if (
+    !isMock &&
+    (currentUserId === null ||
+      (isAppError(me.error) && me.error.code === "unauthenticated"))
+  )
+    return <Navigate to="/login" replace />;
 
   if (isMock && (currentUserId === null || stale)) {
     return (

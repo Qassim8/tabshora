@@ -1,26 +1,41 @@
-import Fastify, { type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import { sql } from "kysely";
+import Fastify, { LogController, type FastifyInstance } from "fastify";
 import {
   serializerCompiler,
   validatorCompiler,
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
 import { z } from "zod";
+import type { Writable } from "node:stream";
+import type { Db } from "./db";
 import type { Env } from "./env";
+import { registerAuthHook } from "./http/authHook";
+import { registerAuthRoutes } from "./http/authRoutes";
 import { errorHandler } from "./http/errors";
+import { RateLimiter } from "./http/rateLimit";
+import { loggerOptions } from "./http/logging";
 import { VERSION } from "./version";
 
 export type AppDeps = {
   env: Env;
-  /** Answers whether the database is reachable (wired in B1-2). */
+  /** Answers whether the database is reachable; default: `select 1`. */
   ready?: () => Promise<boolean>;
+  db: Db;
+  /** Time source; tests move it instead of waiting. */
+  clock?: () => Date;
+  /** Where log lines go (tests collect them); default stdout. */
+  logStream?: Writable;
 };
 
 export type App = FastifyInstance;
 
 export async function buildApp(deps: AppDeps): Promise<App> {
   const { env } = deps;
+  const clock = deps.clock ?? (() => new Date());
   const app = Fastify({
-    logger: env.LOG_LEVEL === "silent" ? false : { level: env.LOG_LEVEL },
+    logger: loggerOptions(env.LOG_LEVEL, deps.logStream),
+    logController: new LogController({ disableRequestLogging: true }),
     // Behind Caddy on the same machine: trust the proxy for the client IP.
     trustProxy: env.NODE_ENV === "production",
     bodyLimit: 100 * 1024,
@@ -28,16 +43,44 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.setErrorHandler(errorHandler);
+  await app.register(cookie);
+
+  const authDeps = { db: deps.db, clock, jwtSecret: env.JWT_SECRET };
+  registerAuthHook(app, authDeps, new URL(env.APP_ORIGIN).origin);
+  // One line per request: route template, status, time, user. No url, no body.
+  app.addHook("onResponse", async (req, reply) => {
+    req.log.info(
+      {
+        requestId: String(req.id),
+        method: req.method,
+        route: req.routeOptions.url ?? "unmatched",
+        status: reply.statusCode,
+        ms: Math.round(reply.elapsedTime),
+        userId: req.auth?.userId ?? null,
+      },
+      "request",
+    );
+  });
+  registerAuthRoutes(
+    app,
+    authDeps,
+    new RateLimiter([{ max: 10, ms: 60_000 }, { max: 100, ms: 3_600_000 }], clock),
+  );
 
   const api = app.withTypeProvider<ZodTypeProvider>();
 
   api.get(
     "/api/health",
     {
+      config: { public: true },
       schema: { response: { 200: z.object({ status: z.literal("ok") }), 503: z.object({ status: z.literal("down") }) } },
     },
     async (_req, reply) => {
-      const ok = deps.ready ? await deps.ready().catch(() => false) : true;
+      const ping = deps.ready ?? (async () => {
+        await sql`select 1`.execute(deps.db);
+        return true;
+      });
+      const ok = await ping().catch(() => false);
       return ok
         ? { status: "ok" as const }
         : reply.code(503).send({ status: "down" as const });
@@ -47,6 +90,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   api.get(
     "/api/version",
     {
+      config: { public: true },
       schema: { response: { 200: z.object({ version: z.string(), commit: z.string() }) } },
     },
     async () => ({ version: VERSION, commit: env.COMMIT_SHA }),

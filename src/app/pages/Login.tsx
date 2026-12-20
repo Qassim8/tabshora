@@ -38,8 +38,8 @@ export default function Login() {
   });
 
   const onSubmit = async (v: LoginInput) => {
-    if (!isMock)
-      throw new Error("تسجيل الدخول عبر الخادم غير متاح بعد في هذه النسخة.");
+    // Mock: the email picks the account. API: the server checked the
+    // password and set the session cookies; either way the answer is the user.
     const { userId } = await login.mutateAsync(v);
     // The previous user's cached data must not leak into the next session.
     qc.clear();

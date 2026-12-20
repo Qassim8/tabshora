@@ -11,6 +11,17 @@ export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AuthEvents {
+  actorId: string | null;
+  at: Generated<Timestamp>;
+  emailHash: Buffer | null;
+  id: Generated<string>;
+  ip: string | null;
+  kind: string;
+  userAgent: string | null;
+  userId: string | null;
+}
+
 export interface Branches {
   address: string | null;
   archivedAt: Timestamp | null;
@@ -59,6 +70,22 @@ export interface SchemaMigrations {
   version: string;
 }
 
+export interface Sessions {
+  createdAt: Generated<Timestamp>;
+  expiresAt: Timestamp;
+  familyId: string;
+  familyStartedAt: Timestamp;
+  id: Generated<string>;
+  ip: string | null;
+  lastUsedAt: Timestamp | null;
+  refreshTokenHash: Buffer;
+  replacedBy: string | null;
+  revokedAt: Timestamp | null;
+  revokeReason: string | null;
+  userAgent: string | null;
+  userId: string;
+}
+
 export interface UserRoles {
   createdAt: Generated<Timestamp>;
   createdBy: string;
@@ -89,11 +116,13 @@ export interface Users {
 }
 
 export interface DB {
+  authEvents: AuthEvents;
   branches: Branches;
   currencies: Currencies;
   permissions: Permissions;
   roles: Roles;
   schemaMigrations: SchemaMigrations;
+  sessions: Sessions;
   userRoles: UserRoles;
   users: Users;
 }

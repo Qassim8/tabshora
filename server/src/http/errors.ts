@@ -10,6 +10,8 @@ export const STATUS_OF: Record<AppErrorCode, number> = {
   module_disabled: 403,
   not_found: 404,
   conflict: 409,
+  rate_limited: 429,
+  password_change_required: 403,
   network: 503,
 };
 
@@ -60,5 +62,9 @@ export function errorHandler(
   const { status, body } = describeError(err, String(req.id));
   // Log the cause (never the body of the request); 4xx are not server faults.
   if (status >= 500) req.log.error({ err }, "request failed");
+  if (body.error.code === "rate_limited") {
+    const d = body.error.details as { retryAfterS?: number } | null;
+    if (d?.retryAfterS) void reply.header("Retry-After", String(d.retryAfterS));
+  }
   void reply.code(status).send(body);
 }

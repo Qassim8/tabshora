@@ -61,3 +61,8 @@ export function useChangePassword() {
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.session.all }),
   });
 }
+
+/** Ends the server session (API mode); the demo has no server session. */
+export function useLogout() {
+  return useMutation({ mutationFn: () => services.session.logout() });
+}

@@ -14,7 +14,7 @@ import { setDevModule, storedDataset, switchDataset } from "@/mocks/db";
 import { useEnabledModules } from "@/hooks/useModule";
 import { moduleRegistry } from "@/shared/modules";
 import { dataSource } from "@/services";
-import { useDemoUsers, useMe } from "@/hooks/queries";
+import { useDemoUsers, useLogout, useMe } from "@/hooks/queries";
 import { useAppContext } from "@/stores/appContext";
 import { runDiscardingChanges } from "@/stores/unsavedChanges";
 import { ChangePasswordDialog } from "@/features/users/components/ChangePasswordDialog";
@@ -50,6 +50,7 @@ export function UserMenu() {
   const me = useMe();
   const navigate = useNavigate();
   const [changing, setChanging] = useState(false);
+  const logout = useLogout();
   const name = me.data?.user.fullName ?? "";
   const roles = me.data?.roles.map((r) => r.name).join("، ") ?? "";
 
@@ -99,7 +100,15 @@ export function UserMenu() {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            onSelect={() => runDiscardingChanges(() => navigate("/login"))}
+            onSelect={() =>
+            runDiscardingChanges(() => {
+              const leave = () => navigate("/login");
+              // With the API the server session ends first; the demo just leaves.
+              if (dataSource === "http")
+                void logout.mutateAsync().catch(() => undefined).finally(leave);
+              else leave();
+            })
+          }
           >
             <LogOutIcon />
             تسجيل الخروج

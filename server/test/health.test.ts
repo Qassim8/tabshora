@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import pg from "pg";
 import { buildApp, type App } from "../src/app";
+import { createDb } from "../src/db";
 import { loadEnv } from "../src/env";
 
 const env = loadEnv({
@@ -10,6 +12,9 @@ const env = loadEnv({
   COMMIT_SHA: "abc1234",
 });
 
+// Never connects: these tests do not reach the database.
+const db = createDb(new pg.Pool());
+
 let app: App | undefined;
 afterEach(async () => {
   await app?.close();
@@ -18,29 +23,30 @@ afterEach(async () => {
 
 describe("health and version", () => {
   it("answers health when the database answers", async () => {
-    app = await buildApp({ env, ready: async () => true });
+    app = await buildApp({ env, db, ready: async () => true });
     const res = await app.inject({ method: "GET", url: "/api/health" });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: "ok" });
   });
 
   it("answers 503 without details when the database is down", async () => {
-    app = await buildApp({ env, ready: async () => { throw new Error("secret detail"); } });
+    app = await buildApp({ env, db, ready: async () => { throw new Error("secret detail"); } });
     const res = await app.inject({ method: "GET", url: "/api/health" });
     expect(res.statusCode).toBe(503);
     expect(res.body).not.toContain("secret detail");
   });
 
   it("reports the version and commit", async () => {
-    app = await buildApp({ env });
+    app = await buildApp({ env, db });
     const res = await app.inject({ method: "GET", url: "/api/version" });
     expect(res.json()).toMatchObject({ commit: "abc1234" });
     expect(res.json().version).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  it("uses the one error shape for an unknown route", async () => {
-    app = await buildApp({ env });
+  it("an unknown route without a session is refused like any other (default deny)", async () => {
+    app = await buildApp({ env, db });
     const res = await app.inject({ method: "GET", url: "/api/nope" });
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error.code).toBe("unauthenticated");
   });
 });
