@@ -9,7 +9,6 @@ import {
   SendIcon,
   UserPlusIcon,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -133,7 +132,7 @@ function FamilyView({ family }: { family: FamilyDetail }) {
         <ReceivePaymentButton
           familyAccountId={family.account.id}
           size="lg"
-          className="h-14 w-full text-lead sm:w-auto sm:justify-self-start sm:px-8 max-md:h-14"
+          className="h-14 w-full text-lead max-md:h-14 sm:w-auto sm:justify-self-start sm:px-8"
         />
       )}
 
@@ -199,65 +198,60 @@ function FamilyView({ family }: { family: FamilyDetail }) {
         ))
       )}
 
+      <PageSection
+        title="الرسوم والخصومات"
+        actions={
+          can.grantDiscount ? (
+            <WriteButton variant="outline" onClick={() => setDiscountFor(null)}>
+              إضافة خصم
+            </WriteButton>
+          ) : undefined
+        }
+      >
+        {!can.grantDiscount && (
+          <p
+            className="text-small text-muted-foreground"
+            data-testid="discount-not-granted"
+          >
+            الخصم يمنحه المالك أو المحاسب
+          </p>
+        )}
+        <DiscountAlerts
+          alerts={family.discountAlerts}
+          familyAccountId={family.account.id}
+          academicYearId={family.academicYearId}
+          orderBy={family.siblingOrderBy}
+          canGrant={can.grantDiscount}
+        />
+        {family.children.map((c) => {
+          const charges = c.charges.filter((v) => isVisible(v.charge.currency));
+          return charges.length === 0 ? null : (
+            <div key={c.id} className="grid gap-2">
+              <h3 className="text-small font-medium">{c.fullName}</h3>
+              <ChargesTable
+                caption={`رسوم ${c.fullName}`}
+                charges={charges}
+                onDiscount={onDiscount}
+                onCancel={onCancel}
+              />
+            </div>
+          );
+        })}
+        <p className="text-caption text-muted-foreground">
+          حصة كل ابن من المدفوع للعلم فقط: تُحسب تلقائياً (الرصيد الافتتاحي أولاً
+          ثم الأقدم).
+        </p>
+      </PageSection>
+
       <PageSection title="الدفعات السابقة">
         <PastPayments payments={family.payments} isVisible={isVisible} />
       </PageSection>
 
       <CollapsibleSection
         title="تفاصيل أكثر"
-        description="الخصومات، أولياء الأمور الآخرون، بيانات ولي الأمر، الرصيد الافتتاحي، سجل العمليات"
-        badge={
-          family.discountAlerts.length > 0 ? (
-            <Badge variant="secondary">
-              تنبيهات الخصم: {family.discountAlerts.length}
-            </Badge>
-          ) : undefined
-        }
+        description="أولياء الأمور الآخرون، بيانات ولي الأمر، الرصيد الافتتاحي، سجل العمليات"
       >
         <div className="grid gap-8">
-          <section aria-labelledby="family-discounts" className="grid gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id="family-discounts" className="font-semibold">
-                الخصومات والرسوم
-              </h3>
-              {can.grantDiscount && (
-                <WriteButton
-                  variant="outline"
-                  onClick={() => setDiscountFor(null)}
-                >
-                  إضافة خصم
-                </WriteButton>
-              )}
-            </div>
-            <DiscountAlerts
-              alerts={family.discountAlerts}
-              familyAccountId={family.account.id}
-              academicYearId={family.academicYearId}
-              orderBy={family.siblingOrderBy}
-              canGrant={can.grantDiscount}
-            />
-            {family.children.map((c) => {
-              const charges = c.charges.filter((v) =>
-                isVisible(v.charge.currency),
-              );
-              return charges.length === 0 ? null : (
-                <div key={c.id} className="grid gap-2">
-                  <h4 className="text-small font-medium">{c.fullName}</h4>
-                  <ChargesTable
-                    caption={`رسوم ${c.fullName}`}
-                    charges={charges}
-                    onDiscount={onDiscount}
-                    onCancel={onCancel}
-                  />
-                </div>
-              );
-            })}
-            <p className="text-caption text-muted-foreground">
-              حصة كل ابن من المدفوع للعلم فقط: تُحسب تلقائياً (الرصيد الافتتاحي
-              أولاً ثم الأقدم).
-            </p>
-          </section>
-
           <section aria-labelledby="family-others" className="grid gap-3">
             <h3 id="family-others" className="font-semibold">
               أولياء الأمور الآخرون
@@ -506,9 +500,10 @@ function PastPayments({
   payments: FamilyDetail["payments"];
   isVisible: (currency: string) => boolean;
 }) {
-  const [open, setOpen] = useState<{ id: string; intent: ReceiptIntent } | null>(
-    null,
-  );
+  const [open, setOpen] = useState<{
+    id: string;
+    intent: ReceiptIntent;
+  } | null>(null);
   const shown = payments.filter(
     (p) => isVisible(p.payment.currency) && p.payment.status !== "draft",
   );
@@ -558,8 +553,7 @@ function PastPayments({
                 <StatusBadge kind="payment" status={p.status} />
                 {refundedMinor > 0 && !cancelled && (
                   <span className="text-caption text-muted-foreground">
-                    استُرد{" "}
-                    <MoneyText value={money(refundedMinor, p.currency)} />
+                    استُرد <MoneyText value={money(refundedMinor, p.currency)} />
                   </span>
                 )}
               </span>

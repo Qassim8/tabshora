@@ -123,17 +123,20 @@ export function StudentFeesFields({
       </section>
 
       {suggested.length > 0 && (
-        <section className="grid gap-3" aria-labelledby={`${formId}-disc`}>
-          <h3 id={`${formId}-disc`} className="font-semibold">
+        <section
+          className="grid gap-3 rounded-xl border-2 border-primary/40 bg-primary/5 p-4"
+          aria-labelledby={`${formId}-disc`}
+        >
+          <h3 id={`${formId}-disc`} className="text-lead font-semibold">
             خصم مقترح
           </h3>
           <p className="text-small text-muted-foreground">
             {siblingPositionText(draft.siblingOrder, draft.siblingOrderBy)}. لا
-            يُطبَّق الخصم إلا إذا ضغطت «تطبيق الخصم».
+            يُطبَّق الخصم إلا إذا ضغطت «تطبيق».
           </p>
           {!draft.canGrantDiscount && (
             <Notice tone="info">
-              منح الخصم مقصور على أدوار محددة؛ يطبقه المسؤول لاحقاً من صفحة ولي
+              الخصم يمنحه المالك أو المحاسب؛ يطبّقه أحدهما لاحقاً من صفحة ولي
               الأمر.
             </Notice>
           )}
@@ -146,26 +149,25 @@ export function StudentFeesFields({
               return (
                 <li
                   key={p.id}
-                  className={
-                    on
-                      ? "flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3"
-                      : "flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed p-3"
-                  }
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
                 >
                   <span className="grid min-w-0 gap-0.5">
                     <span className="font-medium">{p.name}</span>
                     {target && (
                       <span className="text-small text-muted-foreground">
-                        على {target.name}:{" "}
-                        <MoneyText value={money(amount, cur)} />
+                        يوفّر على {target.name}:{" "}
+                        <MoneyText
+                          value={money(amount, cur)}
+                          className="font-semibold text-foreground"
+                        />
                       </span>
                     )}
                   </span>
                   {draft.canGrantDiscount && target && (
                     <Button
                       type="button"
-                      variant={on ? "outline" : "secondary"}
-                      className="h-11 sm:h-9"
+                      variant={on ? "outline" : "primary"}
+                      className="h-11 min-w-28 sm:h-10"
                       aria-pressed={on}
                       onClick={() =>
                         form.setValue(
@@ -183,7 +185,7 @@ export function StudentFeesFields({
                           مطبّق، إلغاء
                         </>
                       ) : (
-                        "تطبيق الخصم"
+                        "تطبيق"
                       )}
                     </Button>
                   )}

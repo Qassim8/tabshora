@@ -70,7 +70,6 @@ describe("families pages", () => {
   });
 
   it("shows the payer's figures, children, payment dates and one «استلام دفعة» button", async () => {
-    const user = userEvent.setup();
     const family = threeKids();
     const payer = guardianOf(family.guardianId);
     show(`/families/${family.id}`);
@@ -104,14 +103,16 @@ describe("families pages", () => {
       { timeout: 4000 },
     );
     expect(receive).toBeDisabled();
-    // Discounts are folded under «تفاصيل أكثر».
+    // «إضافة خصم» is in the fees section itself, not folded (DEC-032).
+    const fees = screen.getByRole("region", { name: "الرسوم والخصومات" });
+    const details = screen.getByRole("button", { name: /تفاصيل أكثر/ });
+    expect(details).toHaveAttribute("aria-expanded", "false");
     expect(
-      screen.queryByRole("button", { name: "إضافة خصم" }),
+      within(fees).getByRole("button", { name: "إضافة خصم" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("discount-not-granted"),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /تفاصيل أكثر/ }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "إضافة خصم" })).toBeEnabled(),
-    );
   });
 
   it("edits a payment date in place and saves the schedule", async () => {
@@ -185,16 +186,16 @@ describe("families pages", () => {
   });
 
   it("hides discount actions from a user outside discountGrantRoles", async () => {
-    const user = userEvent.setup();
     seed.db.school.financePolicy.discountGrantRoles = ["owner"];
     show(`/families/${seed.scenarios.families.threeKids}`);
-    await user.click(
-      await screen.findByRole("button", { name: /تفاصيل أكثر/ }),
-    );
-    await screen.findByRole("heading", { name: "الخصومات والرسوم" });
+    await screen.findByRole("heading", { name: "الرسوم والخصومات" });
     expect(
       screen.queryByRole("button", { name: "إضافة خصم" }),
     ).not.toBeInTheDocument();
+    // Said in words, so the user knows who to ask (not just a missing button).
+    expect(screen.getByTestId("discount-not-granted")).toHaveTextContent(
+      "الخصم يمنحه المالك أو المحاسب",
+    );
     expect(
       screen.queryByRole("button", { name: /^خصم على/ }),
     ).not.toBeInTheDocument();
@@ -273,9 +274,6 @@ describe("families pages", () => {
     });
 
     const view = show(`/families/${familyId}`);
-    await user.click(
-      await screen.findByRole("button", { name: /تفاصيل أكثر/ }),
-    );
     const alerts = await screen.findByRole("list", {
       name: "تنبيهات خصم الإخوة",
     });
@@ -300,11 +298,8 @@ describe("families pages", () => {
 
     view.unmount();
     show(`/families/${familyId}`);
-    await user.click(
-      await screen.findByRole("button", { name: /تفاصيل أكثر/ }),
-    );
     expect(
-      await screen.findByRole("heading", { name: "الخصومات والرسوم" }),
+      await screen.findByRole("heading", { name: "الرسوم والخصومات" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("list", { name: "تنبيهات خصم الإخوة" }),

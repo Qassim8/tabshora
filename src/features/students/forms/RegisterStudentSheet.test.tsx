@@ -214,7 +214,10 @@ describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
     expect(
       screen.getByRole("heading", { name: "مواعيد الدفع" }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "تطبيق الخصم" }));
+    // A callout of its own: what it saves, and one plain «تطبيق» (DEC-032).
+    const callout = screen.getByRole("region", { name: "خصم مقترح" });
+    expect(callout).toHaveTextContent(/يوفّر على/);
+    await user.click(within(callout).getByRole("button", { name: "تطبيق" }));
     expect(screen.getByRole("button", { name: /مطبّق، إلغاء/ })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -234,6 +237,41 @@ describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
         (a) => a.kind === "sibling" && charges.some((c) => c.id === a.chargeId),
       ),
     ).toBe(true);
+  }, 40000);
+
+  it("a clerk who may not grant discounts sees the suggestion and who gives it, with no «تطبيق»", async () => {
+    useAppContext.setState({ currentUserId: seed.users.financeAffairs });
+    seed.db.school.financePolicy.discountGrantRoles = ["owner"];
+    const place = femaleSection();
+    const family = seed.db.familyAccounts.find(
+      (f) => f.id === seed.scenarios.families.threeKids,
+    );
+    const guardian = seed.db.guardians.find((g) => g.id === family?.guardianId);
+    if (!family || !guardian) throw new Error("no guardian");
+    const { user } = renderSheet();
+    await user.type(
+      await screen.findByLabelText("رقم هاتف ولي الأمر"),
+      localPhone(guardian.phone),
+    );
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: `متابعة مع ${guardian.fullName}` },
+        { timeout: 4000 },
+      ),
+    );
+    await fillStudent(user, "ليان راكان البقمي");
+    await placeIn(user, place);
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+    const callout = await screen.findByRole(
+      "region",
+      { name: "خصم مقترح" },
+      { timeout: 5000 },
+    );
+    expect(callout).toHaveTextContent("الخصم يمنحه المالك أو المحاسب");
+    expect(
+      within(callout).queryByRole("button", { name: "تطبيق" }),
+    ).not.toBeInTheDocument();
   }, 40000);
 
   it("continues into the first payment: the first instalment is ready, one tap saves it and shows the receipt, then the profile", async () => {
