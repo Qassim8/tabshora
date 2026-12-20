@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "@/lib/queryClient";
 import { setActorProvider } from "@/services";
@@ -79,5 +80,48 @@ describe("a school with one active branch (DEC-032)", () => {
     await waitFor(() =>
       expect(useAppContext.getState().branch).toBe(keep?.id),
     );
+  });
+});
+
+describe("a temporary password (03-auth-security §3)", () => {
+  const stored = () =>
+    useAppContext.setState({
+      currentUserId: seed.users.accountant,
+      branch: null,
+      academicYearId: null,
+    });
+
+  it("shows only the change screen until a new password is chosen", async () => {
+    seed.db.mustChangePassword.push(seed.users.accountant);
+    stored();
+    renderGate();
+    expect(await screen.findByRole("heading", { name: "اختر كلمة مرور جديدة" })).toBeInTheDocument();
+    expect(screen.queryByText("الصفحة")).not.toBeInTheDocument();
+  });
+
+  it("opens the app once the password is changed", async () => {
+    const user = userEvent.setup();
+    seed.db.mustChangePassword.push(seed.users.accountant);
+    stored();
+    renderGate();
+    await user.type(await screen.findByLabelText(/كلمة المرور المؤقتة/), "Abcd-Efgh-Jkmn");
+    await user.type(screen.getByLabelText(/كلمة المرور الجديدة/), "a brand new passphrase");
+    await user.type(screen.getByLabelText(/أعد كتابتها/), "a brand new passphrase");
+    await user.click(screen.getByRole("button", { name: "حفظ كلمة المرور" }));
+    await waitFor(() => expect(screen.getByText("الصفحة")).toBeInTheDocument());
+    expect(seed.db.mustChangePassword).not.toContain(seed.users.accountant);
+  });
+
+  it("refuses a mismatch and a short password with a clear message", async () => {
+    const user = userEvent.setup();
+    seed.db.mustChangePassword.push(seed.users.accountant);
+    stored();
+    renderGate();
+    await user.type(await screen.findByLabelText(/كلمة المرور المؤقتة/), "Abcd-Efgh-Jkmn");
+    await user.type(screen.getByLabelText(/كلمة المرور الجديدة/), "short");
+    await user.type(screen.getByLabelText(/أعد كتابتها/), "other");
+    await user.click(screen.getByRole("button", { name: "حفظ كلمة المرور" }));
+    expect(await screen.findByText(/10 أحرف على الأقل/, { selector: "[role=alert], p" })).toBeInTheDocument();
+    expect(seed.db.mustChangePassword).toContain(seed.users.accountant);
   });
 });

@@ -13,6 +13,7 @@ import {
 } from "@/hooks/queries";
 import { QueryState } from "@/components/ui/query-state";
 import { branchModeOf } from "@/hooks/useBranchMode";
+import { ChangePasswordScreen } from "./ChangePasswordScreen";
 
 const isMock = dataSource === "mock";
 
@@ -96,21 +97,28 @@ export function AppContextGate({ children }: { children: ReactNode }) {
 
   return (
     <QueryState query={me} loading={<Shell>جارٍ تحميل بيانات المستخدم…</Shell>}>
-      {(user) => (
-        <QueryState query={branches} loading={<Shell>جارٍ تحميل الفروع…</Shell>}>
-          {(list) => {
-            // A school still being set up has no branch and no year yet: whoever
-            // sees the whole school gets in to create them (the setup screens).
-            const schoolWide = hasSchoolScope(user.grants);
-            const noYearsYet = years.data?.length === 0;
-            if (list.length === 0 && !schoolWide)
-              return <Shell>لا يوجد فرع مسموح لك بالوصول إليه.</Shell>;
-            if (branch === null || (academicYearId === null && !noYearsYet))
-              return <Shell>جارٍ تهيئة السياق…</Shell>;
-            return children;
-          }}
-        </QueryState>
-      )}
+      {(user) =>
+        user.mustChangePassword ? (
+          <ChangePasswordScreen />
+        ) : (
+          <QueryState
+            query={branches}
+            loading={<Shell>جارٍ تحميل الفروع…</Shell>}
+          >
+            {(list) => {
+              // A school still being set up has no branch and no year yet: whoever
+              // sees the whole school gets in to create them (the setup screens).
+              const schoolWide = hasSchoolScope(user.grants);
+              const noYearsYet = years.data?.length === 0;
+              if (list.length === 0 && !schoolWide)
+                return <Shell>لا يوجد فرع مسموح لك بالوصول إليه.</Shell>;
+              if (branch === null || (academicYearId === null && !noYearsYet))
+                return <Shell>جارٍ تهيئة السياق…</Shell>;
+              return children;
+            }}
+          </QueryState>
+        )
+      }
     </QueryState>
   );
 }

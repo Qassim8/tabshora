@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { PencilIcon, UserCheckIcon, UserXIcon, UsersIcon } from "lucide-react";
+import {
+  KeyRoundIcon,
+  PencilIcon,
+  UserCheckIcon,
+  UserXIcon,
+  UsersIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,9 +18,17 @@ import { PhoneText } from "@/components/ui/phone-text";
 import { QueryState } from "@/components/ui/query-state";
 import { EmptyState } from "@/components/ui/states";
 import { usePermission } from "@/auth/usePermission";
-import { useSetUserActive, useUsers } from "@/hooks/queries";
+import {
+  useResetUserPassword,
+  useSetUserActive,
+  useUsers,
+} from "@/hooks/queries";
 import { relativeTimeAr } from "@/shared/dates";
 import type { UserListItem } from "@/shared/schemas";
+import {
+  TemporaryPasswordDialog,
+  type RevealedPassword,
+} from "../components/TemporaryPasswordDialog";
 import { UserSheet } from "../forms/UserSheet";
 import { userFactsOf } from "../lib/facts";
 import { roleChangeBlocker } from "@/shared/userRules";
@@ -25,11 +39,13 @@ function UserCard({
   u,
   onEdit,
   onToggle,
+  onResetPassword,
   canUpdate,
 }: {
   u: UserListItem;
   onEdit: () => void;
   onToggle: () => void;
+  onResetPassword: () => void;
   canUpdate: boolean;
 }) {
   const active = u.user.isActive;
@@ -53,6 +69,12 @@ function UserCard({
               <PencilIcon aria-hidden />
               تعديل
             </Button>
+            {active && !u.isSelf && (
+              <Button variant="outline" size="md" onClick={onResetPassword}>
+                <KeyRoundIcon aria-hidden />
+                كلمة مرور جديدة
+              </Button>
+            )}
             <DisabledReason reason={active ? u.disableBlocker : null}>
               <Button
                 variant="outline"
@@ -93,6 +115,9 @@ export default function UsersPage() {
   const setActive = useSetUserActive();
   const [editing, setEditing] = useState<Editing>(null);
   const [disabling, setDisabling] = useState<UserListItem | null>(null);
+  const [resetting, setResetting] = useState<UserListItem | null>(null);
+  const [revealed, setRevealed] = useState<RevealedPassword | null>(null);
+  const resetPassword = useResetUserPassword();
 
   return (
     <PageContainer>
@@ -146,6 +171,7 @@ export default function UsersPage() {
                     canUpdate={canUpdate}
                     onEdit={() => setEditing({ user: u })}
                     onToggle={() => setDisabling(u)}
+                    onResetPassword={() => setResetting(u)}
                   />
                 ))}
               </ul>
@@ -162,6 +188,7 @@ export default function UsersPage() {
                         u={u}
                         canUpdate={canUpdate}
                         onEdit={() => setEditing({ user: u })}
+                        onResetPassword={() => setResetting(u)}
                         onToggle={() =>
                           void setActive
                             .mutateAsync({ id: u.user.id, active: true })
@@ -183,12 +210,46 @@ export default function UsersPage() {
                   roleLockedReason={editing.user ? lockedFor(editing.user) : null}
                   open
                   onOpenChange={(open) => !open && setEditing(null)}
+                  onCreated={(c) =>
+                    setRevealed({
+                      name: c.user.fullName,
+                      email: c.user.email,
+                      password: c.temporaryPassword,
+                      kind: "created",
+                    })
+                  }
                 />
               )}
             </>
           );
         }}
       </QueryState>
+      <TemporaryPasswordDialog
+        value={revealed}
+        onClose={() => setRevealed(null)}
+      />
+      <ConfirmDialog
+        open={resetting !== null}
+        onOpenChange={(open) => !open && setResetting(null)}
+        title={`كلمة مرور جديدة لـ${resetting?.user.fullName ?? ""}؟`}
+        description="تُنشأ كلمة مؤقتة جديدة وتظهر لك مرة واحدة، وتنتهي جلساته الحالية، ويختار كلمة مرور بنفسه عند دخوله."
+        confirmLabel="إنشاء كلمة مرور جديدة"
+        onConfirm={async () => {
+          if (!resetting) return;
+          try {
+            const r = await resetPassword.mutateAsync(resetting.user.id);
+            setRevealed({
+              name: resetting.user.fullName,
+              email: resetting.user.email,
+              password: r.temporaryPassword,
+              kind: "reset",
+            });
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : "تعذّر الإنشاء");
+            throw e;
+          }
+        }}
+      />
       <ConfirmDialog
         open={disabling !== null}
         onOpenChange={(open) => !open && setDisabling(null)}

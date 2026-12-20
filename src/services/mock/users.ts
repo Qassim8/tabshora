@@ -4,6 +4,7 @@ import type { PermissionAction, UserListItem } from "@/shared/schemas";
 import {
   assignmentOf,
   createUser,
+  resetUserPassword,
   setUserActive,
   updateUser,
   userFacts,
@@ -83,6 +84,12 @@ export function mockUsers(k: Kernel): UsersRepository {
       k.run(() => {
         schoolWide("update");
         return k.transaction(() => setUserActive(k.opContext(), id, active));
+      }),
+
+    resetPassword: (id) =>
+      k.run(() => {
+        schoolWide("update");
+        return k.transaction(() => resetUserPassword(k.opContext(), id));
       }),
   };
 }

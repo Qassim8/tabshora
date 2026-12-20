@@ -22,7 +22,7 @@ import {
   useSchoolSettings,
   useUpdateUser,
 } from "@/hooks/queries";
-import type { UserListItem } from "@/shared/schemas";
+import type { CreatedUser, UserListItem } from "@/shared/schemas";
 import { roleAlwaysSchoolWide } from "@/shared/userRules";
 import {
   toUserInput,
@@ -40,6 +40,8 @@ type Props = {
   roleLockedReason: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** A new account: the page shows its temporary password once. */
+  onCreated?: (created: CreatedUser) => void;
 };
 
 export function UserSheet({
@@ -48,6 +50,7 @@ export function UserSheet({
   roleLockedReason,
   open,
   onOpenChange,
+  onCreated,
 }: Props) {
   const create = useCreateUser();
   const update = useUpdateUser();
@@ -85,8 +88,8 @@ export function UserSheet({
       onSubmit={async (v) => {
         const input = toUserInput(v, school.data?.defaultCountryCode);
         if (user) await update.mutateAsync({ id: user.user.id, input });
-        else await create.mutateAsync(input);
-        toast.success(user ? "تم حفظ المستخدم" : "تمت إضافة المستخدم");
+        else onCreated?.(await create.mutateAsync(input));
+        if (user) toast.success("تم حفظ المستخدم");
         onOpenChange(false);
       }}
     >

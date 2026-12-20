@@ -7,7 +7,11 @@ export type AppErrorCode =
   | "network"
   | "unauthenticated"
   /** A product module that is switched off (DEC-019). */
-  | "module_disabled";
+  | "module_disabled"
+  /** Too many requests (sign-in, public receipt check); retry later. */
+  | "rate_limited"
+  /** A temporary password: only changing it is allowed (03-auth-security §3). */
+  | "password_change_required";
 
 export class AppError extends Error {
   readonly code: AppErrorCode;

@@ -520,6 +520,8 @@ export const CurrentUser = z.object({
   user: User,
   roles: z.array(Role),
   grants: z.array(Grant),
+  /** A temporary password is still in use: only the change screen is open. */
+  mustChangePassword: z.boolean(),
 });
 export type CurrentUser = z.infer<typeof CurrentUser>;
 

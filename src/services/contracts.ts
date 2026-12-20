@@ -142,6 +142,10 @@ import type {
   DiscountReport,
   UserInput,
   UsersView,
+  ChangePasswordInput,
+  CreatedUser,
+  LoginResult,
+  TemporaryPassword,
   User,
   OversightReport,
   OwnerHome,
@@ -162,10 +166,18 @@ export interface SessionRepository {
   /** Mock/dev only: users available in the demo switcher. */
   listDemoUsers(): Promise<DemoUser[]>;
   /**
-   * Demo sign-in (DEC-031): the email picks the account and the password is
-   * not checked. With the API this becomes the real session.
+   * Sign-in. The mock (DEC-031) picks the account by email and does not
+   * check the password; the API checks it (argon2id) and sets the session
+   * cookies. `mustChangePassword`: a temporary password, change it first.
    */
-  login(input: { email: string; password: string }): Promise<{ userId: Id }>;
+  login(input: { email: string; password: string }): Promise<LoginResult>;
+  /** Ends the session (the API revokes it and clears the cookies). */
+  logout(): Promise<void>;
+  /**
+   * The signed-in user's own password. Also clears a temporary one and ends
+   * every other session of the user. Allowed while `mustChangePassword`.
+   */
+  changePassword(input: ChangePasswordInput): Promise<void>;
 }
 
 /* ---------- school & branches ---------- */
@@ -804,8 +816,11 @@ export interface ReportsRepository {
 export interface UsersRepository {
   /** `users:view` at school scope. */
   list(): Promise<UsersView>;
-  /** `users:create`: role and branches from the current roles. */
-  create(input: UserInput): Promise<User>;
+  /**
+   * `users:create`: role and branches from the current roles. The temporary
+   * password comes back once; the user must change it at first sign-in.
+   */
+  create(input: UserInput): Promise<CreatedUser>;
   /** `users:update`: name, email, phone, role, branches. */
   update(id: Id, input: UserInput): Promise<User>;
   /**
@@ -813,6 +828,11 @@ export interface UsersRepository {
    * owner; written to the audit log.
    */
   setActive(id: Id, active: boolean): Promise<User>;
+  /**
+   * `users:update`: a new temporary password (shown once) and the user's
+   * sessions end. Never yourself: use `session.changePassword`.
+   */
+  resetPassword(id: Id): Promise<TemporaryPassword>;
 }
 
 export interface Services {

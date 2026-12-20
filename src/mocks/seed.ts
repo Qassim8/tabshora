@@ -226,6 +226,7 @@ export const emptyTables = (): Omit<MockDb, "school" | "currencies"> => ({
   roles: [],
   permissions: [],
   userRoles: [],
+  mustChangePassword: [],
   auditLogs: [],
   paymentSequences: {},
   studentSequence: 0,

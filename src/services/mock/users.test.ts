@@ -80,7 +80,7 @@ describe("who manages users", () => {
 
 describe("adding a user", () => {
   it("creates the account with its role on the chosen branch, and audits it", async () => {
-    const u = await svc.users.create(input());
+    const u = (await svc.users.create(input())).user;
     expect(u.isActive).toBe(true);
     const row = (await svc.users.list()).items.find((i) => i.user.id === u.id);
     expect(row?.roleKey).toBe("accountant");
@@ -92,9 +92,11 @@ describe("adding a user", () => {
   });
 
   it("an owner is school-wide whatever the branches say", async () => {
-    const u = await svc.users.create(
-      input({ email: "o2@tabshora.example", roleKey: "owner", branchIds: [] }),
-    );
+    const u = (
+      await svc.users.create(
+        input({ email: "o2@tabshora.example", roleKey: "owner", branchIds: [] }),
+      )
+    ).user;
     const row = (await svc.users.list()).items.find((i) => i.user.id === u.id);
     expect(row?.allBranches).toBe(true);
   });
@@ -107,9 +109,64 @@ describe("adding a user", () => {
   });
 });
 
+describe("temporary passwords", () => {
+  it("a new user gets a one-time temporary password that is never audited", async () => {
+    const { user, temporaryPassword } = await svc.users.create(input());
+    expect(temporaryPassword).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/);
+    expect(JSON.stringify(db.auditLogs)).not.toContain(temporaryPassword);
+    const login = await svc.session.login({ email: user.email, password: temporaryPassword });
+    expect(login).toEqual({ userId: user.id, mustChangePassword: true });
+    actor = user.id;
+    expect((await svc.session.me()).mustChangePassword).toBe(true);
+  });
+
+  it("two temporary passwords differ", async () => {
+    const a = await svc.users.create(input());
+    const b = await svc.users.create(input({ email: "second@tabshora.example" }));
+    expect(a.temporaryPassword).not.toBe(b.temporaryPassword);
+  });
+
+  it("changing it clears the flag and is audited without values", async () => {
+    const { user, temporaryPassword } = await svc.users.create(input());
+    actor = user.id;
+    await svc.session.changePassword({
+      currentPassword: temporaryPassword,
+      newPassword: "a brand new passphrase",
+    });
+    expect((await svc.session.me()).mustChangePassword).toBe(false);
+    expect(audits("user.change_password")).toHaveLength(1);
+    expect(JSON.stringify(db.auditLogs)).not.toContain("a brand new passphrase");
+  });
+
+  it("refuses a weak or unchanged new password", async () => {
+    const { user, temporaryPassword } = await svc.users.create(input());
+    actor = user.id;
+    const weak = await rejection(
+      svc.session.changePassword({ currentPassword: temporaryPassword, newPassword: "short" }),
+    );
+    expect(weak.code).toBe("validation");
+    const same = await rejection(
+      svc.session.changePassword({ currentPassword: "0123456789ab", newPassword: "0123456789ab" }),
+    );
+    expect(same.code).toBe("validation");
+    expect((await svc.session.me()).mustChangePassword).toBe(true);
+  });
+
+  it("the owner resets another user's password; never their own, never without the right", async () => {
+    const { user } = await svc.users.create(input());
+    const reset = await svc.users.resetPassword(user.id);
+    expect(reset.temporaryPassword).toMatch(/^[^-]{4}-[^-]{4}-[^-]{4}$/);
+    expect(audits("user.reset_password")).toHaveLength(1);
+    expect(JSON.stringify(db.auditLogs)).not.toContain(reset.temporaryPassword);
+    expect((await rejection(svc.users.resetPassword(seed.users.owner))).code).toBe("forbidden");
+    as("accountant");
+    expect((await rejection(svc.users.resetPassword(user.id))).code).toBe("forbidden");
+  });
+});
+
 describe("changing a user", () => {
   it("changes the role and the branches, keeping the history in the audit log", async () => {
-    const u = await svc.users.create(input());
+    const u = (await svc.users.create(input())).user;
     await svc.users.update(u.id, input({ roleKey: "branch_manager", allBranches: true, branchIds: [] }));
     const row = (await svc.users.list()).items.find((i) => i.user.id === u.id);
     expect(row?.roleKey).toBe("branch_manager");
@@ -127,7 +184,7 @@ describe("changing a user", () => {
 
 describe("disabling", () => {
   it("disables and re-enables, auditing both; a disabled account cannot sign in", async () => {
-    const u = await svc.users.create(input());
+    const u = (await svc.users.create(input())).user;
     await svc.users.setActive(u.id, false);
     expect(audits("user.disable")).toHaveLength(1);
     const err = await rejection(svc.session.login({ email: u.email, password: "x" }));
@@ -143,9 +200,11 @@ describe("disabling", () => {
   });
 
   it("an owner left alone can neither disable themselves nor give up the role", async () => {
-    const second = await svc.users.create(
-      input({ email: "o2@tabshora.example", roleKey: "owner", branchIds: [] }),
-    );
+    const second = (
+      await svc.users.create(
+        input({ email: "o2@tabshora.example", roleKey: "owner", branchIds: [] }),
+      )
+    ).user;
     // With two owners the first may disable the second, then re-enable.
     await svc.users.setActive(second.id, false);
     await svc.users.setActive(second.id, true);

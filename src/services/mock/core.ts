@@ -2,6 +2,7 @@ import type { CurrentUser } from "@/shared/schemas";
 import { matchesSearch } from "@/shared/text";
 import { allows } from "@/shared/permissions";
 import { matchLogin } from "@/shared/login";
+import { changeOwnPassword } from "@/mocks/ops/users";
 import { AppError } from "@/shared/errors";
 import type {
   AcademicRepository,
@@ -25,6 +26,7 @@ export function mockSession(k: Kernel): SessionRepository {
           user,
           roles: db.roles.filter((r) => roleIds.has(r.id)),
           grants,
+          mustChangePassword: db.mustChangePassword.includes(user.id),
         };
       }),
     listDemoUsers: () =>
@@ -55,7 +57,17 @@ export function mockSession(k: Kernel): SessionRepository {
         if (!found.ok) throw new AppError("unauthenticated", found.message);
         const user = db.users.find((u) => u.id === found.id);
         if (user) user.lastLoginAt = k.now().toISOString();
-        return { userId: found.id };
+        return {
+          userId: found.id,
+          mustChangePassword: db.mustChangePassword.includes(found.id),
+        };
+      }),
+    // The demo keeps the acting user in the browser: leaving is the UI's job.
+    logout: () => k.run(() => undefined),
+    changePassword: (input) =>
+      k.run(() => {
+        k.actor();
+        k.transaction(() => changeOwnPassword(k.opContext(), input));
       }),
   };
 }

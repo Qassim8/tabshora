@@ -101,6 +101,8 @@ export type MockDb = {
   roles: Role[];
   permissions: Permission[];
   userRoles: UserRole[];
+  /** Users still on a temporary password (the API's `must_change_password`). */
+  mustChangePassword: Id[];
   auditLogs: AuditLog[];
   /** Next receipt number per branch (like a PostgreSQL sequence). */
   paymentSequences: Record<Id, number>;

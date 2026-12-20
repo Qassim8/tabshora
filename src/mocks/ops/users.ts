@@ -6,12 +6,18 @@
  */
 import {
   UserInput,
+  type CreatedUser,
+  type TemporaryPassword,
   type Id,
   type Role,
   type ScopeType,
   type User,
 } from "@/shared/schemas";
-import { conflict, notFound, validation } from "@/shared/errors";
+import { conflict, forbidden, notFound, validation } from "@/shared/errors";
+import {
+  generateTemporaryPassword,
+  passwordProblem,
+} from "@/shared/password";
 import { isE164 } from "@/shared/phone";
 import {
   disableBlocker,
@@ -112,7 +118,16 @@ function writeAssignment(ctx: OpContext, userId: Id, input: UserInput) {
 
 const describeAssignment = (db: MockDb, userId: Id) => assignmentOf(db, userId);
 
-export function createUser(ctx: OpContext, raw: UserInput): User {
+/** The demo's source of randomness: still the browser's crypto, never Math.random. */
+const randomInt = (max: number): number => {
+  const buf = new Uint32Array(1);
+  const limit = Math.floor(0x1_0000_0000 / max) * max;
+  do crypto.getRandomValues(buf);
+  while ((buf[0] ?? 0) >= limit);
+  return (buf[0] ?? 0) % max;
+};
+
+export function createUser(ctx: OpContext, raw: UserInput): CreatedUser {
   const input = parse(raw);
   const { db } = ctx;
   checkInput(db, input);
@@ -129,7 +144,9 @@ export function createUser(ctx: OpContext, raw: UserInput): User {
     createdBy: ctx.actorId,
   };
   db.users.push(user);
+  db.mustChangePassword.push(user.id);
   writeAssignment(ctx, user.id, input);
+  // The temporary password is returned once and never written to the log.
   writeAudit(ctx, {
     action: "user.create",
     entityType: "user",
@@ -137,7 +154,53 @@ export function createUser(ctx: OpContext, raw: UserInput): User {
     branchId: null,
     after: { ...user, ...describeAssignment(db, user.id) },
   });
-  return user;
+  return { user, temporaryPassword: generateTemporaryPassword(randomInt) };
+}
+
+/** A new temporary password for another user (03-auth-security §3). */
+export function resetUserPassword(
+  ctx: OpContext,
+  id: Id,
+): TemporaryPassword {
+  const { db } = ctx;
+  const user = db.users.find((u) => u.id === id);
+  if (!user) throw notFound("المستخدم");
+  if (id === ctx.actorId)
+    throw forbidden("غيّر كلمة مرورك من «تغيير كلمة المرور» في قائمة حسابك.");
+  if (!db.mustChangePassword.includes(id)) db.mustChangePassword.push(id);
+  user.updatedAt = ctx.now;
+  writeAudit(ctx, {
+    action: "user.reset_password",
+    entityType: "user",
+    entityId: id,
+    branchId: null,
+  });
+  return { temporaryPassword: generateTemporaryPassword(randomInt) };
+}
+
+/** The signed-in user's own change; clears the temporary flag. */
+export function changeOwnPassword(
+  ctx: OpContext,
+  input: { currentPassword: string; newPassword: string },
+): void {
+  const { db } = ctx;
+  const user = db.users.find((u) => u.id === ctx.actorId);
+  if (!user) throw notFound("المستخدم");
+  const why = passwordProblem(input.newPassword, {
+    email: user.email,
+    fullName: user.fullName,
+  });
+  if (why) throw validation(why);
+  if (input.newPassword === input.currentPassword)
+    throw validation("اختر كلمة مرور مختلفة عن الحالية.");
+  db.mustChangePassword = db.mustChangePassword.filter((x) => x !== user.id);
+  user.updatedAt = ctx.now;
+  writeAudit(ctx, {
+    action: "user.change_password",
+    entityType: "user",
+    entityId: user.id,
+    branchId: null,
+  });
 }
 
 export function updateUser(ctx: OpContext, id: Id, raw: UserInput): User {

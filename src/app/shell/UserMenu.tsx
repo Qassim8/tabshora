@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   BlocksIcon,
   DatabaseIcon,
   FlaskConicalIcon,
+  KeyRoundIcon,
   LogOutIcon,
   UserRoundIcon,
 } from "lucide-react";
@@ -15,6 +17,7 @@ import { dataSource } from "@/services";
 import { useDemoUsers, useMe } from "@/hooks/queries";
 import { useAppContext } from "@/stores/appContext";
 import { runDiscardingChanges } from "@/stores/unsavedChanges";
+import { ChangePasswordDialog } from "@/features/users/components/ChangePasswordDialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -46,57 +49,65 @@ const initials = (name: string): string =>
 export function UserMenu() {
   const me = useMe();
   const navigate = useNavigate();
+  const [changing, setChanging] = useState(false);
   const name = me.data?.user.fullName ?? "";
   const roles = me.data?.roles.map((r) => r.name).join("، ") ?? "";
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`حساب ${name}`}
-        className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full p-0.5 focus-visible:ring-[3px] focus-visible:ring-context-foreground/30 focus-visible:outline-none md:min-h-0 md:min-w-0 lg:rounded-md lg:pe-2.5"
-      >
-        <Avatar className="size-8 border border-context-foreground/20">
-          <AvatarFallback className="bg-context-foreground/15 text-small text-context-foreground">
-            {initials(name)}
-          </AvatarFallback>
-        </Avatar>
-        <span className="grid text-start max-lg:hidden">
-          <span className="max-w-40 truncate text-small font-medium">
-            {name}
-          </span>
-          {demoMode && (
-            <span className="text-caption text-context-foreground/70">
-              مستخدم تجريبي
-            </span>
-          )}
-        </span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="grid gap-0.5">
-          <span className="truncate">{name}</span>
-          <span className="truncate text-caption font-normal text-muted-foreground">
-            {roles}
-          </span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem onSelect={() => navigate("/settings")}>
-            <UserRoundIcon />
-            الملف الشخصي والإعدادات
-          </DropdownMenuItem>
-          {demoMode && <DevUserSwitch />}
-          {demoMode && <DevModulesSwitch />}
-          {demoMode && <DevDatasetSwitch />}
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => runDiscardingChanges(() => navigate("/login"))}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`حساب ${name}`}
+          className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full p-0.5 focus-visible:ring-[3px] focus-visible:ring-context-foreground/30 focus-visible:outline-none md:min-h-0 md:min-w-0 lg:rounded-md lg:pe-2.5"
         >
-          <LogOutIcon />
-          تسجيل الخروج
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <Avatar className="size-8 border border-context-foreground/20">
+            <AvatarFallback className="bg-context-foreground/15 text-small text-context-foreground">
+              {initials(name)}
+            </AvatarFallback>
+          </Avatar>
+          <span className="grid text-start max-lg:hidden">
+            <span className="max-w-40 truncate text-small font-medium">
+              {name}
+            </span>
+            {demoMode && (
+              <span className="text-caption text-context-foreground/70">
+                مستخدم تجريبي
+              </span>
+            )}
+          </span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuLabel className="grid gap-0.5">
+            <span className="truncate">{name}</span>
+            <span className="truncate text-caption font-normal text-muted-foreground">
+              {roles}
+            </span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem onSelect={() => navigate("/settings")}>
+              <UserRoundIcon />
+              الملف الشخصي والإعدادات
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setChanging(true)}>
+              <KeyRoundIcon />
+              تغيير كلمة المرور
+            </DropdownMenuItem>
+            {demoMode && <DevUserSwitch />}
+            {demoMode && <DevModulesSwitch />}
+            {demoMode && <DevDatasetSwitch />}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => runDiscardingChanges(() => navigate("/login"))}
+          >
+            <LogOutIcon />
+            تسجيل الخروج
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ChangePasswordDialog open={changing} onOpenChange={setChanging} />
+    </>
   );
 }
 

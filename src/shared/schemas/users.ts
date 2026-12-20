@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { ASSIGNABLE_ROLE_KEYS } from "../userRules";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../password";
 import { Id, IsoDateTime } from "./common";
 import { User } from "./access";
 
@@ -43,3 +44,26 @@ export const UsersView = z.object({
   roles: z.array(RoleOption),
 });
 export type UsersView = z.infer<typeof UsersView>;
+
+/** Sign-in answer: a temporary password allows only changing it. */
+export const LoginResult = z.object({
+  userId: Id,
+  mustChangePassword: z.boolean(),
+});
+export type LoginResult = z.infer<typeof LoginResult>;
+
+export const ChangePasswordInput = z.object({
+  currentPassword: z.string().min(1, "اكتب كلمة المرور الحالية").max(PASSWORD_MAX_LENGTH),
+  newPassword: z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, `اكتب ${PASSWORD_MIN_LENGTH} أحرف على الأقل`)
+    .max(PASSWORD_MAX_LENGTH, "كلمة المرور طويلة جداً"),
+});
+export type ChangePasswordInput = z.infer<typeof ChangePasswordInput>;
+
+/** Shown to the owner once; never stored or logged in clear (03 §3). */
+export const TemporaryPassword = z.object({ temporaryPassword: z.string().min(1) });
+export type TemporaryPassword = z.infer<typeof TemporaryPassword>;
+
+export const CreatedUser = TemporaryPassword.extend({ user: User });
+export type CreatedUser = z.infer<typeof CreatedUser>;

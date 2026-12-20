@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { services } from "@/services";
-import type { Id, UserInput } from "@/shared/schemas";
+import type { ChangePasswordInput, Id, UserInput } from "@/shared/schemas";
 import { queryKeys } from "./keys";
 import { useQueryScope } from "./scope";
 
@@ -14,7 +14,7 @@ export function useUsers() {
 }
 
 /** Accounts feed the audit log and the people filters too. */
-function useUsersMutation<V>(fn: (v: V) => Promise<unknown>) {
+function useUsersMutation<V, R>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -45,5 +45,19 @@ export function useLogin() {
   return useMutation({
     mutationFn: (v: { email: string; password: string }) =>
       services.session.login(v),
+  });
+}
+
+/** A new temporary password for another user; shown once by the caller. */
+export const useResetUserPassword = () =>
+  useUsersMutation((id: Id) => services.users.resetPassword(id));
+
+/** The signed-in user's own password (also clears a temporary one). */
+export function useChangePassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ChangePasswordInput) =>
+      services.session.changePassword(input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.session.all }),
   });
 }
