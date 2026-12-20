@@ -11,6 +11,8 @@ import type { Writable } from "node:stream";
 import type { Db } from "./db";
 import type { Env } from "./env";
 import { registerAuthHook } from "./http/authHook";
+import { GrantsStore } from "./services/grants";
+import { SingleBranch, registerSingleBranch } from "./services/singleBranch";
 import { registerAuthRoutes } from "./http/authRoutes";
 import { errorHandler } from "./http/errors";
 import { RateLimiter } from "./http/rateLimit";
@@ -27,6 +29,15 @@ export type AppDeps = {
   /** Where log lines go (tests collect them); default stdout. */
   logStream?: Writable;
 };
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Grants per user (30 s cache); call `invalidate` after a role change. */
+    grants: GrantsStore;
+    /** The only active branch, if there is exactly one; `invalidate` after branches change. */
+    singleBranch: SingleBranch;
+  }
+}
 
 export type App = FastifyInstance;
 
@@ -46,7 +57,12 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   await app.register(cookie);
 
   const authDeps = { db: deps.db, clock, jwtSecret: env.JWT_SECRET };
-  registerAuthHook(app, authDeps, new URL(env.APP_ORIGIN).origin);
+  const grants = new GrantsStore(deps.db, clock);
+  const singleBranch = new SingleBranch(deps.db);
+  app.decorate("grants", grants);
+  app.decorate("singleBranch", singleBranch);
+  registerAuthHook(app, authDeps, new URL(env.APP_ORIGIN).origin, grants);
+  registerSingleBranch(app, singleBranch);
   // One line per request: route template, status, time, user. No url, no body.
   app.addHook("onResponse", async (req, reply) => {
     req.log.info(

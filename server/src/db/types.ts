@@ -9,7 +9,33 @@ export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   ? ColumnType<S, I | undefined, U>
   : ColumnType<T, T | undefined, T>;
 
+export type Json = JsonValue;
+
+export type JsonArray = JsonValue[];
+
+export type JsonObject = {
+  [x: string]: JsonValue | undefined;
+};
+
+export type JsonPrimitive = boolean | number | string | null;
+
+export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
+
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
+
+export interface AuditLogs {
+  action: string;
+  actorId: string;
+  after: Json | null;
+  at: Generated<Timestamp>;
+  before: Json | null;
+  branchId: string | null;
+  entityId: string;
+  entityType: string;
+  id: Generated<string>;
+  reason: string | null;
+  requestId: string | null;
+}
 
 export interface AuthEvents {
   actorId: string | null;
@@ -47,6 +73,18 @@ export interface Currencies {
   isActive: Generated<boolean>;
   nameAr: string;
   symbol: string;
+}
+
+export interface IdempotencyKeys {
+  createdAt: Generated<Timestamp>;
+  expiresAt: Generated<Timestamp>;
+  key: string;
+  requestHash: Buffer;
+  responseBody: Json | null;
+  responseCode: number | null;
+  route: string;
+  status: string;
+  userId: string;
 }
 
 export interface Permissions {
@@ -116,9 +154,11 @@ export interface Users {
 }
 
 export interface DB {
+  auditLogs: AuditLogs;
   authEvents: AuthEvents;
   branches: Branches;
   currencies: Currencies;
+  idempotencyKeys: IdempotencyKeys;
   permissions: Permissions;
   roles: Roles;
   schemaMigrations: SchemaMigrations;

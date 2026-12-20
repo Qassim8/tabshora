@@ -1,6 +1,7 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
-import { AppError, type AppErrorCode } from "@/shared/errors";
+import type { AppErrorCode } from "@/shared/errors";
+import { translateDbError } from "../db/errors";
 
 /** AppError.code → HTTP status (docs/server/02-api.md §4). */
 export const STATUS_OF: Record<AppErrorCode, number> = {
@@ -38,8 +39,9 @@ export function describeError(
     details: unknown = null,
   ) => ({ status, body: { error: { code, message, details, requestId } } });
 
-  if (err instanceof AppError)
-    return make(STATUS_OF[err.code], err.code, err.message, err.details ?? null);
+  const known = translateDbError(err);
+  if (known)
+    return make(STATUS_OF[known.code], known.code, known.message, known.details ?? null);
   if (hasZodFastifySchemaValidationErrors(err))
     return make(
       422,
