@@ -22,10 +22,10 @@ server/                      حزمة مستقلة: package.json وtsconfig خا
 ```
 
 - **الاستيراد من الواجهة:** `server/tsconfig.json` فيه `paths: { "@/shared/*": ["../src/shared/*"] }`. يُبنى بـ**tsup** (esbuild) بخيار `noExternal: [/^@\/shared/]`، فتُضم الملفات المشتركة داخل ناتج واحد `server/dist/index.js`.
-- **zod نسخة واحدة:** الملفات المشتركة تستورد `zod`. إن حُلَّ من `node_modules` الجذر والخادم من `server/node_modules` صارت نسختان، فتفشل `instanceof ZodError` وأنواع الـtype provider. الحل:
-  - تثبيت إصدار zod نفسه في الحزمتين؛
-  - وفي tsup `esbuildOptions.alias = { zod: "./node_modules/zod" }` من `server/`؛
-  - واختبار يتحقق أن `z` في الخدمة هي نفسها في `@/shared/schemas`.
+- **zod نسخة واحدة (تحقق منها قبل B1):** مجلد `src/shared` يستورد `zod` من `node_modules` الجذر، والخادم من `server/node_modules`. قياس على البناء الفعلي:
+  - **بلا أي معالجة وبتضمين zod:** ناتج البناء 1.63 MB، أي نسختان داخل الحزمة (نحو 0.86 MB لكل نسخة).
+  - **الحل المعتمد:** (1) `zod` يبقى **خارجياً** في tsup (الافتراضي لما في `dependencies`)، فالناتج 96 KB فيه `import … from "zod"` فقط، وتُحَل في وقت التشغيل من `server/node_modules` وحدها؛ (2) `tsconfig.json` فيه `paths: { "zod": ["./node_modules/zod"] }` فيحل المترجم وesbuild الاستيراد من داخل `src/shared` إلى نسخة الخادم نفسها (مع التضمين يصير الناتج نسخة واحدة 0.86 MB)؛ (3) في vitest الخادم `resolve.alias` لـ`zod` بالمسار نفسه؛ (4) اختبار بناء يفشل إن ظهر تعريف zod داخل الناتج أو إن اختلف مسار zod المحلول من `server/src` عن المحلول من `src/shared`.
+  - **ملاحظة:** في zod 4 يعمل `instanceof ZodError` عبر النسختين (فحص بالسمات)، فخطر النسختين هنا حجم وحالة وحدات مكررة لا خطأ ظاهر؛ لذلك حرسناه باختبار لا بالاعتماد على فشل ظاهر.
 - **ESLint:** قاعدة تمنع DOM وReact داخل `src/shared` (غير الاختبارات): `no-restricted-imports` لـ`react` و`react-dom` و`@/components/*` و`@/lib/*` و`@/stores/*`، و`no-restricted-globals` لـ`window` و`document` و`localStorage` و`navigator`، و`env.browser = false` لهذا المجلد. هذه أول مهمة في B1.
 
 ## 2. المهام بالترتيب
