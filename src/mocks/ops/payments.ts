@@ -18,6 +18,12 @@ import {
   parseBankakRate,
 } from "@/shared/bankak";
 import { allocatePayment } from "@/shared/finance";
+import {
+  NO_YEAR_FOR_RECEIPT,
+  counterKey,
+  formatReceiptNumber,
+  receiptYearOf,
+} from "@/shared/receiptNumber";
 import { formatMoney, money } from "@/shared/money";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
@@ -281,7 +287,7 @@ function planFor(
   }
 }
 
-/** Draft -> approved. Assigns the next number of the branch sequence. */
+/** Draft -> approved. Assigns the next number of the (branch, school year) counter. */
 export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
   const { db } = ctx;
   const payment = db.payments.find((p) => p.id === paymentId);
@@ -309,10 +315,14 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
   const before = { ...payment };
   const branch = db.branches.find((b) => b.id === payment.branchId);
   if (!branch) throw notFound("الفرع");
-  const seq = (db.paymentSequences[branch.id] ?? 0) + 1;
-  db.paymentSequences[branch.id] = seq;
+  // DEC-039: numbered by (branch, school year of the receipt's date).
+  const year = receiptYearOf(db.academicYears, payment.receivedOn);
+  if (!year) throw conflict(NO_YEAR_FOR_RECEIPT);
+  const key = counterKey(branch.id, year.id);
+  const seq = (db.paymentSequences[key] ?? 0) + 1;
+  db.paymentSequences[key] = seq;
 
-  payment.number = `RCPT-${branch.code}-${String(seq).padStart(6, "0")}`;
+  payment.number = formatReceiptNumber(branch.code, year, seq);
   payment.status = "approved";
   payment.approvedBy = ctx.actorId;
   payment.approvedAt = ctx.now;

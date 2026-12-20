@@ -105,7 +105,8 @@ export type MockDb = {
   mustChangePassword: Id[];
   auditLogs: AuditLog[];
   /** Next receipt number per branch (like a PostgreSQL sequence). */
-  paymentSequences: Record<Id, number>;
+  /** Receipt counters, keyed `branchId/academicYearId` (DEC-039). */
+  paymentSequences: Record<string, number>;
   studentSequence: number;
   /** Health/private notes: a separate table behind `student_sensitive`. */
   studentSensitive: StudentSensitive[];

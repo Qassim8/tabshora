@@ -17,6 +17,7 @@ import {
   ledgerOf,
   unpaidChargesOf,
 } from "@/mocks/ops/family";
+import { counterKey, receiptYearOf } from "@/shared/receiptNumber";
 import { resetDb } from "@/mocks/db";
 import { SEED_NOW, SEED_TODAY, type Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
@@ -172,7 +173,8 @@ describe("family payments", () => {
   it("numbers and allocates only on approval; a draft holds no allocation", async () => {
     as("accountant");
     const { branchId } = boxFor(fam().threeKids);
-    const seq = db.paymentSequences[branchId] ?? 0;
+    const year = receiptYearOf(db.academicYears, SEED_TODAY);
+    const seq = db.paymentSequences[counterKey(branchId, year?.id ?? "")] ?? 0;
     const draft = await svc.finance.createPayment(
       payment(fam().threeKids, 1000, false),
     );

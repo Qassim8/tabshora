@@ -303,13 +303,21 @@ describe("seed", () => {
     expect(p?.number).toBeNull();
   });
 
-  it("numbers approved receipts per branch without gaps", () => {
+  it("numbers approved receipts per (branch, school year) without gaps (DEC-039)", () => {
     for (const b of db.branches) {
-      const nums = db.payments
-        .filter((p) => p.branchId === b.id && p.number !== null)
-        .map((p) => Number(p.number?.split("-")[2]))
-        .sort((x, y) => x - y);
-      expect(nums).toEqual(nums.map((_, i) => i + 1));
+      const byYear = new Map<string, number[]>();
+      for (const p of db.payments) {
+        if (p.branchId !== b.id || p.number === null) continue;
+        const [, code, year, seq] = p.number.split("-");
+        expect(code).toBe(b.code);
+        expect(year).toMatch(/^\d{4}$/);
+        const key = year ?? "";
+        byYear.set(key, [...(byYear.get(key) ?? []), Number(seq)]);
+      }
+      for (const nums of byYear.values()) {
+        nums.sort((x, y) => x - y);
+        expect(nums).toEqual(nums.map((_, i) => i + 1));
+      }
     }
   });
 

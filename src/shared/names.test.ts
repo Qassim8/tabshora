@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveFullName, splitFullName } from "./names";
+import { deriveFullName, firstNameOf, splitFullName } from "./names";
 import { matchesNameSearch } from "./text";
 
 describe("deriveFullName", () => {
@@ -66,5 +66,16 @@ describe("matchesNameSearch", () => {
   });
   it("needs every word", () => {
     expect(matchesNameSearch("محمد الشهري", "ليان محمد الحربي")).toBe(false);
+  });
+});
+
+describe("firstNameOf (guardian, display only)", () => {
+  it("takes the first word, keeping joining names together", () => {
+    expect(firstNameOf("محمد أحمد الطاهر")).toBe("محمد");
+    expect(firstNameOf("عبد الله محمد الشهري")).toBe("عبد الله");
+    expect(firstNameOf("أبو بكر علي")).toBe("أبو بكر");
+    expect(firstNameOf("  فاطمة  ")).toBe("فاطمة");
+    expect(firstNameOf("عبد")).toBe("عبد");
+    expect(firstNameOf("")).toBe("");
   });
 });

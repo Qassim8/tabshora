@@ -181,18 +181,32 @@ export function createExpense(
   return expense;
 }
 
-const liveMovementOf = (db: MockDb, expenseId: Id) =>
-  db.cashMovements.find(
-    (m) =>
-      m.sourceType === "expense" &&
-      m.sourceId === expenseId &&
-      m.kind === "expense",
+/**
+ * The live movement of an expense: its last `expense` movement that no
+ * reversal points at (an edit reverses the old one and writes a new one).
+ */
+export const liveMovementOf = (db: MockDb, expenseId: Id) => {
+  const reversed = new Set(
+    db.cashMovements
+      .filter((m) => m.reversesMovementId !== null)
+      .map((m) => m.reversesMovementId),
   );
+  return db.cashMovements
+    .filter(
+      (m) =>
+        m.sourceType === "expense" &&
+        m.sourceId === expenseId &&
+        m.kind === "expense" &&
+        !reversed.has(m.id),
+    )
+    .at(-1);
+};
 
 /**
- * Edits an expense while its day is open. Nothing is frozen yet (no closing
- * holds it), so the expense and its movement change in place, with before
- * and after in the audit log. A closed day's expense is cancelled instead.
+ * Edits an expense while its day is open (DEC-038: movements are append-only,
+ * so an edit reverses the live movement on its old day and writes a new one
+ * with the new values, and the expense row is updated). A closed day's
+ * expense is cancelled instead.
  */
 export function updateExpense(
   ctx: OpContext,
@@ -214,6 +228,17 @@ export function updateExpense(
     assertCashDateOpen(ctx, expense.cashboxId, input.date);
 
   const before = { ...expense };
+  const live = liveMovementOf(db, expense.id);
+  if (live)
+    db.cashMovements.push({
+      ...live,
+      id: ctx.newId(),
+      direction: "in",
+      kind: "expense_reversal",
+      reversesMovementId: live.id,
+      createdBy: ctx.actorId,
+      createdAt: ctx.now,
+    });
   Object.assign(expense, {
     categoryId: input.categoryId,
     date: input.date,
@@ -222,12 +247,22 @@ export function updateExpense(
     description: input.description,
     updatedAt: ctx.now,
   });
-  const m = liveMovementOf(db, expense.id);
-  if (m) {
-    m.amountMinor = expense.amountMinor;
-    m.method = expense.method;
-    m.occurredOn = expense.date;
-  }
+  db.cashMovements.push({
+    id: ctx.newId(),
+    cashboxId: expense.cashboxId,
+    branchId: expense.branchId,
+    direction: "out",
+    kind: "expense",
+    method: expense.method,
+    amountMinor: expense.amountMinor,
+    currency: expense.currency,
+    sourceType: "expense",
+    sourceId: expense.id,
+    occurredOn: expense.date,
+    reversesMovementId: null,
+    createdBy: ctx.actorId,
+    createdAt: ctx.now,
+  });
   writeAudit(ctx, {
     action: "expense.update",
     entityType: "expense",

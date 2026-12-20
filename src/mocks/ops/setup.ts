@@ -270,7 +270,7 @@ export function updateBranch(ctx: OpContext, id: Id, raw: BranchInput): Branch {
   checkBranchInput(db, input, branch);
   if (input.code !== branch.code && branchCodeLocked(db, id))
     throw conflict(
-      `لا يتغير رمز الفرع بعد أول إيصال: يظهر في أرقام الإيصالات (RCPT-${branch.code}-…)`,
+      `لا يتغير رمز الفرع بعد أول إيصال: يظهر في أرقام الإيصالات (RCPT-${branch.code}-سنتا العام-…)`,
     );
   if (input.genderPolicy !== branch.genderPolicy) {
     const clash = db.sections.filter(

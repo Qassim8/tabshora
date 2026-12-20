@@ -98,6 +98,7 @@ import {
 } from "@/mocks/ops/discountAlerts";
 import { branchCurrency } from "@/mocks/ops/queries";
 import { paymentDayClosed } from "@/mocks/ops/cash";
+import { firstNameOf } from "@/shared/names";
 import type { MockDb } from "@/mocks/types";
 import type {
   FamilyListParams,
@@ -1370,7 +1371,7 @@ export function mockPublicReceipts(k: Kernel): PublicReceiptsRepository {
           number: p.number,
           receivedOn: p.receivedOn,
           amount: money(p.receipt.amountMinor, p.currency),
-          payerFirstName: p.receipt.payer.fullName.split(/\s+/)[0] ?? "",
+          payerFirstName: firstNameOf(p.receipt.payer.fullName),
         };
       }),
   };

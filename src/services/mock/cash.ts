@@ -269,6 +269,17 @@ export function mockCash(k: Kernel): CashRepository {
         const io = cashInOut(summary);
         const target = { branchId: box.branchId };
         const last = lastClosing(closings);
+        // An edited expense leaves a reversal + a new movement (DEC-038):
+        // the day lists only the live one, not the pair that cancels out.
+        const hiddenByEdit = new Set<Id>();
+        for (const m of movements) {
+          if (m.kind !== "expense_reversal" || !m.reversesMovementId) continue;
+          const e = db.expenses.find((x) => x.id === m.sourceId);
+          if (e?.status === "recorded") {
+            hiddenByEdit.add(m.id);
+            hiddenByEdit.add(m.reversesMovementId);
+          }
+        }
         return {
           cashbox: {
             id: box.id,
@@ -286,6 +297,7 @@ export function mockCash(k: Kernel): CashRepository {
           closing: closing ? closingItem(db, closing) : null,
           entries: movements
             .filter((m) => m.occurredOn === day)
+            .filter((m) => !hiddenByEdit.has(m.id))
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
             .map((m) => entryOf(db, grants, user.id, m)),
           pendingDays: daysToClose(today, movements, closings),

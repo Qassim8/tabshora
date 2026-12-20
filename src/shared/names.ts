@@ -27,6 +27,19 @@ export function deriveFullName(parts: NameParts): string {
 const JOINING = new Set(["عبد", "ابو", "أبو", "ابن", "بن", "آل", "ال"]);
 
 /**
+ * The first name of a guardian, for display only (the public receipt page):
+ * the first word, or the first two when it is a joining word (عبد الله).
+ * The full name is never split into stored parts (DEC-038).
+ */
+export function firstNameOf(fullName: string): string {
+  const words = fullName.trim().split(/\s+/).filter(Boolean);
+  const [first = "", second] = words;
+  return JOINING.has(first) && second !== undefined
+    ? `${first} ${second}`
+    : first;
+}
+
+/**
  * A reasonable split of a free-text full name, for migrating existing data:
  * 1 word → first; 2 → first + family; 3 → first, father, family;
  * 4 or more → first, father, grandfather (the middle words), family.

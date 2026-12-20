@@ -11,6 +11,7 @@ import type {
 } from "@/shared/schemas";
 import { notFound } from "@/shared/errors";
 import { scheduleStatus } from "@/shared/finance";
+import { receiptYearOf } from "@/shared/receiptNumber";
 import type { MockDb } from "../types";
 import {
   childrenOfFamily,
@@ -29,13 +30,13 @@ export function randomToken(): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** The academic year a date falls in, else the current one. */
+/** The school year of a receipt date (DEC-039), else the current one. */
 export function yearOfDate(
   db: MockDb,
   date: IsoDate,
 ): AcademicYear | undefined {
   return (
-    db.academicYears.find((y) => y.startDate <= date && date <= y.endDate) ??
+    receiptYearOf(db.academicYears, date) ??
     db.academicYears.find((y) => y.isCurrent)
   );
 }

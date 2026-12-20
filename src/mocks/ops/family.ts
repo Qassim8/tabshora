@@ -29,14 +29,15 @@ import {
   balanceOfCharge,
   comingDates,
   familyAccountSummary,
+  familyNetPaid as familyNetPaidOf,
   netOfCharge,
-  paidOnCharge,
   percentOf,
   planRebalance,
   rescheduleRemaining,
   suggestSchedule,
   validateAdjustment,
   validateChargeCancellation,
+  yearNetPaid as yearNetPaidOf,
   type AllocationKey,
   type AllocationLike,
   type OpenCharge,
@@ -202,15 +203,7 @@ export function familyNetPaid(
   familyId: Id,
   currency: CurrencyCode,
 ) {
-  const { charges, adjustments, allocations } = ledgerOf(db, familyId);
-  let net = 0;
-  let paid = 0;
-  for (const c of charges) {
-    if (c.currency !== currency) continue;
-    net += netOfCharge(c, adjustments);
-    paid += paidOnCharge(c, allocations);
-  }
-  return { netMinor: net, paidMinor: paid };
+  return familyNetPaidOf(ledgerOf(db, familyId), currency);
 }
 
 const policy = (db: MockDb) => db.school.financePolicy;
@@ -471,24 +464,12 @@ export function yearNetPaid(
   currency: CurrencyCode,
   asOf?: IsoDate,
 ) {
-  const { charges, adjustments, allocations } = ledgerOf(db, familyId);
-  let net = 0;
-  let paid = 0;
-  for (const c of charges) {
-    if (c.currency !== currency || c.academicYearId !== academicYearId)
-      continue;
-    net += netOfCharge(c, adjustments);
-    paid += allocations
-      .filter(
-        (a) =>
-          a.chargeId === c.id &&
-          (asOf === undefined ||
-            a.receivedOn === undefined ||
-            a.receivedOn <= asOf),
-      )
-      .reduce((s, a) => s + a.amountMinor, 0);
-  }
-  return { netMinor: net, paidMinor: paid };
+  return yearNetPaidOf(
+    ledgerOf(db, familyId),
+    academicYearId,
+    currency,
+    asOf,
+  );
 }
 
 function writeSchedule(

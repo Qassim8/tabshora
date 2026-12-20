@@ -11,6 +11,7 @@ import {
   addToComingLines,
   comingDates,
   familyAccountSummary,
+  familyNetPaid,
   familyStanding,
   FinanceInvariantError,
   PAYMENT_EXCEEDS_BALANCE,
@@ -25,6 +26,7 @@ import {
   suggestSchedule,
   validateAdjustment,
   validateChargeCancellation,
+  yearNetPaid,
   type AllocationRow,
   type OpenCharge,
 } from "./finance";
@@ -73,6 +75,40 @@ const open = (
   currency: "SAR",
   balanceMinor,
   ...over,
+});
+
+describe("family and year totals", () => {
+  const ledger = {
+    charges: [
+      charge(1, 10000),
+      { ...charge(2, 5000), academicYearId: id(901) },
+      charge(3, 700, { currency: "USD" }),
+      charge(4, 900, { lifecycle: "cancelled" }),
+    ],
+    adjustments: [adj(1, -1000)],
+    allocations: [
+      alloc(1, 4000, "2026-09-01"),
+      alloc(1, 2000, "2026-10-01"),
+      alloc(2, 1000, "2026-09-05"),
+      alloc(3, 300),
+    ],
+  };
+  it("familyNetPaid sums net and paid of one currency across years", () => {
+    expect(familyNetPaid(ledger, "SAR")).toEqual({
+      netMinor: 9000 + 5000,
+      paidMinor: 7000,
+    });
+    expect(familyNetPaid(ledger, "USD")).toEqual({ netMinor: 700, paidMinor: 300 });
+    expect(familyNetPaid(ledger, "EGP")).toEqual({ netMinor: 0, paidMinor: 0 });
+  });
+  it("yearNetPaid is per year, and asOf drops later payments", () => {
+    expect(yearNetPaid(ledger, YEAR, "SAR")).toEqual({ netMinor: 9000, paidMinor: 6000 });
+    expect(yearNetPaid(ledger, id(901), "SAR")).toEqual({ netMinor: 5000, paidMinor: 1000 });
+    expect(yearNetPaid(ledger, YEAR, "SAR", "2026-09-30")).toEqual({
+      netMinor: 9000,
+      paidMinor: 4000,
+    });
+  });
 });
 
 describe("one charge", () => {

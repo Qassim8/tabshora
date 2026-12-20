@@ -57,6 +57,60 @@ function invariant(condition: boolean, message: string): asserts condition {
   if (!condition) throw new FinanceInvariantError(message);
 }
 
+/* ---------- a family's ledger ---------- */
+
+/** A family's charges, their adjustments and their effective allocation rows. */
+export type FamilyLedger = {
+  charges: readonly ChargeLike[];
+  adjustments: readonly AdjustmentLike[];
+  allocations: readonly AllocationLike[];
+};
+
+/** Net and paid of a family's charges in one currency (all years). */
+export function familyNetPaid(
+  ledger: FamilyLedger,
+  currency: CurrencyCode,
+): { netMinor: number; paidMinor: number } {
+  let net = 0;
+  let paid = 0;
+  for (const c of ledger.charges) {
+    if (c.currency !== currency) continue;
+    net += netOfCharge(c, ledger.adjustments);
+    paid += paidOnCharge(c, ledger.allocations);
+  }
+  return { netMinor: net, paidMinor: paid };
+}
+
+/**
+ * Net and paid of one school year's charges in one currency. With `asOf`,
+ * only allocations whose payment was received on or before it count (rows
+ * without a date always count).
+ */
+export function yearNetPaid(
+  ledger: FamilyLedger,
+  academicYearId: Id,
+  currency: CurrencyCode,
+  asOf?: IsoDate,
+): { netMinor: number; paidMinor: number } {
+  let net = 0;
+  let paid = 0;
+  for (const c of ledger.charges) {
+    if (c.currency !== currency || c.academicYearId !== academicYearId)
+      continue;
+    net += netOfCharge(c, ledger.adjustments);
+    paid += ledger.allocations
+      .filter(
+        (a) =>
+          a.chargeId === c.id &&
+          (asOf === undefined ||
+            a.receivedOn === undefined ||
+            a.receivedOn <= asOf),
+      )
+      .reduce((s, a) => s + a.amountMinor, 0);
+  }
+  return { netMinor: net, paidMinor: paid };
+}
+
 /* ---------- one charge ---------- */
 
 /** Gross + adjustments (discounts negative, late fees positive); 0 when cancelled. */

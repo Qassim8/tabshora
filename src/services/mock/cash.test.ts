@@ -166,6 +166,44 @@ describe("expenses", () => {
     expect(cancelled.cancelledOn).toBe(SEED_TODAY);
   });
 
+  it("an edit reverses the live movement and writes a new one; the day shows one line and the same figures", async () => {
+    const e = await expense({ amountMinor: 40_000 });
+    const before = (await day()).summary.expectedMinor;
+    await svc.cash.updateExpense(e.id, {
+      categoryId: e.categoryId,
+      amountMinor: 25_000,
+      description: e.description,
+      method: "cash",
+      date: e.date,
+    });
+    const rows = db.cashMovements.filter((m) => m.sourceId === e.id);
+    // Append-only: the original stays, a reversal points at it, a new one follows.
+    expect(rows.map((m) => [m.kind, m.direction, m.amountMinor])).toEqual([
+      ["expense", "out", 40_000],
+      ["expense_reversal", "in", 40_000],
+      ["expense", "out", 25_000],
+    ]);
+    expect(rows[1]?.reversesMovementId).toBe(rows[0]?.id);
+    expect((await day()).summary.expectedMinor).toBe(before + 15_000);
+    const listed = (await day()).entries.filter((x) => x.expense?.id === e.id);
+    expect(listed).toHaveLength(1);
+    expect(Math.abs(listed[0]?.amountMinor ?? 0)).toBe(25_000);
+    // A second edit reverses the latest live movement, not the first one.
+    await svc.cash.updateExpense(e.id, {
+      categoryId: e.categoryId,
+      amountMinor: 10_000,
+      description: e.description,
+      method: "cash",
+      date: e.date,
+    });
+    const again = db.cashMovements.filter((m) => m.sourceId === e.id);
+    expect(again.at(-2)?.reversesMovementId).toBe(rows[2]?.id);
+    expect((await day()).summary.expectedMinor).toBe(before + 30_000);
+    // Cancelling then reverses only the live movement.
+    await svc.cash.cancelExpense(e.id, { reason: "خطأ" });
+    expect((await day()).summary.expectedMinor).toBe(before + 40_000);
+  });
+
   it("someone else's expense is not edited by المسؤول المالي", async () => {
     as("accountant");
     const e = await expense();

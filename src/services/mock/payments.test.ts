@@ -11,6 +11,7 @@ import { resetDb } from "@/mocks/db";
 import { SEED_NOW, SEED_TODAY, type Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
 import { addDays } from "@/shared/dates";
+import { counterKey, yearCode } from "@/shared/receiptNumber";
 import { createMockServices } from ".";
 
 let seed: Seed;
@@ -118,7 +119,7 @@ describe("receiving a payment", () => {
     const total = lines.reduce((s, l) => s + l.amountMinor, 0);
 
     expect(p.status).toBe("approved");
-    expect(p.number).toMatch(/^RCPT-[A-Z0-9]+-\d{6}$/);
+    expect(p.number).toMatch(/^RCPT-[A-Z0-9]+-\d{4}-\d{6}$/);
     expect(p.verificationToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(p.verificationToken).not.toContain(p.number ?? "x");
     expect(summary(family).remainingMinor).toBe(before - total);
@@ -249,6 +250,59 @@ describe("receiving a payment", () => {
       svc.finance.getPaymentDraft(family, year(), branchId),
       "forbidden",
     );
+  });
+});
+
+describe("receipt numbers by school year (DEC-039)", () => {
+  it("count per (branch, school year); a holiday date takes the year before it", async () => {
+    as("accountant");
+    const family = fam().threeKids;
+    const cur = db.academicYears.find((y) => y.isCurrent);
+    if (!cur) throw new Error("no current year");
+    // The current year starts today; the previous one ended 10 days ago.
+    const previous = {
+      ...cur,
+      id: crypto.randomUUID(),
+      isCurrent: false,
+      startDate: addDays(SEED_TODAY, -400),
+      endDate: addDays(SEED_TODAY, -10),
+    };
+    cur.startDate = SEED_TODAY;
+    db.academicYears.push(previous);
+    const yesterday = addDays(SEED_TODAY, -1); // in the gap
+    const lines: Line[] = [{ method: "cash", amountMinor: 1000 }];
+    const a = await svc.finance.createPayment(
+      input(family, lines, { receivedOn: yesterday }),
+    );
+    const b = await svc.finance.createPayment(input(family, lines));
+    const c = await svc.finance.createPayment(
+      input(family, lines, { receivedOn: yesterday }),
+    );
+    const parts = (n: string | null) => (n ?? "").split("-");
+    const prevCode = yearCode(previous);
+    const curCode = yearCode(cur);
+    expect(prevCode).not.toBe(curCode);
+    expect(parts(a.number)[2]).toBe(prevCode);
+    expect(parts(b.number)[2]).toBe(curCode);
+    expect(parts(c.number)[2]).toBe(prevCode);
+    // Independent counters: the second receipt of the old year is 2, the
+    // first of the new year is 1.
+    const base = (db.paymentSequences[counterKey(a.branchId, previous.id)] ?? 0) - 2;
+    expect(Number(parts(a.number)[3])).toBe(base + 1);
+    expect(Number(parts(c.number)[3])).toBe(base + 2);
+    expect(Number(parts(b.number)[3])).toBe(
+      db.paymentSequences[counterKey(b.branchId, cur.id)],
+    );
+  });
+
+  it("a school with no school year cannot number a receipt", async () => {
+    as("accountant");
+    db.academicYears.length = 0;
+    await expect(
+      svc.finance.createPayment(
+        input(fam().threeKids, [{ method: "cash", amountMinor: 1000 }]),
+      ),
+    ).rejects.toThrow();
   });
 });
 

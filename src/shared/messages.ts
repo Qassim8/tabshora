@@ -171,7 +171,7 @@ export function sampleReceipt(schoolName: string, currency: CurrencyCode) {
         footer: null,
       },
     },
-    payment: { number: "RCPT-RYD-000123", receivedOn: "2026-12-04", currency },
+    payment: { number: "RCPT-RYD-2627-000123", receivedOn: "2026-12-04", currency },
   };
 }
 
