@@ -43,13 +43,9 @@ import { defaultEnabledModules } from "@/shared/modules";
 import { deriveFullName } from "@/shared/names";
 import { daysToClose } from "@/shared/cashDay";
 import { createRng } from "./rng";
-import {
-  addDays,
-  demoCurrencies,
-  emptyTables,
-  seedRoles,
-} from "./seed";
+import { addDays, demoCurrencies, emptyTables, seedRoles } from "./seed";
 import type { MockDb, OpContext } from "./types";
+import { monthDue } from "@/shared/monthCollection";
 import { writeAudit } from "./ops/audit";
 import {
   addOpeningBalance,
@@ -117,20 +113,82 @@ export type DemoSeed = {
 };
 
 const maleNames = [
-  "محمد", "أحمد", "الطيب", "الفاتح", "معتصم", "مازن", "عثمان", "بشير",
-  "حمزة", "يوسف", "إسماعيل", "مجدي", "صلاح", "عمار", "ياسر", "محجوب",
-  "التجاني", "عبدالرحمن", "مصطفى", "إبراهيم", "الصادق", "هاشم", "خالد",
-  "أسامة", "طارق", "عبدالله", "حاتم", "أنس", "زياد", "قصي",
+  "محمد",
+  "أحمد",
+  "الطيب",
+  "الفاتح",
+  "معتصم",
+  "مازن",
+  "عثمان",
+  "بشير",
+  "حمزة",
+  "يوسف",
+  "إسماعيل",
+  "مجدي",
+  "صلاح",
+  "عمار",
+  "ياسر",
+  "محجوب",
+  "التجاني",
+  "عبدالرحمن",
+  "مصطفى",
+  "إبراهيم",
+  "الصادق",
+  "هاشم",
+  "خالد",
+  "أسامة",
+  "طارق",
+  "عبدالله",
+  "حاتم",
+  "أنس",
+  "زياد",
+  "قصي",
 ] as const;
 const femaleNames = [
-  "آمنة", "سلمى", "رحاب", "إخلاص", "تسنيم", "مروة", "رهف", "نسيبة",
-  "هديل", "ميسون", "فاطمة", "سارة", "رقية", "ليلى", "عفاف", "سعاد",
-  "منى", "هبة", "زينب", "أسماء", "خلود", "رؤى", "مريم", "ريان",
+  "آمنة",
+  "سلمى",
+  "رحاب",
+  "إخلاص",
+  "تسنيم",
+  "مروة",
+  "رهف",
+  "نسيبة",
+  "هديل",
+  "ميسون",
+  "فاطمة",
+  "سارة",
+  "رقية",
+  "ليلى",
+  "عفاف",
+  "سعاد",
+  "منى",
+  "هبة",
+  "زينب",
+  "أسماء",
+  "خلود",
+  "رؤى",
+  "مريم",
+  "ريان",
 ] as const;
 const familyNames = [
-  "الحاج", "العوض", "بابكر", "الأمين", "إدريس", "الطاهر", "عثمان",
-  "الشيخ", "مصطفى", "النور", "حسب الله", "الجعلي", "أبوبكر", "دفع الله",
-  "الخليفة", "عبدالقادر", "أحمدين", "الزين",
+  "الحاج",
+  "العوض",
+  "بابكر",
+  "الأمين",
+  "إدريس",
+  "الطاهر",
+  "عثمان",
+  "الشيخ",
+  "مصطفى",
+  "النور",
+  "حسب الله",
+  "الجعلي",
+  "أبوبكر",
+  "دفع الله",
+  "الخليفة",
+  "عبدالقادر",
+  "أحمدين",
+  "الزين",
 ] as const;
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
@@ -138,8 +196,7 @@ const minor = (major: number) => Math.round(major * 100);
 const at = (date: IsoDate, h = 10, m = 0): IsoDateTime =>
   `${date}T${pad(h)}:${pad(m)}:00+03:00`;
 /** Sunday..Thursday is the school week. */
-const isSchoolDay = (d: IsoDate) =>
-  new Date(`${d}T00:00:00Z`).getUTCDay() <= 4;
+const isSchoolDay = (d: IsoDate) => new Date(`${d}T00:00:00Z`).getUTCDay() <= 4;
 const must = <T>(v: T | undefined | null, what: string): T => {
   if (v === undefined || v === null) throw new Error(`demo seed: ${what}`);
   return v;
@@ -163,33 +220,123 @@ type FamilySpec = {
 
 /** One entry per family: sizes 1 to 5, and the stories the preview shows. */
 const FAMILIES: FamilySpec[] = [
-  { kids: 5, tag: "big", plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" }, mother: true },
-  { kids: 3, tag: "siblingEligible", plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" }, mother: true },
-  { kids: 4, plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" } },
-  { kids: 3, plan: { mode: "installments", count: 5, interval: 1, habit: "behind" } },
-  { kids: 3, plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" } },
-  { kids: 2, tag: "overdue", plan: { mode: "installments", count: 4, interval: 2, habit: "behind" } },
-  { kids: 2, plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" }, mother: true },
-  { kids: 2, plan: { mode: "installments", count: 5, interval: 1, habit: "behind" } },
-  { kids: 2, plan: { mode: "installments", count: 2, interval: 5, habit: "on_track" } },
+  {
+    kids: 5,
+    tag: "big",
+    plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" },
+    mother: true,
+  },
+  {
+    kids: 3,
+    tag: "siblingEligible",
+    plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" },
+    mother: true,
+  },
+  {
+    kids: 4,
+    plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" },
+  },
+  {
+    kids: 3,
+    plan: { mode: "installments", count: 5, interval: 1, habit: "behind" },
+  },
+  {
+    kids: 3,
+    plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" },
+  },
+  {
+    kids: 2,
+    tag: "overdue",
+    plan: { mode: "installments", count: 4, interval: 2, habit: "behind" },
+  },
+  {
+    kids: 2,
+    plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" },
+    mother: true,
+  },
+  {
+    kids: 2,
+    plan: { mode: "installments", count: 5, interval: 1, habit: "behind" },
+  },
+  {
+    kids: 2,
+    plan: { mode: "installments", count: 2, interval: 5, habit: "on_track" },
+  },
   { kids: 2, plan: { mode: "single", count: 1, interval: 1, habit: "full" } },
-  { kids: 2, tag: "withdrawn", plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" } },
-  { kids: 2, plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" } },
-  { kids: 1, tag: "staffChild", plan: { mode: "single", count: 1, interval: 1, habit: "full" } },
-  { kids: 1, tag: "scholarship", plan: { mode: "none", count: 1, interval: 1, habit: "lumps" } },
-  { kids: 1, tag: "paidFull", plan: { mode: "single", count: 1, interval: 1, habit: "full" } },
-  { kids: 1, tag: "openingBalance", plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" } },
-  { kids: 1, tag: "noSchedule", plan: { mode: "none", count: 1, interval: 1, habit: "lumps" } },
-  { kids: 1, tag: "cancelledReceipt", plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" } },
-  { kids: 1, plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" } },
-  { kids: 1, plan: { mode: "installments", count: 5, interval: 1, habit: "behind" } },
-  { kids: 1, plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" } },
-  { kids: 1, plan: { mode: "installments", count: 2, interval: 5, habit: "on_track" } },
-  { kids: 1, plan: { mode: "installments", count: 5, interval: 1, habit: "behind" } },
+  {
+    kids: 2,
+    tag: "withdrawn",
+    plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" },
+  },
+  {
+    kids: 2,
+    plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" },
+  },
+  {
+    kids: 1,
+    tag: "staffChild",
+    plan: { mode: "single", count: 1, interval: 1, habit: "full" },
+  },
+  {
+    kids: 1,
+    tag: "scholarship",
+    plan: { mode: "none", count: 1, interval: 1, habit: "lumps" },
+  },
+  {
+    kids: 1,
+    tag: "paidFull",
+    plan: { mode: "single", count: 1, interval: 1, habit: "full" },
+  },
+  {
+    kids: 1,
+    tag: "openingBalance",
+    plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" },
+  },
+  {
+    kids: 1,
+    tag: "noSchedule",
+    plan: { mode: "none", count: 1, interval: 1, habit: "lumps" },
+  },
+  {
+    kids: 1,
+    tag: "cancelledReceipt",
+    plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" },
+  },
+  {
+    kids: 1,
+    plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" },
+  },
+  {
+    kids: 1,
+    plan: { mode: "installments", count: 5, interval: 1, habit: "behind" },
+  },
+  {
+    kids: 1,
+    plan: { mode: "installments", count: 4, interval: 2, habit: "on_track" },
+  },
+  {
+    kids: 1,
+    plan: { mode: "installments", count: 2, interval: 5, habit: "on_track" },
+  },
+  {
+    kids: 1,
+    plan: { mode: "installments", count: 5, interval: 1, habit: "behind" },
+  },
   { kids: 1, plan: { mode: "single", count: 1, interval: 1, habit: "full" } },
-  { kids: 1, plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" } },
-  { kids: 1, tag: "newThisWeek", plan: { mode: "installments", count: 5, interval: 1, habit: "none" } },
-  { kids: 1, tag: "newUnpaid", plan: { mode: "none", count: 1, interval: 1, habit: "none" } },
+  {
+    kids: 1,
+    plan: { mode: "installments", count: 5, interval: 1, habit: "on_track" },
+  },
+  {
+    kids: 1,
+    tag: "newThisWeek",
+    plan: { mode: "installments", count: 5, interval: 1, habit: "none" },
+  },
+  {
+    kids: 1,
+    tag: "newUnpaid",
+    plan: { mode: "none", count: 1, interval: 1, habit: "none" },
+  },
 ];
 
 /** Sections of the current year: grade code -> section names. */
@@ -481,11 +628,7 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
   /* ---------- people who use the system ---------- */
 
   const roleByKey = seedRoles(db, () => roleRng.uuid(), base(schoolStart));
-  const mkUser = (
-    id: Id,
-    fullName: string,
-    email: string,
-  ): User => {
+  const mkUser = (id: Id, fullName: string, email: string): User => {
     const u: User = {
       id,
       fullName,
@@ -528,11 +671,7 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
   assign(financeAffairs.id, "finance_affairs", "branch");
   const affairs = mkUser(newId(), "هدى بشير", "affairs@tabshora.example");
   assign(affairs.id, "student_affairs", "branch");
-  const manager = mkUser(
-    newId(),
-    "عثمان حسب الله",
-    "manager@tabshora.example",
-  );
+  const manager = mkUser(newId(), "عثمان حسب الله", "manager@tabshora.example");
   assign(manager.id, "branch_manager", "branch");
 
   /* ---------- families, students, fees ---------- */
@@ -570,7 +709,11 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
   };
 
   const usedFirst = new Set<string>();
-  const studentRows: { student: Student; family: Family; enrollment: Enrollment }[] = [];
+  const studentRows: {
+    student: Student;
+    family: Family;
+    enrollment: Enrollment;
+  }[] = [];
   families.length = 0;
   FAMILIES.forEach((spec, fi) => {
     const first = rng.pick(maleNames);
@@ -853,8 +996,14 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
     if (plan.habit === "full") {
       add(addDays(firstPay, rng.int(0, 6)), netMinor);
     } else if (plan.habit === "lumps") {
-      add(addDays(`${startYear}-09-01`, rng.int(0, 10)), round50(netMinor * 0.3));
-      add(addDays(`${startYear}-11-01`, rng.int(0, 15)), round50(netMinor * 0.25));
+      add(
+        addDays(`${startYear}-09-01`, rng.int(0, 10)),
+        round50(netMinor * 0.3),
+      );
+      add(
+        addDays(`${startYear}-11-01`, rng.int(0, 15)),
+        round50(netMinor * 0.25),
+      );
     } else {
       let expected = 0;
       for (const line of lines) {
@@ -967,10 +1116,9 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
       payBankak(p.fam, p.amountMinor, p.date, i);
       return;
     }
-    const method: PaymentMethod =
-      cashDays.includes(p.date)
-        ? rng.pick(["cash", "cash", "card"] as const)
-        : rng.pick(["bank_transfer", "bank_transfer", "card"] as const);
+    const method: PaymentMethod = cashDays.includes(p.date)
+      ? rng.pick(["cash", "cash", "card"] as const)
+      : rng.pick(["bank_transfer", "bank_transfer", "card"] as const);
     pay(p.fam, p.amountMinor, p.date, method, i);
   });
 
@@ -992,7 +1140,13 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
       );
       const left = netMinor - paidMinor;
       if (left < minor(100)) continue;
-      pay(fam, Math.min(left, minor(250 * (1 + ((i + di) % 4)))), d, "cash", 20 + i * 7 + di);
+      pay(
+        fam,
+        Math.min(left, minor(250 * (1 + ((i + di) % 4)))),
+        d,
+        "cash",
+        20 + i * 7 + di,
+      );
     }
   });
 
@@ -1004,7 +1158,14 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
     const left = netMinor - paidMinor;
     if (left > minor(600)) {
       const date = addDays(windowStart, -9);
-      const wrong = pay(fam, minor(500), date, "bank_transfer", 41, "TRX000000");
+      const wrong = pay(
+        fam,
+        minor(500),
+        date,
+        "bank_transfer",
+        41,
+        "TRX000000",
+      );
       cancelPayment(opCtx(accountant.id, addDays(date, 1), 13), wrong.id, {
         reason: "رقم مرجع التحويل غير صحيح",
       });
@@ -1067,14 +1228,55 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
   for (let i = 0; ; i += 1) {
     const m = addMonths(`${startYear}-09-01`, i);
     if (m >= windowStart) break;
-    spend(m, cat("إيجار"), `إيجار المبنى — ${m.slice(0, 7)}`, minor(9000), "bank_transfer", accountant.id);
-    spend(addDays(m, 4), cat("فواتير وخدمات"), "فاتورة الكهرباء", minor(cashRng.int(40, 70) * 10), "bank_transfer", accountant.id);
+    spend(
+      m,
+      cat("إيجار"),
+      `إيجار المبنى — ${m.slice(0, 7)}`,
+      minor(9000),
+      "bank_transfer",
+      accountant.id,
+    );
+    spend(
+      addDays(m, 4),
+      cat("فواتير وخدمات"),
+      "فاتورة الكهرباء",
+      minor(cashRng.int(40, 70) * 10),
+      "bank_transfer",
+      accountant.id,
+    );
   }
   spend(day1, cat("مواد تموينية"), "مياه شرب وضيافة", minor(85), "cash");
   spend(day1, cat("قرطاسية"), "أوراق طباعة وأحبار", minor(240), "cash");
   spend(day2, cat("صيانة"), "إصلاح مكيف الفصل", minor(350), "cash");
   spend(day2, cat("مواد تموينية"), "منظفات ومواد نظافة", minor(120), "cash");
   spend(day3, cat("فواتير وخدمات"), "فاتورة المياه", minor(180), "cash");
+
+  // Reminders already sent from «تحصيل الشهر»: some late payers were asked a
+  // few days ago, some more than a week ago, the rest never.
+  {
+    let n = 0;
+    for (const sch of db.paymentSchedules) {
+      const { netMinor, paidMinor } = familyNetPaid(
+        db,
+        sch.familyAccountId,
+        sch.currency,
+      );
+      const due = monthDue(sch.lines, netMinor, paidMinor, today);
+      if (due.lateMinor <= 0) continue;
+      n += 1;
+      if (n % 3 === 0) continue;
+      writeAudit(
+        opCtx(financeAffairs.id, addDays(today, n % 3 === 1 ? -2 : -9), 12),
+        {
+          action: "family.remind",
+          entityType: "family_account",
+          entityId: sch.familyAccountId,
+          branchId: branch.id,
+          after: { channel: "whatsapp" },
+        },
+      );
+    }
+  }
 
   // Close the first two cash days in order; the last one stays open.
   const FLOAT = minor(2000);

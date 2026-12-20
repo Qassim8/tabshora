@@ -116,7 +116,9 @@ import type {
   IsoDate,
   ListParams,
   Paginated,
+  IsoDateTime,
   MessageTemplates,
+  MonthCollection,
   Payment,
   PaymentDraft,
   PaymentListResult,
@@ -561,6 +563,19 @@ export interface FinanceRepository {
   countFamilies(
     params: Omit<FamilyListParams, "filter" | "sortBy" | "page" | "pageSize">,
   ): Promise<FamilyCounts>;
+  /**
+   * «تحصيل الشهر» (DEC-032): the payers who are late or have a payment date
+   * before the month ends, longest overdue first (`fees:view`).
+   */
+  monthCollection(params: {
+    branchId: Id | null;
+    academicYearId: Id;
+  }): Promise<MonthCollection>;
+  /**
+   * The collector pressed «تذكير» for this payer: written to the operations
+   * log (`family.remind`) so «آخر تذكير» can show it.
+   */
+  recordReminder(familyAccountId: Id): Promise<{ at: IsoDateTime }>;
   /**
    * The payers' accounts a guardian leads to (their own, or their
    * children's payers'): old /guardians links resolve through it.

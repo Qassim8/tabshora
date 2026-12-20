@@ -272,6 +272,43 @@ export const FamilyListItem = z.object({
 });
 export type FamilyListItem = z.infer<typeof FamilyListItem>;
 
+/** «تحصيل الشهر» (DEC-032): هذا الشهر | متأخر | الكل. */
+export const MonthCollectionFilter = z.enum(["month", "late", "all"]);
+export type MonthCollectionFilter = z.infer<typeof MonthCollectionFilter>;
+
+/** A payer who owes now: late, or falling due before the month ends. */
+export const MonthCollectionRow = z.object({
+  /** familyAccountId:currency (a payer has one row per currency). */
+  key: z.string(),
+  familyAccountId: Id,
+  guardianName: z.string(),
+  guardianPhone: z.string(),
+  childrenCount: z.int().nonnegative(),
+  currency: CurrencyCode,
+  /** What to ask for: the late amount, else what falls due this month. */
+  askMinor: z.int().positive(),
+  late: z.boolean(),
+  lateMinor: z.int().nonnegative(),
+  thisMonthMinor: z.int().nonnegative(),
+  oldestLateDate: IsoDate.nullable(),
+  nextDueDate: IsoDate.nullable(),
+  /** A payment date in this month still has something left on it. */
+  dueThisMonth: z.boolean(),
+  /** The last «تذكير» sent from the list (the operations log). */
+  lastReminderAt: IsoDateTime.nullable(),
+  lastReminderByName: z.string().nullable(),
+});
+export type MonthCollectionRow = z.infer<typeof MonthCollectionRow>;
+
+export const MonthCollection = z.object({
+  /** "Today" in the zone of the branch asked for (DEC-011). */
+  today: IsoDate,
+  from: IsoDate,
+  to: IsoDate,
+  rows: z.array(MonthCollectionRow),
+});
+export type MonthCollection = z.infer<typeof MonthCollection>;
+
 export const FamilyFilter = z.enum([
   "overdue",
   "remaining",

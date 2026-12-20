@@ -33,7 +33,10 @@ describe("navSections", () => {
   });
 
   it("drops the branch-only pages for a school with one branch, and keeps them otherwise", () => {
-    const grants = [grant("branches"), { ...grant("branches"), action: "update" as const }];
+    const grants = [
+      grant("branches"),
+      { ...grant("branches"), action: "update" as const },
+    ];
     expect(ids(navSections(grants))).toContain("branches");
     expect(ids(navSections(grants, { singleBranch: true }))).not.toContain(
       "branches",
@@ -169,7 +172,7 @@ describe("<SidebarNav> per user", () => {
     ).toEqual([
       "الرئيسية",
       "تحصيل الرسوم",
-      "الإيصالات",
+      "تحصيل الشهر",
       "الصندوق",
       "الطلاب",
       "التقارير",
@@ -194,11 +197,10 @@ describe("navBlocks", () => {
       ),
     );
     expect(blocks[0]?.label).toBeNull();
-    expect(blocks[0]?.items.map((i) => i.id)).toEqual([
-      "dashboard",
-      "families",
-      "students",
-    ]);
+    expect(blocks[0]?.items.map((i) => i.id)).toEqual(["dashboard"]);
+    expect(
+      blocks.find((b) => b.label === "تحصيل الرسوم")?.items.map((i) => i.id),
+    ).toEqual(["families", "month-collection"]);
     expect(blocks.find((b) => b.label === "الشؤون الأكاديمية")).toBeDefined();
   });
 });
@@ -216,6 +218,7 @@ describe("each role's menu stays small (DEC-031)", () => {
     return ids(
       navSections(grants, {
         includePlanned: false,
+        folded: true,
         modules: new Set(defaultEnabledModules()),
       }),
     );
@@ -235,7 +238,11 @@ describe("each role's menu stays small (DEC-031)", () => {
   });
 
   it("the collectors have no users page, and only the finance clerk has reports", () => {
-    for (const who of ["financeAffairs", "studentAffairs", "teacher"] as const) {
+    for (const who of [
+      "financeAffairs",
+      "studentAffairs",
+      "teacher",
+    ] as const) {
       const list = menuOf(who);
       expect(list).not.toContain("users");
       expect(list.includes("reports")).toBe(who === "financeAffairs");
@@ -243,15 +250,20 @@ describe("each role's menu stays small (DEC-031)", () => {
     }
   });
 
-  it("folds a foldable page out of a menu that is one too long, only when that is enough", () => {
-    const grants = [grant("fees"), grant("payments"), grant("students"), grant("cashboxes"), grant("reports")];
-    const full = ids(navSections(grants, { folded: true }));
-    expect(full).toContain("payments");
-    const more = [...grants, grant("academic")];
-    expect(ids(navSections(more, { folded: true })).length).toBeGreaterThanOrEqual(
-      ids(navSections(more)).length - 1,
-    );
-    // Not asked to fold: the page stays.
-    expect(ids(navSections(more))).toContain("payments");
+  it("folds the receipts out of the clerk's menu, which «تحصيل الشهر» made one too long", () => {
+    const grants = [
+      grant("fees"),
+      grant("payments"),
+      grant("students"),
+      grant("cashboxes"),
+      grant("reports"),
+    ];
+    // The sidebar asks to fold: seven links become six, without the receipts.
+    const folded = ids(navSections(grants, { folded: true }));
+    expect(folded).not.toContain("payments");
+    expect(folded).toContain("month-collection");
+    expect(folded.length).toBe(6);
+    // Not asked to fold (the command palette, the owner's grouped menu): kept.
+    expect(ids(navSections(grants))).toContain("payments");
   });
 });

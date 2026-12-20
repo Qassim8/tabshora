@@ -136,6 +136,8 @@ export const queryKeys = {
       ["finance", "family", s.userId, s.academicYearId, id] as const,
     familyCounts: (s: QueryScope, search: string) =>
       ["finance", "family-counts", s, search] as const,
+    monthCollection: (s: QueryScope) =>
+      ["finance", "month-collection", s] as const,
     familyOfGuardian: (s: QueryScope, guardianId: Id) =>
       ["finance", "family-of-guardian", s.userId, guardianId] as const,
     registrationFees: (s: QueryScope, p: RegistrationFeesParams) =>

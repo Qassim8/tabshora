@@ -108,6 +108,8 @@ export type ReceiptPaperSize = z.infer<typeof ReceiptPaperSize>;
 export const MessageTemplates = z.object({
   receipt: z.string().trim().min(10, "اكتب نص الرسالة").max(600),
   reminder: z.string().trim().min(10, "اكتب نص الرسالة").max(600),
+  /** «تحصيل الشهر»: a payment falling due this month, not yet late. */
+  dueSoon: z.string().trim().min(10, "اكتب نص الرسالة").max(600),
 });
 export type MessageTemplates = z.infer<typeof MessageTemplates>;
 
@@ -116,6 +118,8 @@ export const DEFAULT_MESSAGE_TEMPLATES: MessageTemplates = {
     "مرحباً أ. {الاسم}، تم استلام {المبلغ} بتاريخ {التاريخ}. المتبقي: {المتبقي}. {الموعد_القادم} شكراً لكم — {المدرسة}",
   reminder:
     "السلام عليكم أ. {الاسم}، نذكّركم بمبلغ متأخر من رسوم الأبناء قدره {المبلغ}. شكراً لكم — {المدرسة}",
+  dueSoon:
+    "السلام عليكم أ. {الاسم}، نذكّركم بأن موعد دفعة من رسوم الأبناء هذا الشهر قدرها {المبلغ}. شكراً لكم — {المدرسة}",
 };
 
 export const SchoolSettings = z.object({

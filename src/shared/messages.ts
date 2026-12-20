@@ -131,6 +131,22 @@ export function reminderMessage(
   });
 }
 
+/**
+ * The message of «تحصيل الشهر» for one row: the late text when it is late,
+ * else the «موعد هذا الشهر» one, quoting the amount the row asks for.
+ */
+export function monthReminderMessage(
+  templates: { reminder: string; dueSoon: string },
+  row: { guardianName: string; askMinor: number; currency: CurrencyCode; late: boolean },
+  schoolName: string,
+): string {
+  return renderTemplate(row.late ? templates.reminder : templates.dueSoon, {
+    الاسم: row.guardianName,
+    المبلغ: plainMoney(row.askMinor, row.currency),
+    المدرسة: schoolName,
+  });
+}
+
 /** Sample values for the settings preview. */
 export function sampleReceipt(schoolName: string, currency: CurrencyCode) {
   return {

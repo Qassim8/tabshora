@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDemoSeed } from "./seedDemo";
+import { monthDue } from "@/shared/monthCollection";
 import { familyNetPaid } from "./ops/family";
 
 const TODAY = "2026-12-20";
@@ -13,8 +14,16 @@ describe("the preview school (one branch)", () => {
     expect(db.branches[0]?.name).toBe("الرئيسي");
     expect(db.branches[0]?.archivedAt).toBeNull();
     expect(db.cashboxes).toHaveLength(1);
-    expect(db.charges.every((c) => c.currency === db.school.referenceCurrency)).toBe(true);
-    expect(db.students.every((s) => db.enrollments.some((e) => e.studentId === s.id && e.branchId === db.branches[0]?.id))).toBe(true);
+    expect(
+      db.charges.every((c) => c.currency === db.school.referenceCurrency),
+    ).toBe(true);
+    expect(
+      db.students.every((s) =>
+        db.enrollments.some(
+          (e) => e.studentId === s.id && e.branchId === db.branches[0]?.id,
+        ),
+      ),
+    ).toBe(true);
   });
 
   it("is deterministic for the same day", () => {
@@ -33,29 +42,39 @@ describe("the preview school (one branch)", () => {
           ).size,
       ),
     );
-    for (const n of [1, 2, 3, 4, 5]) expect(sizes.has(n), `size ${n}`).toBe(true);
+    for (const n of [1, 2, 3, 4, 5])
+      expect(sizes.has(n), `size ${n}`).toBe(true);
   });
 
   it("gives the discounts a school gives: siblings, staff children, a scholarship", () => {
     const kinds = new Set(db.chargeAdjustments.map((a) => a.kind));
     expect(kinds).toEqual(
-      expect.objectContaining(new Set(["sibling", "staff_child", "scholarship"])),
+      expect.objectContaining(
+        new Set(["sibling", "staff_child", "scholarship"]),
+      ),
     );
-    expect(db.discountPresets.map((p) => p.kind).sort()).toEqual(
-      ["scholarship", "sibling", "sibling", "staff_child"],
-    );
+    expect(db.discountPresets.map((p) => p.kind).sort()).toEqual([
+      "scholarship",
+      "sibling",
+      "sibling",
+      "staff_child",
+    ]);
   });
 
   it("leaves one family eligible for a sibling discount that is not granted", () => {
     const account = scenarios.families.siblingEligible;
     const kids = new Set(
-      db.charges.filter((c) => c.familyAccountId === account).map((c) => c.studentId),
+      db.charges
+        .filter((c) => c.familyAccountId === account)
+        .map((c) => c.studentId),
     );
     expect(kids.size).toBe(3);
     const granted = db.chargeAdjustments.filter(
       (a) =>
         a.kind === "sibling" &&
-        db.charges.some((c) => c.id === a.chargeId && c.familyAccountId === account),
+        db.charges.some(
+          (c) => c.id === a.chargeId && c.familyAccountId === account,
+        ),
     );
     expect(granted).toHaveLength(1);
   });
@@ -107,7 +126,9 @@ describe("the preview school (one branch)", () => {
     const live = db.cashDayClosings.filter((c) => c.reopenedAt === null);
     expect(live.map((c) => c.date).sort()).toEqual([...scenarios.closedDays]);
     const cashDays = new Set(
-      db.cashMovements.filter((m) => m.method === "cash").map((m) => m.occurredOn),
+      db.cashMovements
+        .filter((m) => m.method === "cash")
+        .map((m) => m.occurredOn),
     );
     expect(cashDays.size).toBeGreaterThanOrEqual(3);
     for (const d of cashDays) expect(d < TODAY).toBe(true);
@@ -118,6 +139,30 @@ describe("the preview school (one branch)", () => {
     expect(new Set(db.expenses.map((e) => e.method))).toEqual(
       new Set(["cash", "bank_transfer"]),
     );
+  });
+
+  it("has late payers for «تحصيل الشهر», some already reminded and some never", () => {
+    let late = 0;
+    let thisMonth = 0;
+    for (const sch of db.paymentSchedules) {
+      const { netMinor, paidMinor } = familyNetPaid(
+        db,
+        sch.familyAccountId,
+        sch.currency,
+      );
+      const due = monthDue(sch.lines, netMinor, paidMinor, TODAY);
+      if (due.lateMinor > 0) late += 1;
+      if (due.dueThisMonth) thisMonth += 1;
+    }
+    expect(late).toBeGreaterThanOrEqual(3);
+    expect(thisMonth).toBeGreaterThanOrEqual(1);
+    const reminded = new Set(
+      db.auditLogs
+        .filter((l) => l.action === "family.remind")
+        .map((l) => l.entityId),
+    );
+    expect(reminded.size).toBeGreaterThanOrEqual(1);
+    expect(reminded.size).toBeLessThan(late);
   });
 
   it("is built from the day it is opened, not a fixed date", () => {

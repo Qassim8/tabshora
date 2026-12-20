@@ -12,6 +12,8 @@ import type {
   FamilyLogEntry,
   FamilySchedule,
   Id,
+  MonthCollection,
+  MonthCollectionRow,
   PaymentDraft,
   PaymentListItem,
   ReceiptView,
@@ -21,6 +23,8 @@ import type {
 } from "@/shared/schemas";
 import { forbidden, notFound, validation } from "@/shared/errors";
 import { offeredMethods } from "@/shared/bankak";
+import { monthBounds, monthDue, monthRow, sortMonthRows } from "@/shared/monthCollection";
+import { writeAudit } from "@/mocks/ops/audit";
 import { allows, can, type AccessFilter } from "@/shared/permissions";
 import { matchesNameSearch, matchesSearch } from "@/shared/text";
 import { looksLikePhone, phoneMatchesQuery } from "@/shared/phone";
@@ -589,6 +593,85 @@ export function mockFinance(k: Kernel): FinanceRepository {
           remaining: count("remaining"),
           paid: count("paid"),
         };
+      }),
+
+    monthCollection: (params) =>
+      k.run((): MonthCollection => {
+        const f = k.access("view", "fees");
+        const db = k.db();
+        const asOf = k.today(params.branchId);
+        const { from, to } = monthBounds(asOf);
+        const rows: MonthCollectionRow[] = [];
+        for (const family of db.familyAccounts) {
+          const guardian = db.guardians.find((g) => g.id === family.guardianId);
+          if (!guardian) continue;
+          const branches = familyBranches(db, family);
+          if (!f.all && ![...branches].some((b) => allows(f, { branchId: b })))
+            continue;
+          if (params.branchId !== null && !branches.has(params.branchId))
+            continue;
+          const kids = new Set(childrenOfFamily(db, family));
+          const childrenCount = db.enrollments.filter(
+            (e) =>
+              kids.has(e.studentId) &&
+              e.academicYearId === params.academicYearId &&
+              e.status === "active",
+          ).length;
+          const reminders = db.auditLogs
+            .filter(
+              (a) => a.action === "family.remind" && a.entityId === family.id,
+            )
+            .sort((a, b) => b.at.localeCompare(a.at));
+          const last = reminders[0];
+          const lastBy = last
+            ? (db.users.find((u) => u.id === last.actorId)?.fullName ?? null)
+            : null;
+          for (const schedule of db.paymentSchedules) {
+            if (
+              schedule.familyAccountId !== family.id ||
+              schedule.academicYearId !== params.academicYearId ||
+              schedule.lines.length === 0
+            )
+              continue;
+            const { netMinor, paidMinor } = yearNetPaid(
+              db,
+              family.id,
+              params.academicYearId,
+              schedule.currency,
+              asOf,
+            );
+            const row = monthRow({
+              familyAccountId: family.id,
+              currency: schedule.currency,
+              guardianName: guardian.fullName,
+              guardianPhone: guardian.phone,
+              childrenCount,
+              due: monthDue(schedule.lines, netMinor, paidMinor, asOf),
+              lastReminderAt: last?.at ?? null,
+              lastReminderByName: lastBy,
+            });
+            if (row) rows.push(row);
+          }
+        }
+        return { today: asOf, from, to, rows: sortMonthRows(rows) };
+      }),
+
+    recordReminder: (familyAccountId) =>
+      k.run(() => {
+        const family = reachableFamily(familyAccountId);
+        const db = k.db();
+        const branchId = [...familyBranches(db, family)][0] ?? null;
+        return k.transaction(() => {
+          const ctx = k.opContext(branchId);
+          writeAudit(ctx, {
+            action: "family.remind",
+            entityType: "family_account",
+            entityId: family.id,
+            branchId,
+            after: { channel: "whatsapp" },
+          });
+          return { at: ctx.now };
+        });
       }),
 
     familyOfGuardian: (guardianId) =>

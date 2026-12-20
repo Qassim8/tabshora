@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUpdateMessageTemplates } from "@/hooks/queries";
 import {
   MESSAGE_VARIABLES,
+  monthReminderMessage,
   receiptMessage,
   reminderMessage,
   sampleReceipt,
@@ -54,9 +55,9 @@ export function MessagesSection({
     resolver: zodResolver(MessageTemplates),
     values: templates,
   });
-  const [receipt, reminder] = useWatch({
+  const [receipt, reminder, dueSoon] = useWatch({
     control: form.control,
-    name: ["receipt", "reminder"],
+    name: ["receipt", "reminder", "dueSoon"],
   });
   const sample = sampleReceipt(schoolName, currency);
   const sampleSummary: AccountSummary = {
@@ -114,6 +115,27 @@ export function MessagesSection({
             }
             onReset={() =>
               form.setValue("reminder", DEFAULT_MESSAGE_TEMPLATES.reminder, {
+                shouldDirty: true,
+              })
+            }
+          />
+          <TemplateField
+            name="dueSoon"
+            label="رسالة التذكير بموعد هذا الشهر"
+            vars={REMINDER_VARS}
+            canEdit={canEdit}
+            preview={monthReminderMessage(
+              { reminder: "", dueSoon: dueSoon ?? "" },
+              {
+                guardianName: sample.receipt.payer.fullName,
+                askMinor: sampleSummary.scheduledMinor / 5,
+                currency,
+                late: false,
+              },
+              schoolName,
+            )}
+            onReset={() =>
+              form.setValue("dueSoon", DEFAULT_MESSAGE_TEMPLATES.dueSoon, {
                 shouldDirty: true,
               })
             }

@@ -10,6 +10,7 @@ import {
   Building2Icon,
   BusIcon,
   CalendarCheckIcon,
+  CalendarClockIcon,
   CalendarRangeIcon,
   ChartColumnIcon,
   ClipboardListIcon,
@@ -296,6 +297,18 @@ export const appRoutes: readonly AppRoute[] = [
     permission: view("fees"),
     status: "ready",
     page: () => import("@/features/families/pages/FamiliesListPage"),
+  },
+  {
+    // The clerk's weekly list (DEC-032): who to ask for money this month.
+    id: "month-collection",
+    module: "fees",
+    path: "/month-collection",
+    title: "تحصيل الشهر",
+    icon: CalendarClockIcon,
+    group: "finance",
+    permission: view("fees"),
+    status: "ready",
+    page: () => import("@/features/collection/pages/MonthCollectionPage"),
   },
   {
     id: "family",

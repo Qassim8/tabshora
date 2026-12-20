@@ -103,6 +103,20 @@ export function useFamilyCounts(search: string) {
   });
 }
 
+/** «تحصيل الشهر»: who is late or falls due this month (DEC-032). */
+export function useMonthCollection() {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.finance.monthCollection(s),
+    queryFn: () =>
+      services.finance.monthCollection({
+        branchId: s.branchId,
+        academicYearId: yearOf(s),
+      }),
+    enabled: hasYear(s),
+  });
+}
+
 /** Where an old /guardians/:id link leads (DEC-028). */
 export function useFamilyOfGuardian(guardianId: Id | null) {
   const s = useQueryScope();
@@ -221,6 +235,9 @@ export const useApplyWithdrawalWaiver = moneyMutation((enrollmentId: Id) =>
 );
 export const useApplyPriceList = moneyMutation((input: ApplyPriceListInput) =>
   services.finance.applyPriceList(input),
+);
+export const useRecordReminder = moneyMutation((familyAccountId: Id) =>
+  services.finance.recordReminder(familyAccountId),
 );
 
 export function usePayments(params: Omit<PaymentListParams, "branchId"> = {}) {
