@@ -4,7 +4,13 @@ import { UNIQUE_MESSAGES, translateDbError } from "../src/db/errors";
 import { lockInOrder } from "../src/db/locks";
 import { MAX_ATTEMPTS, inTransaction } from "../src/db/transaction";
 import { SYSTEM_USER_ID } from "../src/db/systemRoles";
-import { call, makeUser, signIn, startFixture, type Fixture } from "./support/appFixture";
+import {
+  call,
+  makeUser,
+  signIn,
+  startFixture,
+  type Fixture,
+} from "./support/appFixture";
 import { sql } from "kysely";
 import { randomUUID } from "node:crypto";
 
@@ -22,11 +28,20 @@ beforeAll(async () => {
   `);
   f.app.post("/api/v1/_dup", async (req) => {
     const body = req.body as { email: string };
-    await f.db.insertInto("users").values({ fullName: "مكرر مكرر", email: body.email, createdBy: SYSTEM_USER_ID }).execute();
+    await f.db
+      .insertInto("users")
+      .values({
+        fullName: "مكرر مكرر",
+        email: body.email,
+        createdBy: SYSTEM_USER_ID,
+      })
+      .execute();
     return { ok: true };
   });
 });
-afterAll(async () => { await f.close(); });
+afterAll(async () => {
+  await f.close();
+});
 
 const pgError = async (run: () => Promise<unknown>) => {
   try {
@@ -41,7 +56,12 @@ describe("database errors become the API's errors (02-api §4)", () => {
   it("a duplicate email: conflict, in Arabic, naming no table or index", async () => {
     const u = await makeUser(f);
     const e = await pgError(() =>
-      f.t.app.query("insert into users (full_name, email, created_by) values ('اسم ثان','" + u.email.toUpperCase() + "',$1)", [SYSTEM_USER_ID]),
+      f.t.app.query(
+        "insert into users (full_name, email, created_by) values ('اسم ثان','" +
+          u.email.toUpperCase() +
+          "',$1)",
+        [SYSTEM_USER_ID],
+      ),
     );
     const t = translateDbError(e);
     expect(t).toBeInstanceOf(AppError);
@@ -54,15 +74,22 @@ describe("database errors become the API's errors (02-api §4)", () => {
     const u = await makeUser(f, { role: "owner" });
     const { jar } = await signIn(f, u);
     const other = await makeUser(f);
-    const res = await call(f, "POST", "/api/v1/_dup", { jar, body: { email: other.email } });
+    const res = await call(f, "POST", "/api/v1/_dup", {
+      jar,
+      body: { email: other.email },
+    });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.message).toBe(UNIQUE_MESSAGES.users_email_key);
-    expect(res.body).not.toMatch(/duplicate|constraint|users_email_key|insert into/i);
+    expect(res.body).not.toMatch(
+      /duplicate|constraint|users_email_key|insert into/i,
+    );
   });
 
   it("the bankak reference index gives its own message", async () => {
     await f.t.owner.query("insert into bankak_demo values ('REF-1')");
-    const e = await pgError(() => f.t.owner.query("insert into bankak_demo values ('REF-1')"));
+    const e = await pgError(() =>
+      f.t.owner.query("insert into bankak_demo values ('REF-1')"),
+    );
     const t = translateDbError(e);
     expect(t?.code).toBe("conflict");
     expect(t?.message).toBe(UNIQUE_MESSAGES.payments_bankak_reference_idx);
@@ -71,21 +98,32 @@ describe("database errors become the API's errors (02-api §4)", () => {
 
   it("a CHECK refusal is validation", async () => {
     const e = await pgError(() =>
-      f.t.app.query("insert into branches (code, name, gender_policy, status, created_by) values ('B9','فرع','mixed','weird',$1)", [SYSTEM_USER_ID]),
+      f.t.app.query(
+        "insert into branches (code, name, gender_policy, status, created_by) values ('B9','فرع','mixed','weird',$1)",
+        [SYSTEM_USER_ID],
+      ),
     );
     expect(translateDbError(e)?.code).toBe("validation");
   });
 
   it("a foreign key refusal is a conflict", async () => {
     const e = await pgError(() =>
-      f.t.app.query("insert into user_roles (user_id, role_id, scope_type, created_by) values ($1,$1,'school',$1)", [SYSTEM_USER_ID]),
+      f.t.app.query(
+        "insert into user_roles (user_id, role_id, scope_type, created_by) values ($1,$1,'school',$1)",
+        [SYSTEM_USER_ID],
+      ),
     );
     expect(translateDbError(e)?.code).toBe("conflict");
   });
 
   it("an immutability trigger (P0001, HINT tabshora:*) is a conflict", async () => {
-    await f.t.owner.query("insert into audit_logs (actor_id, action, entity_type, entity_id) values ($1,'x','y',$1)", [SYSTEM_USER_ID]);
-    const e = await pgError(() => f.t.owner.query("update audit_logs set action = 'z'"));
+    await f.t.owner.query(
+      "insert into audit_logs (actor_id, action, entity_type, entity_id) values ($1,'x','y',$1)",
+      [SYSTEM_USER_ID],
+    );
+    const e = await pgError(() =>
+      f.t.owner.query("update audit_logs set action = 'z'"),
+    );
     const t = translateDbError(e);
     expect(t?.code).toBe("conflict");
     expect(t?.message).toMatch(/لا يُعدَّل/);
@@ -109,14 +147,18 @@ describe("transactions that lost a race run again (04 §0.3)", () => {
     const op = (first: number, second: number) =>
       inTransaction(db, async (tx) => {
         attempts += 1;
-        await sql`select id from lockdemo where id = ${first} for update`.execute(tx);
+        await sql`select id from lockdemo where id = ${first} for update`.execute(
+          tx,
+        );
         // Wait until both operations hold their first lock (first attempt only).
         if (holding < 2) {
           holding += 1;
           if (holding === 2) release();
           await both;
         }
-        await sql`select id from lockdemo where id = ${second} for update`.execute(tx);
+        await sql`select id from lockdemo where id = ${second} for update`.execute(
+          tx,
+        );
         return "done";
       });
     const out = await Promise.all([op(1, 2), op(2, 1)]);
@@ -153,7 +195,9 @@ describe("transactions that lost a race run again (04 §0.3)", () => {
         throw new Error("fail after write");
       }),
     ).rejects.toThrow("fail after write");
-    expect((await f.t.owner.query("select 1 from lockdemo where id = 99")).rowCount).toBe(0);
+    expect(
+      (await f.t.owner.query("select 1 from lockdemo where id = 99")).rowCount,
+    ).toBe(0);
   });
 });
 
@@ -162,21 +206,37 @@ describe("lock order helpers (04 §0.2)", () => {
 
   it("two operations naming the same rows in opposite orders never deadlock", async () => {
     const [a, b] = ids() as [string, string];
-    await f.t.owner.query("insert into family_accounts values ($1), ($2)", [a, b]);
+    await f.t.owner.query("insert into family_accounts values ($1), ($2)", [
+      a,
+      b,
+    ]);
     const run = (list: string[]) =>
       f.db.transaction().execute(async (tx) => {
         await lockInOrder(tx, { families: list });
         await new Promise((r) => setTimeout(r, 120));
         return true;
       });
-    const out = await Promise.allSettled([run([a, b]), run([b, a]), run([a, b]), run([b, a])]);
-    expect(out.map((o) => o.status)).toEqual(["fulfilled", "fulfilled", "fulfilled", "fulfilled"]);
+    const out = await Promise.allSettled([
+      run([a, b]),
+      run([b, a]),
+      run([a, b]),
+      run([b, a]),
+    ]);
+    expect(out.map((o) => o.status)).toEqual([
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+    ]);
   });
 
   it("receipt counters (locked one by one) are taken in key order whatever order the caller names them", async () => {
     const branch = randomUUID();
     const [y1, y2] = [randomUUID(), randomUUID()].sort() as [string, string];
-    await f.t.owner.query("insert into receipt_counters values ($1,$2), ($1,$3)", [branch, y1, y2]);
+    await f.t.owner.query(
+      "insert into receipt_counters values ($1,$2), ($1,$3)",
+      [branch, y1, y2],
+    );
     const k1 = { branchId: branch, academicYearId: y1 };
     const k2 = { branchId: branch, academicYearId: y2 };
     let gate!: () => void;
@@ -196,22 +256,31 @@ describe("lock order helpers (04 §0.2)", () => {
 
   it("the same two operations WITHOUT the helper do deadlock (the test is meaningful)", async () => {
     const [a, b] = ids() as [string, string];
-    await f.t.owner.query("insert into family_accounts values ($1), ($2)", [a, b]);
+    await f.t.owner.query("insert into family_accounts values ($1), ($2)", [
+      a,
+      b,
+    ]);
     let release!: () => void;
     const both = new Promise<void>((r) => (release = r));
     let held = 0;
     const naive = (first: string, second: string) =>
       f.db.transaction().execute(async (tx) => {
-        await sql`select id from family_accounts where id = ${first} for update`.execute(tx);
+        await sql`select id from family_accounts where id = ${first} for update`.execute(
+          tx,
+        );
         held += 1;
         if (held === 2) release();
         await both;
-        await sql`select id from family_accounts where id = ${second} for update`.execute(tx);
+        await sql`select id from family_accounts where id = ${second} for update`.execute(
+          tx,
+        );
       });
     const out = await Promise.allSettled([naive(a, b), naive(b, a)]);
     const failed = out.filter((o) => o.status === "rejected");
     expect(failed).toHaveLength(1);
-    expect((failed[0] as PromiseRejectedResult).reason).toMatchObject({ code: "40P01" });
+    expect((failed[0] as PromiseRejectedResult).reason).toMatchObject({
+      code: "40P01",
+    });
   });
 
   it("takes families, then cashboxes, then the counter, and counts what it locked", async () => {
@@ -219,9 +288,12 @@ describe("lock order helpers (04 §0.2)", () => {
     const [box] = ids() as [string];
     const branch = randomUUID();
     const year = randomUUID();
-    await f.t.owner.query("insert into family_accounts values ($1), ($2)", [fam1, fam2]);
+    await f.t.owner.query("insert into family_accounts values ($1), ($2)", [
+      fam1,
+      fam2,
+    ]);
     // A real cashbox (B2-2): it needs a branch, which needs a user.
-    const code = `T${Math.floor(Math.random() * 1e6)}`;
+    const code = "TLK";
     const b = await f.t.owner.query(
       "insert into branches (code, name, gender_policy, created_by) values ($1, 'ف', 'mixed', $2) returning id",
       [code, SYSTEM_USER_ID],
@@ -230,17 +302,25 @@ describe("lock order helpers (04 §0.2)", () => {
       "insert into cashboxes (id, branch_id, name, currency, methods, created_by) values ($1, $2, 'ص', 'SAR', array['cash'], $3)",
       [box, b.rows[0].id, SYSTEM_USER_ID],
     );
-    await f.t.owner.query("insert into receipt_counters values ($1, $2)", [branch, year]);
+    await f.t.owner.query("insert into receipt_counters values ($1, $2)", [
+      branch,
+      year,
+    ]);
     const locked = await f.db.transaction().execute((tx) =>
       lockInOrder(tx, {
-        receiptCounters: [{ branchId: branch, academicYearId: year }, { branchId: branch, academicYearId: year }],
+        receiptCounters: [
+          { branchId: branch, academicYearId: year },
+          { branchId: branch, academicYearId: year },
+        ],
         cashboxes: [box],
         families: [fam2, fam1, fam2],
       }),
     );
     expect(locked).toEqual({ families: 2, cashboxes: 1, receiptCounters: 1 });
     // A missing row shows as a smaller count for the caller to turn into not_found.
-    const missing = await f.db.transaction().execute((tx) => lockInOrder(tx, { families: [randomUUID()] }));
+    const missing = await f.db
+      .transaction()
+      .execute((tx) => lockInOrder(tx, { families: [randomUUID()] }));
     expect(missing.families).toBe(0);
   });
 });
