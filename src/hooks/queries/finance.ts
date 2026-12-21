@@ -31,6 +31,7 @@ import type {
   SavePriceListInput,
   SaveScheduleInput,
   StudentFeesInput,
+  FamilyFeesParams,
 } from "@/shared/schemas";
 import {
   services,
@@ -149,6 +150,24 @@ export function useRegistrationFees(params: RegistrationFeesParams | null) {
         academicYearId: yearOf(s),
       }),
     enabled: hasYear(s) && params !== null && params.sectionId !== "",
+  });
+}
+
+/** The fees step of a family being registered (nothing saved yet). */
+export function useFamilyFeesDraft(params: FamilyFeesParams | null) {
+  const s = useQueryScope();
+  const p = params ?? { guardianId: null, children: [] };
+  return useQuery({
+    queryKey: queryKeys.finance.familyFees(s, p),
+    queryFn: () =>
+      services.finance.previewFamilyFees({ ...p, academicYearId: yearOf(s) }),
+    enabled:
+      hasYear(s) &&
+      params !== null &&
+      params.children.length > 0 &&
+      params.children.every((c) => c.sectionId !== ""),
+    // The preview follows what is typed: keep the last one on screen meanwhile.
+    placeholderData: (prev) => prev,
   });
 }
 

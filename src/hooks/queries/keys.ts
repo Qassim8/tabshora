@@ -23,6 +23,7 @@ import type {
   SettlementParams,
   StudentListParams,
 } from "@/services";
+import type { FamilyFeesParams } from "@/shared/schemas";
 
 export type QueryScope = {
   userId: Id | null;
@@ -142,6 +143,8 @@ export const queryKeys = {
       ["finance", "family-of-guardian", s.userId, guardianId] as const,
     registrationFees: (s: QueryScope, p: RegistrationFeesParams) =>
       ["finance", "registration-fees", s.userId, s.academicYearId, p] as const,
+    familyFees: (s: QueryScope, p: FamilyFeesParams) =>
+      ["finance", "family-fees", s.userId, s.academicYearId, p] as const,
     feesDraft: (s: QueryScope, studentId: Id) =>
       ["finance", "fees-draft", s.userId, s.academicYearId, studentId] as const,
     presets: (s: QueryScope) => ["finance", "presets", s.userId] as const,

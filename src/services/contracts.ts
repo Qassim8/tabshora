@@ -55,6 +55,10 @@ import type {
   FeeItem,
   FinancePolicy,
   RegistrationFeesInput,
+  RegisterFamilyInput,
+  RegisterFamilyResult,
+  FamilyFeesDraft,
+  FamilyFeesParams,
   DiscountSuggestionInput,
   OpeningBalanceInput,
   PaymentSchedule,
@@ -380,6 +384,17 @@ export interface StudentsRepository {
     registration: RegisterStudentInput;
     fees: RegistrationFeesInput | null;
   }): Promise<{ student: Student; familyAccountId: Id | null }>;
+  /**
+   * The registration unit is the family (DEC-042): the guardian (new or
+   * registered) and one or more children, their fees with the sibling discount
+   * over the whole family, and the family's payment dates, in one operation
+   * that succeeds or fails as a whole. A repeated `idempotencyKey` returns the
+   * first result (`replayed: true`). Needs `students:create` and
+   * `enrollments:create` in the sections' branch (all children: one branch and
+   * year); fees need `fees:update` and, for a sibling discount, the right to
+   * grant discounts. A fees failure carries `details.step = "fees"`.
+   */
+  registerFamily(input: RegisterFamilyInput): Promise<RegisterFamilyResult>;
   update(id: Id, input: UpdateStudentInput): Promise<Student>;
   /** Only guardians the caller can reach (through children in their scope). */
   searchGuardians(query: string): Promise<Guardian[]>;
@@ -613,6 +628,14 @@ export interface FinanceRepository {
   previewRegistrationFees(
     params: RegistrationFeesParams & YearFilter,
   ): Promise<StudentFeesDraft>;
+  /**
+   * The fees step of a family being registered (DEC-042): per child the grade
+   * prices and the sibling order over the guardian's earlier children and the
+   * new ones. Read only; needs `fees:view`.
+   */
+  previewFamilyFees(
+    params: FamilyFeesParams & YearFilter,
+  ): Promise<FamilyFeesDraft>;
   /** `fees:update` (+ a discountGrantRoles role for discounts). */
   setStudentFees(input: StudentFeesInput): Promise<{ familyAccountId: Id }>;
   /** `fees:update` and a role listed in discountGrantRoles. */

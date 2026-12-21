@@ -23,12 +23,13 @@ import { useBranches, useStudents } from "@/hooks/queries";
 import { useBranchMode } from "@/hooks/useBranchMode";
 import type { StudentListItem } from "@/shared/schemas";
 import { toBranchFilter, useAppContext } from "@/stores/appContext";
+import { GuardiansListTab } from "../components/GuardiansListTab";
 import { PayerLink } from "../components/PayerLink";
 import { PersonAvatar } from "../components/PersonAvatar";
 import { StudentFilterBar } from "../components/StudentFilterBar";
 import { EditStudentSheet } from "../forms/EditStudentSheet";
 import { ExportStudentsSheet } from "../export/ExportStudentsSheet";
-import { RegisterStudentSheet } from "../forms/RegisterStudentSheet";
+import { RegisterFamilySheet } from "../family/RegisterFamilySheet";
 import {
   useStudentFilters,
   type StudentSort,
@@ -52,6 +53,7 @@ export default function StudentsListPage() {
   const canCreate = usePermission("create", "students");
   const canUpdate = usePermission("update", "students");
   const canFees = usePermission("view", "fees");
+  const feesOn = useModule("fees");
   const canExport = usePermission("export", "students");
   const canIdentity = usePermission("view", "student_identity");
   const canPlatforms = usePermission("update", "student_identity");
@@ -65,7 +67,7 @@ export default function StudentsListPage() {
   const branchName = (id: string | null) =>
     branches.data?.find((b) => b.id === id)?.name ?? "—";
 
-  // The dashboard's "تسجيل طالب" arrives here with ?register=1.
+  // The dashboard's "تسجيل أسرة" arrives here with ?register=1.
   const [searchParams, setSearchParams] = useSearchParams();
   const wantsRegister = searchParams.get("register") === "1";
   const [registerOpen, setRegisterOpen] = useState(wantsRegister && canCreate);
@@ -86,6 +88,11 @@ export default function StudentsListPage() {
     );
   }, [wantsRegister, canCreate, setSearchParams]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // «الطلاب | أولياء الأمور» (DEC-042): a tab, not another sidebar item.
+  const guardiansTab = canFees && feesOn;
+  const onGuardians = guardiansTab && searchParams.get("tab") === "guardians";
+  const switchTab = (tab: "students" | "guardians") =>
+    setSearchParams(tab === "guardians" ? { tab } : {}, { replace: true });
 
   const students = useStudents({
     page: filters.page,
@@ -232,7 +239,7 @@ export default function StudentsListPage() {
         createAction={
           canCreate
             ? {
-                label: "تسجيل طالب",
+                label: "تسجيل أسرة",
                 onClick: () => setRegisterOpen(true),
                 needsBranch: true,
               }
@@ -240,7 +247,40 @@ export default function StudentsListPage() {
         }
       />
 
-      <div className="grid gap-3">
+      {guardiansTab && (
+        <div
+          role="tablist"
+          aria-label="القسم"
+          className="flex w-fit gap-1 rounded-lg bg-muted p-1"
+        >
+          {(
+            [
+              ["students", "الطلاب"],
+              ["guardians", "أولياء الأمور"],
+            ] as const
+          ).map(([key, label]) => {
+            const active = (key === "guardians") === onGuardians;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => switchTab(key)}
+                className={
+                  active
+                    ? "h-11 rounded-md bg-background px-5 text-sm font-semibold shadow-sm sm:h-9"
+                    : "h-11 rounded-md px-5 text-sm text-muted-foreground hover:text-foreground sm:h-9"
+                }
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {onGuardians && <GuardiansListTab />}
+      <div className="grid gap-3" hidden={onGuardians}>
         <StudentFilterBar
           filters={filters}
           onChange={update}
@@ -358,7 +398,7 @@ export default function StudentsListPage() {
       </div>
 
       {canCreate && (
-        <RegisterStudentSheet
+        <RegisterFamilySheet
           open={registerOpen}
           onOpenChange={(o) => {
             setRegisterOpen(o);

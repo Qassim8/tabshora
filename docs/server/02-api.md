@@ -159,6 +159,7 @@
 | `importPreview` / `importBatch` | `POST /students/import/preview` · `/students/import` | `ImportBatchInput` → … | `students:create` 🔁 للدفعة 🔒 |
 | `register` | `POST /students` | `RegisterStudentInput` → `Student` | `students:create` + `enrollments:create` 🔁 🔒 |
 | `registerWithFees` | `POST /registrations` | `{ registration, fees }` → `{ student, familyAccountId }` | كما سبق + `fees:create` 🔁 🔒 |
+| `registerFamily` | `POST /registrations/family` | `RegisterFamilyInput` → `RegisterFamilyResult` | `students:create` + `enrollments:create` (+ `fees:update` وحق المنح إن طُلب خصم) 🔁 🔒 (DEC-042، §7.4.1) |
 | `update` | `PATCH /students/:id` | `UpdateStudentInput` → `Student` | `students:update` 🔒 |
 | `searchGuardians` / `lookupGuardians` | `GET /guardians/search?q=` · `/guardians/lookup?q=` | → `Guardian[]` / `GuardianLookup[]` | `guardians:view` |
 | `checkGuardianPhone` | `POST /guardians/phone-check` | `{ phone, branchId }` → `GuardianPhoneCheck` | `guardians:view` |
@@ -170,6 +171,20 @@
 - `list`: `GET /guardians`.
 - `get`: `GET /guardians/:id`.
 - `update`: `PATCH /guardians/:id`، بصلاحية `guardians:*` 🔒. الهوية تُحذف من الاستجابة لمن لا يملك `student_identity:view`.
+
+#### 7.4.1 تسجيل الأسرة — عملية ذرية واحدة (DEC-042)
+
+`POST /registrations/family` بترويسة `Idempotency-Key` (= `idempotencyKey` في الجسم، §6). **معاملة واحدة** (`k.transaction` في الـmock):
+
+1. تحقق: كل الأبناء في فرع وعام واحد (وإلا `validation`)؛ صلاحية `students:create` و`enrollments:create` لكل ابن؛ إن وُجدت `fees` فـ`fees:update` ووحدة الرسوم.
+2. ولي الأمر: `existing` يُقفل صفه `FOR UPDATE`؛ `new` يُنشأ، وهاتف مسجّل لغيره يرفض (`conflict`) ما لم تُرسل `confirmDuplicatePhone`.
+3. الأبناء بالترتيب: `registerStudent` لكل ابن (رقم الطالب من العدّاد، `student_guardians` بالدافع، حساب الأسرة مرة واحدة بقفل `family_accounts`، فحص التكرار بالاسم وتاريخ الميلاد ما لم يؤكد). الترتيب في الطلب هو ترتيب التسجيل.
+4. الرسوم (إن وُجدت): `setStudentFees` لكل ابن؛ الخصم `applySiblingDiscount` يحسبه الخادم من `suggestDiscounts` على الترتيب **الفعلي بعد إدراج الأبناء** (يشمل أبناء الولي السابقين، `siblingOrderBy`)، ويتطلب `assertMayGrantDiscount`؛ الجدول: `keep` لكل ابن إلا الأخير فيطبّق `schedule`/`scheduleLines` على مجموع الأسرة (DEC-026).
+5. سجل واحد `family.register` {`idempotencyKey`، معرّفات الأبناء، حالة كل ابن جديد/منقول، `withFees`} بجانب سجلات `guardian.create` و`student.register` و`fee.set` المعتادة.
+
+أي خطأ في أي خطوة يتراجع كل شيء. خطأ الرسوم يحمل `details.step = "fees"`. تكرار المفتاح خلال 24 ساعة يعيد `RegisterFamilyResult` الأول بـ`replayed: true` بلا كتابة (يُخزَّن في `idempotency_keys` §6؛ في الـmock يُبحث عن `family.register` بالمفتاح). الاستجابة: `{ guardianId, familyAccountId | null, students[], replayed }`.
+
+`previewFamilyFees` (قراءة): لكل ابن بنود صفه وأسعاره، وترتيبه بين إخوته **افتراضياً بعد المسجّلين** (أبناء وهميون يُرتَّبون بعدهم حسب `siblingOrderBy`)، والإخوة المسجّلون وما استحقوه حديثاً، والجدول الحالي للأسرة، وهل يملك المستدعي حق المنح.
 
 ### 7.5 النقل والانسحاب — `EnrollmentsRepository`
 
@@ -200,6 +215,7 @@
 | `getFamily` | `GET /families/:id?academicYearId` | → `FamilyDetail` | `fees:view` |
 | `getStudentFeesDraft` | `GET /students/:id/fees-draft?academicYearId` | → `StudentFeesDraft` | `fees:view` |
 | `previewRegistrationFees` | `GET /registration-fees/preview?sectionId&payerGuardianId&birthDate&academicYearId` | → `StudentFeesDraft` | `fees:view` |
+| `previewFamilyFees` | `POST /registration-fees/family-preview` | `{ guardianId, children[{sectionId,birthDate}], academicYearId }` → `FamilyFeesDraft` | `fees:view` (قراءة؛ DEC-042) |
 | `setStudentFees` | `PUT /students/:id/fees` | `StudentFeesInput` → `{ familyAccountId }` | `fees:create/update` (+ مانح الخصم) 🔁 🔒 |
 | `addDiscount` | `POST /discounts` | `AddDiscountInput` → `ChargeAdjustment` | `fees:update` + دور في `discountGrantRoles` 🔁 🔒 |
 | `applySuggestedDiscount` / `dismissSuggestedDiscount` | `POST /discount-suggestions/apply` · `/dismiss` | `DiscountSuggestionInput` | كما سبق 🔁 🔒 |
