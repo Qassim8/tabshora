@@ -69,7 +69,7 @@ import {
   type ReceivePaymentValues,
 } from "../forms/receivePayment";
 import { useReceiptOutput } from "../hooks/useReceiptOutput";
-import { receiptDocData } from "../lib/receiptData";
+import { receiptDocData, receiptWhatsAppText } from "../lib/receiptData";
 import { ReceiptButtons, ReceiptPreview } from "./ReceiptPreview";
 
 /** Methods a cashbox takes that this payer may use. */
@@ -99,7 +99,7 @@ function modesFor(methods: PaymentMethod[]): PaymentMode[] {
  * with what is left after it, and one button that saves, approves and
  * issues the receipt. The request key is made when the sheet opens, so a
  * double click or a retry never makes two receipts. Then the receipt shows
- * with «طباعة»، «إرسال عبر واتساب»، «تم».
+ * with «طباعة»، «إرسال الإيصال بواتساب»، «تم».
  */
 export function ReceivePaymentSheet({
   familyAccountId,
@@ -922,7 +922,7 @@ function PaymentSuccess({
             pdf={out.pdf}
             onPrint={out.print}
             canWhatsApp={Boolean(text && phone)}
-            onWhatsApp={() => text && out.sendWhatsApp(text, phone)}
+            onWhatsApp={() => text && out.sendWhatsApp(receiptWhatsAppText(text, payment.verificationToken), phone)}
           />
           <Button size="lg" onClick={onClose} className="max-sm:w-full">
             تم

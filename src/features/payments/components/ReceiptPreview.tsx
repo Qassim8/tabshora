@@ -138,7 +138,7 @@ export function ReceiptButtons({
           className="max-sm:flex-1"
         >
           <SendIcon />
-          {working ? "جاري التجهيز…" : "إرسال عبر واتساب"}
+          {working ? "جاري التجهيز…" : "إرسال الإيصال بواتساب"}
         </Button>
       )}
     </>

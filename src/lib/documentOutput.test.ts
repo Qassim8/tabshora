@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { pageCuts } from "./documentOutput";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { pageCuts, shareOnWhatsApp } from "./documentOutput";
 
 describe("pageCuts", () => {
   it("a document that fits is one page", () => {
@@ -24,5 +24,34 @@ describe("pageCuts", () => {
   it("keeps cutting while the rest is taller than a page", () => {
     const cuts = pageCuts(3200, 1000, [900, 1800, 2700]);
     expect(cuts).toEqual([900, 1800, 2700, 3200]);
+  });
+});
+
+describe("shareOnWhatsApp", () => {
+  const file = new File(["x"], "r.pdf", { type: "application/pdf" });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, "canShare");
+    Reflect.deleteProperty(navigator, "share");
+    vi.restoreAllMocks();
+  });
+
+  it("shares the file and the text when the browser can share files", () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { canShare: () => true, share });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const res = shareOnWhatsApp({ file, text: "نص", phone: "+249912345678" });
+    expect(res.outcome).toBe("shared");
+    expect(share).toHaveBeenCalledWith({ files: [file], text: "نص" });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("downloads the file and opens the chat with the text otherwise", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    const res = shareOnWhatsApp({ file, text: "نص", phone: "+249912345678" });
+    expect(res.outcome).toBe("downloaded");
+    expect(open).toHaveBeenCalledOnce();
+    expect(String(open.mock.calls[0]?.[0])).toContain("wa.me");
   });
 });

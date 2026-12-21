@@ -38,7 +38,7 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:[--tw-animation-delay:var(--sheet-resume,0ms)]",
         className,
       )}
       {...props}
@@ -63,20 +63,29 @@ function SheetContent({
   side = "end",
   size = "md",
   showCloseButton = true,
+  resumeMs = 0,
+  style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "start" | "end" | "top" | "bottom";
   size?: keyof typeof sheetSizes;
   showCloseButton?: boolean;
+  /**
+   * It replaces a panel that has been sliding in for this long: the
+   * slide-in carries on from there instead of starting over.
+   */
+  resumeMs?: number;
 }) {
+  const resume = { "--sheet-resume": `-${resumeMs}ms` } as React.CSSProperties;
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay data-resumed={resumeMs > 0} style={resume} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         data-side={side}
+        data-resumed={resumeMs > 0}
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
+          "fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=open]:[--tw-animation-delay:var(--sheet-resume,0ms)] data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
           side === "end" &&
             cn(
               "inset-y-0 end-0 h-full w-full border-s data-[state=closed]:slide-out-to-end data-[state=open]:slide-in-from-end",
@@ -93,6 +102,7 @@ function SheetContent({
             "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
           className,
         )}
+        style={{ ...resume, ...style }}
         {...props}
       >
         {children}
@@ -164,9 +174,22 @@ type SheetPanelProps = {
   children: React.ReactNode;
 };
 
+/*
+ * A screen often shows a panel with a skeleton while its data loads and then
+ * a *different* component with the real form. React cannot keep the panel
+ * between two component types, so the first one unmounts and the second one
+ * mounts: left alone, the panel would slide in, vanish and slide in again.
+ * Within one commit, an unmounting panel's cleanup runs before the next
+ * panel's layout effect, so the newcomer learns how long its predecessor had
+ * been on screen and carries the slide-in on from there.
+ */
+let closedPanelAgeMs: number | null = null;
+
 /**
  * A side panel for forms and details: header, scrolling body, optional
- * footer. Full screen on phones. Replaces the old Modal.
+ * footer. Full screen on phones. Replaces the old Modal. A panel that
+ * replaces another one in the same render (loading → loaded) does not slide
+ * in a second time.
  */
 function SheetPanel({
   open,
@@ -180,6 +203,23 @@ function SheetPanel({
   // Which forms inside this panel have unsaved edits (not the whole app).
   const dirtyIds = React.useRef(new Set<string>());
   const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [resumeMs, setResumeMs] = React.useState(0);
+  // StrictMode (development) runs cleanup and setup once more on this very
+  // instance: that is not another panel closing.
+  const ownCleanup = React.useRef(false);
+  React.useLayoutEffect(() => {
+    const shownAt = performance.now();
+    if (closedPanelAgeMs !== null && !ownCleanup.current)
+      setResumeMs(Math.max(1, Math.round(closedPanelAgeMs)));
+    ownCleanup.current = false;
+    return () => {
+      ownCleanup.current = true;
+      closedPanelAgeMs = performance.now() - shownAt;
+      queueMicrotask(() => {
+        closedPanelAgeMs = null;
+      });
+    };
+  }, []);
   const scope = React.useMemo<UnsavedScope>(
     () => ({
       setDirty: (id, dirty) => {
@@ -203,7 +243,7 @@ function SheetPanel({
           open={open}
           onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}
         >
-          <SheetContent size={size} className="gap-0">
+          <SheetContent size={size} className="gap-0" resumeMs={resumeMs}>
             <SheetHeader className="border-b px-6 py-5 pe-12">
               <SheetTitle className="text-title">{title}</SheetTitle>
               {description ? (

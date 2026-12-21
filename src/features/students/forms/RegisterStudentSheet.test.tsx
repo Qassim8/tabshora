@@ -320,7 +320,7 @@ describe("<RegisterStudentSheet> (3 steps, DEC-028)", () => {
     expect(payment?.familyAccountId).toBe(family?.id);
     expect(within(done).getByRole("button", { name: "طباعة" })).toBeInTheDocument();
     expect(
-      await within(done).findByRole("button", { name: "إرسال عبر واتساب" }),
+      await within(done).findByRole("button", { name: "إرسال الإيصال بواتساب" }),
     ).toBeInTheDocument();
     await click(within(done).getByRole("button", { name: "تم" }));
     await waitFor(
