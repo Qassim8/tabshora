@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -14,8 +14,10 @@ import { UiProviders } from "@/test/render";
 import { RegisterFamilySheet } from "./RegisterFamilySheet";
 
 let seed: Seed;
+let errors: MockInstance<typeof console.error>;
 
 beforeEach(() => {
+  errors = vi.spyOn(console, "error");
   seed = resetDb();
   setActorProvider(() => useAppContext.getState().currentUserId);
   useUnsavedChanges.setState({ dirty: new Set(), pending: null });
@@ -24,6 +26,15 @@ beforeEach(() => {
     branch: seed.scenarios.branches.riyadh,
     academicYearId: seed.scenarios.currentYear,
   });
+});
+
+afterEach(() => {
+  // A state update during another component's render is a bug, not noise.
+  const rendering = errors.mock.calls.filter((c) =>
+    String(c[0]).includes("Cannot update a component"),
+  );
+  errors.mockRestore();
+  expect(rendering).toEqual([]);
 });
 
 function Host({ payer = null }: { payer?: string | null }) {
@@ -85,7 +96,7 @@ function girlSection() {
 const localPhone = (e164: string) => `0${e164.slice(4)}`;
 
 async function fillChild(user: User, index: number, first: string) {
-  const card = screen.getByRole("region", { name: `الابن ${index + 1}` });
+  const card = await screen.findByRole("region", { name: `الابن ${index + 1}` });
   const q = within(card);
   await user.clear(q.getByLabelText(/الاسم الأول/));
   await user.type(q.getByLabelText(/الاسم الأول/), first);
@@ -126,6 +137,7 @@ describe("<RegisterFamilySheet> (DEC-042)", () => {
     ).toHaveAttribute("aria-checked", "true");
     await newGuardian(user, "سامي علي الغامدي", "0501112233");
     await user.click(screen.getByRole("button", { name: "التالي" }));
+    await screen.findByRole("region", { name: "الابن 1" });
 
     await fillChild(user, 0, "ليان");
     await user.click(screen.getByRole("button", { name: "إضافة ابن آخر" }));
@@ -161,6 +173,17 @@ describe("<RegisterFamilySheet> (DEC-042)", () => {
       ),
     ).toBe(true);
   }, 60000);
+
+  it("«التالي» pressed right after typing the phone waits for the check instead of being lost", async () => {
+    const { user } = renderSheet();
+    await user.type(await screen.findByLabelText(/اسم ولي الأمر الكامل/), "سامي علي الغامدي");
+    // The phone is typed last: its duplicate check (debounced) is still pending at the click.
+    await user.type(await screen.findByLabelText(/رقم هاتف ولي الأمر/), "0501112299");
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+    expect(
+      await screen.findByRole("region", { name: "الابن 1" }, { timeout: 4000 }),
+    ).toBeInTheDocument();
+  }, 20000);
 
   it("a phone that belongs to a guardian shows the link card and blocks until decided", async () => {
     const family = seed.db.familyAccounts.find(

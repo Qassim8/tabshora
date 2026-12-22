@@ -177,9 +177,12 @@ function FamilyFlow({ open, onOpenChange, payerGuardianId = null }: Props) {
 
   // «إضافة ابن»: the payer comes with the link; start at the children.
   const known = useGuardian(payerGuardianId);
-  const [prefilled, setPrefilled] = useState(false);
-  if (known.data && !prefilled) {
-    setPrefilled(true);
+  const prefilled = useRef(false);
+  // An effect, not the render body: setting form values while rendering updates the
+  // fields' watchers in the middle of this render (React warns, and a step can be lost).
+  useEffect(() => {
+    if (!known.data || prefilled.current) return;
+    prefilled.current = true;
     const g = known.data.guardian;
     const relation =
       known.data.children.find((c) => c.isPayer)?.relation ?? "father";
@@ -201,7 +204,7 @@ function FamilyFlow({ open, onOpenChange, payerGuardianId = null }: Props) {
     }
     setStep(1);
     setReached(1);
-  }
+  }, [known.data, form]);
 
   const guardian = useWatch({ control: form.control, name: "guardian" });
   const children = useWatch({ control: form.control, name: "children" });
@@ -211,6 +214,11 @@ function FamilyFlow({ open, onOpenChange, payerGuardianId = null }: Props) {
     guardian.mode === "new" && normalizePhone(typedPhone) !== null,
   );
 
+  // «التالي» pressed while the phone check is still pending: remembered, not dropped.
+  const phoneSettled =
+    guardian.phone.trim() === typedPhone && !phoneCheck.isFetching;
+  const waitingPhone = useRef(false);
+
   const go = (i: number) => {
     setStep(i);
     setReached((r) => Math.max(r, i));
@@ -219,10 +227,12 @@ function FamilyFlow({ open, onOpenChange, payerGuardianId = null }: Props) {
   const goNext = async () => {
     const valid = await form.trigger([...(FAMILY_STEP_FIELDS[step] ?? [])]);
     if (!valid) return;
+    waitingPhone.current = false;
     if (step === 0 && guardian.mode === "new") {
-      const settled =
-        guardian.phone.trim() === typedPhone && !phoneCheck.isFetching;
-      if (!settled) return;
+      if (!phoneSettled) {
+        waitingPhone.current = true;
+        return;
+      }
       if (phoneCheck.data?.exists && !guardian.confirmDuplicatePhone) {
         form.setError("guardian.confirmDuplicatePhone", {
           type: "custom",
@@ -268,6 +278,12 @@ function FamilyFlow({ open, onOpenChange, payerGuardianId = null }: Props) {
     }
     go(Math.min(LAST, step + 1));
   };
+
+  useEffect(() => {
+    if (waitingPhone.current && phoneSettled) void goNext();
+    // goNext reads the latest render's values; this runs once the check has settled.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phoneSettled]);
 
   const save = async (values: FamilyFormValues) => {
     if (step < LAST) return void goNext();
