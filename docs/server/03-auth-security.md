@@ -178,6 +178,6 @@
 - **CSP:**
   - `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'`؛
   - `'unsafe-inline'` للأنماط فقط بسبب html-to-image وTailwind. يُراجع مع البناء.
-- **حدود الطلب:** الجسم 1.5 MB (المرفقات) و100 KB لغيرها، ومهلة الطلب 30 ثانية.
+- **حدود الطلب:** الجسم 1.5 MB (المرفقات) و3 MB (مسارا استيراد الطلاب: الملف حتى 2000 صف لا يدخل في 100 KB) و100 KB لغيرها، ومهلة الطلب 30 ثانية.
 - **التبعيات:** `npm audit --omit=dev` في CI، و`npm ci` بملف القفل، وتحديث شهري.
 - **مستخدم النظام:** الخادم يعمل بمستخدم `tabshora` بلا صدفة. PostgreSQL على `localhost` فقط، وجدار الحماية يفتح 22 و80 و443 فقط. SSH بالمفاتيح فقط، ومع `fail2ban`.
