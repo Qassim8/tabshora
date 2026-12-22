@@ -603,8 +603,16 @@ CREATE TABLE charge_adjustments (
   approved_by   uuid REFERENCES users(id),
   created_at    timestamptz NOT NULL DEFAULT now(),
   created_by    uuid NOT NULL REFERENCES users(id),
-  CONSTRAINT charge_adjustments_percent_shape CHECK ((input_mode = 'percent') = (percent IS NOT NULL))
+  -- A cancelled discount (DEC-044): one opposite row, never an edit.
+  reverses_adjustment_id uuid REFERENCES charge_adjustments(id),
+  CONSTRAINT charge_adjustments_percent_shape CHECK ((input_mode = 'percent') = (percent IS NOT NULL)),
+  CONSTRAINT charge_adjustments_reversal_shape CHECK (
+    reverses_adjustment_id IS NULL
+    OR (amount_minor > 0 AND input_mode = 'amount' AND preset_id IS NULL
+        AND kind IN ('sibling','staff_child','scholarship','manual')))
 );
+CREATE UNIQUE INDEX charge_adjustments_reverses_idx
+  ON charge_adjustments (reverses_adjustment_id) WHERE reverses_adjustment_id IS NOT NULL;
 CREATE INDEX charge_adjustments_charge_idx ON charge_adjustments (charge_id);
 -- Discounts report (oversight) by period.
 CREATE INDEX charge_adjustments_created_idx ON charge_adjustments (created_at);
@@ -1039,6 +1047,27 @@ BEGIN
 END $$;
 CREATE TRIGGER charges_guard BEFORE UPDATE OR DELETE ON charges
   FOR EACH ROW EXECUTE FUNCTION charges_guard();
+
+-- 10.5b A cancelled discount gives back exactly what it took, on the same
+-- charge, and is not itself cancelled (DEC-044).
+CREATE FUNCTION charge_adjustment_reversal_matches() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.reverses_adjustment_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+  PERFORM 1 FROM charge_adjustments o
+   WHERE o.id = NEW.reverses_adjustment_id
+     AND o.charge_id = NEW.charge_id AND o.kind = NEW.kind
+     AND o.amount_minor = -NEW.amount_minor AND o.reverses_adjustment_id IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'the reversal does not match adjustment %', NEW.reverses_adjustment_id
+      USING ERRCODE = 'P0001', HINT = 'tabshora:immutable';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER charge_adjustment_reversal_matches BEFORE INSERT ON charge_adjustments
+  FOR EACH ROW EXECUTE FUNCTION charge_adjustment_reversal_matches();
 
 -- 10.6 A Bankak line must carry the payment's operation number.
 CREATE FUNCTION payment_line_bankak_matches() RETURNS trigger

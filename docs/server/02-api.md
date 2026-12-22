@@ -79,7 +79,9 @@
 - النقل والانسحاب؛
 - تسجيل التذكير.
 
-الواجهة تولّد المفتاح عند فتح النموذج (كما تفعل اليوم لـ`CreatePaymentInput.idempotencyKey`) وتعيد استعماله عند إعادة المحاولة.
+الواجهة تولّد المفتاح عند فتح النموذج (كما تفعل لـ`CreatePaymentInput.idempotencyKey`) وتعيد استعماله عند إعادة المحاولة.
+
+**في العقد (DEC-044):** كل كتابة مالية أو حياتية تأخذ `idempotencyKey` معاملاً صريحاً، ويرسله عميل http في الترويسة، ويطبّقه الـmock بالقاعدة نفسها (المفتاح نفسه بالجسم نفسه يعيد النتيجة، وبجسم مختلف `conflict`). الاستيراد مستثنى.
 
 **الخادم، داخل معاملة العملية نفسها:**
 1. `INSERT INTO idempotency_keys (user_id, key, route, request_hash, status) VALUES (…, 'in_progress') ON CONFLICT DO NOTHING RETURNING *`.
@@ -217,6 +219,7 @@
 | `setStudentFees` | `PUT /students/:id/fees` | `StudentFeesInput` → `{ familyAccountId }` | `fees:create/update` (+ مانح الخصم) 🔁 🔒 |
 | `addDiscount` | `POST /discounts` | `AddDiscountInput` → `ChargeAdjustment` | `fees:update` + دور في `discountGrantRoles` 🔁 🔒 |
 | `applySuggestedDiscount` / `dismissSuggestedDiscount` | `POST /discount-suggestions/apply` · `/dismiss` | `DiscountSuggestionInput` | كما سبق 🔁 🔒 |
+| `cancelDiscount` (DEC-044) | `POST /discounts/:id/cancel` | `CancelDiscountInput` (السبب) → `ChargeAdjustment` (الصف المعاكس) | كـ`addDiscount` 🔁 🔒 (`charge.adjust_cancel`) |
 | `cancelCharge` | `POST /charges/:id/cancel` | `CancelChargeInput` → `Charge` | `fees:cancel` 🔁 🔒 |
 | `saveSchedule` | `PUT /schedules` | `SaveScheduleInput` → `PaymentSchedule` | `fees:update` 🔁 🔒 |
 | `addOpeningBalance` | `POST /opening-balances` | `OpeningBalanceInput` → `Charge` | `fees:create` + `allowOpeningBalance` 🔁 🔒 |
@@ -312,11 +315,12 @@
 
 | البند | القرار |
 | --- | --- |
-| الاشتقاق | `token = v + base64url(HMAC-SHA256(K_v, payment_id))[0..22]`: حرف لإصدار المفتاح ثم 128 بت (22 حرفاً). `K_v` سر في بيئة الخادم. |
-| التخزين | `payments.verification_token_hash = sha256(token)` و`verification_key_version = v`. **الرمز نفسه لا يُخزَّن.** |
+| الاشتقاق | `token = v + base64url(HMAC-SHA256(K_v, payment_id))[0..22]`: حرف لإصدار المفتاح (1–9) ثم 22 حرفاً، فالطول 23، وكذلك في الـmock. `K_v` سر في بيئة الخادم. |
+| التخزين | `payments.verification_token_hash = sha256(token)` و`verification_key_version = v`. **الرمز نفسه لا يُخزَّن** في أي جدول: لا في `payments` ولا في `idempotency_keys.response_body` ولا في `audit_logs`. |
 | البحث | `sha256(token)` ثم فهرس فريد. مقارنة الـhash ثابتة الزمن بطبيعتها لأنها بحث فهرس على قيمة مجزأة. |
 | إعادة الطباعة | `getReceipt` يعيد اشتقاق الرمز من `payment_id` و`K_v`، فيبقى رمز QR نفسه في كل طباعة. |
-| تدوير المفتاح | الإيصالات الجديدة تأخذ إصداراً جديداً، والقديمة تبقى تتحقق لأن الـhash مخزن. المفتاح القديم يُحتفظ به فقط لإعادة طباعة الإيصالات القديمة. |
+| تدوير المفتاح | الإيصالات الجديدة تأخذ إصداراً جديداً، والقديمة تبقى تتحقق لأن الـhash مخزن. المفتاح القديم يُحتفظ به لإعادة طباعة الإيصالات القديمة، و**لا يُحذف أبداً ما دام إيصال يستعمله**. |
+| حارس الإقلاع (DEC-044) | إن وُجد إيصال بإصدار مفتاح غير موجود في `RECEIPT_TOKEN_KEYS` يرفض الخادم الإقلاع ويسمّي الإصدار الناقص. |
 
 **لماذا مجزَّأ مع أن الإيصال يحمل نسخة وقت الدفع؟**
 - الرمز سر حامل: من يملكه يرى الحقول الستة وحالتها.

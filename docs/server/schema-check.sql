@@ -108,6 +108,20 @@ INSERT INTO cash_movements (cashbox_id, branch_id, direction, kind, method, amou
 VALUES ('00000000-0000-0000-0000-0000000000d1','00000000-0000-0000-0000-0000000000b1','in','payment','cash',100,'SAR','payment','2026-12-18','00000000-0000-0000-0000-000000000001')
 RETURNING 'cash on the reopened day accepted' AS ok;
 
+\echo '--- T10b a cancelled discount: a wrong amount and a second reversal must FAIL'
+INSERT INTO charges (id, family_account_id, academic_year_id, branch_id, kind, description, amount_minor, currency, charged_on, created_by)
+VALUES ('00000000-0000-0000-0000-000000000300','00000000-0000-0000-0000-0000000000f1','00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000b1',
+        'opening_balance','رصيد سابق',1000,'SAR','2026-12-19','00000000-0000-0000-0000-000000000001');
+INSERT INTO charge_adjustments (id, charge_id, kind, amount_minor, reason, created_by)
+VALUES ('00000000-0000-0000-0000-000000000301','00000000-0000-0000-0000-000000000300','manual',-100,'خصم','00000000-0000-0000-0000-000000000001');
+INSERT INTO charge_adjustments (charge_id, kind, amount_minor, reason, reverses_adjustment_id, created_by)
+SELECT charge_id, 'manual', 90, 'إلغاء', id, created_by FROM charge_adjustments WHERE id = '00000000-0000-0000-0000-000000000301';
+INSERT INTO charge_adjustments (charge_id, kind, amount_minor, reason, reverses_adjustment_id, created_by)
+SELECT charge_id, 'manual', 100, 'إلغاء', id, created_by FROM charge_adjustments WHERE id = '00000000-0000-0000-0000-000000000301'
+RETURNING 'discount cancelled' AS ok;
+INSERT INTO charge_adjustments (charge_id, kind, amount_minor, reason, reverses_adjustment_id, created_by)
+SELECT charge_id, 'manual', 100, 'إلغاء', id, created_by FROM charge_adjustments WHERE id = '00000000-0000-0000-0000-000000000301';
+
 \echo '--- T11 the app role: TRUNCATE and DELETE on money tables must FAIL'
 SET ROLE tabshora_app;
 TRUNCATE cash_movements;
