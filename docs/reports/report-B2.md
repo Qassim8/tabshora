@@ -306,7 +306,7 @@
 ## نتائج الأوامر (بعد B2-4)
 | الأمر | النتيجة |
 | --- | --- |
-| الجذر `lint` / `typecheck` / `build` | نظيفة |
+| الجذر `lint` / `typecheck` / `build` | `build` نجح؛ `lint` و`typecheck` فشلا بدالة اختبار غير مستعملة (أُصلحت لاحقاً، انظر آخر B2-5) |
 | الجذر `npm test -- --maxWorkers=2` | 92 ملفاً، 898 ناجحاً، 2 متخطى |
 | الخادم `lint` / `typecheck` / `build` | نظيفة |
 | الخادم `server:test -- --maxWorkers=2` | 38 ملفاً، 448 ناجحاً، 25 متخطى (شاملاً اختبار `arabic_norm` من المهمة التالية) |
@@ -392,4 +392,4 @@ PostgreSQL مؤقت ← الترحيلات ← `load-seed` ← الخادم ← 
 | الخادم `lint` / `typecheck` / `build` | نظيفة |
 | الخادم `server:test -- --maxWorkers=2` | 38 ملفاً، 448 ناجحاً، 25 متخطى |
 
-**تصحيح:** commit الخاص بـB2-4 والثلاثة بعده تركت دالة اختبار غير مستعملة في `lifecycle.parity.test.ts`، ففيها يفشل `lint` و`typecheck` في الجذر. أُصلحت بـcommit «fix(test)» اللاحق؛ الأرقام أعلاه بعده.
+**تصحيح:** commit الخاص بـB2-4 والثلاثة التي بعده تركت دالة اختبار غير مستعملة في `lifecycle.parity.test.ts`، ففيها يفشل `lint` و`typecheck` في الجذر. أُصلحت بـcommit «fix(test)» اللاحق؛ الأرقام أعلاه بعده.
