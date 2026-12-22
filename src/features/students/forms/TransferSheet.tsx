@@ -39,7 +39,7 @@ import {
 } from "@/shared/schemas";
 import { StudentFeesStep } from "@/features/families/components/StudentFeesStep";
 import { SettlementReview } from "../components/SettlementReview";
-import { SectionStatus } from "./RegisterSteps";
+import { SectionStatus } from "./SectionStatus";
 import { SectionPicker } from "./SectionPicker";
 
 const makeSchema = (start: IsoDate, today: IsoDate) =>

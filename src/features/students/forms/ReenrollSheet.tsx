@@ -19,7 +19,7 @@ import { usePermission } from "@/auth/usePermission";
 import { StudentFeesStep } from "@/features/families/components/StudentFeesStep";
 import { formatDateAr } from "@/shared/dates";
 import { IsoDate, type Id, type Student } from "@/shared/schemas";
-import { SectionStatus } from "./RegisterSteps";
+import { SectionStatus } from "./SectionStatus";
 import { SectionPicker } from "./SectionPicker";
 
 const makeSchema = (after: IsoDate | null) =>

@@ -24,5 +24,7 @@ export default defineConfig({
       "../src/services/mock/**/*.parity.test.ts",
     ],
     testTimeout: 30000,
+    // Building a database per test is slow on a busy or slow machine.
+    hookTimeout: 60000,
   },
 });

@@ -54,7 +54,6 @@ import type {
   FamilyListItem,
   FeeItem,
   FinancePolicy,
-  RegistrationFeesInput,
   RegisterFamilyInput,
   RegisterFamilyResult,
   FamilyFeesDraft,
@@ -132,7 +131,6 @@ import type {
   ReceiptVerification,
   ReceiptView,
   RefundPaymentInput,
-  RegisterStudentInput,
   RouteListItem,
   SaveAttendanceInput,
   SchoolSettings,
@@ -370,20 +368,6 @@ export interface StudentsRepository {
    * has an error. No fee plan is applied. One audit entry with the count.
    */
   importBatch(input: ImportBatchInput): Promise<ImportResult>;
-  /**
-   * Student + guardians + links + enrollment in one transaction (all or
-   * nothing). Caller needs `students:create` in the section's branch.
-   */
-  register(input: RegisterStudentInput): Promise<Student>;
-  /**
-   * Registration with the fees and the payer's schedule in one transaction
-   * (DEC-028): a failure saves nothing; a fees failure carries
-   * `details.step = "fees"`. Fees need `fees:update` (+ discount rights).
-   */
-  registerWithFees(input: {
-    registration: RegisterStudentInput;
-    fees: RegistrationFeesInput | null;
-  }): Promise<{ student: Student; familyAccountId: Id | null }>;
   /**
    * The registration unit is the family (DEC-042): the guardian (new or
    * registered) and one or more children, their fees with the sibling discount

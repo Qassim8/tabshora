@@ -11,7 +11,6 @@ import { useAppContext } from "@/stores/appContext";
 import { useUnsavedChanges } from "@/stores/unsavedChanges";
 import { UiProviders } from "@/test/render";
 import { EditStudentSheet } from "./EditStudentSheet";
-import { RegisterStudentSheet } from "./RegisterStudentSheet";
 
 // Cropping needs a canvas; the test stands in for the dialog and hands back a
 // small JPEG, so the rest (upload, form value, save) is the real code.
@@ -57,22 +56,6 @@ function renderUi(element: React.ReactNode) {
 }
 
 describe("the student photo is core, not identity", () => {
-  it("is offered in registration with the identity module off", async () => {
-    expect(seed.db.school.enabledModules).not.toContain("identity");
-    // The photo sits in step 2 (the student): start there with a known payer.
-    renderUi(
-      <RegisterStudentSheet
-        open
-        onOpenChange={() => undefined}
-        payerGuardianId={seed.db.familyAccounts[0]?.guardianId ?? null}
-      />,
-    );
-    expect(
-      await screen.findByRole("button", { name: "رفع صورة" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("بيانات الهوية")).not.toBeInTheDocument();
-  });
-
   it("uploads and saves from the edit sheet with identity off", async () => {
     const student = seed.db.students.find(
       (s) =>

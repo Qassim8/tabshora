@@ -17,11 +17,10 @@ import { randomUUID } from "node:crypto";
 let f: Fixture;
 beforeAll(async () => {
   f = await startFixture();
-  // Stand-ins for tables that arrive later (families: B2-4, counters: B3), with the names the design uses.
+  // Stand-ins for tables that arrive later (counters: B3), with the names the design uses.
   await f.t.owner.query(`
     create table lockdemo (id int primary key);
     insert into lockdemo values (1), (2);
-    create table family_accounts (id uuid primary key);
     create table receipt_counters (branch_id uuid, academic_year_id uuid, primary key (branch_id, academic_year_id));
     create table bankak_demo (ref text);
     create unique index payments_bankak_reference_idx on bankak_demo (ref);
@@ -42,6 +41,21 @@ beforeAll(async () => {
 afterAll(async () => {
   await f.close();
 });
+
+/** Real family accounts (B2-3a): each needs a guardian, which needs a user. */
+async function makeFamilies(ids: string[]): Promise<void> {
+  for (const id of ids) {
+    const g = await f.t.owner.query<{ id: string }>(
+      "insert into guardians (full_name, phone, created_by) values ('ولي أمر تجريبي', $1, $2) returning id",
+      [`+9665${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`, SYSTEM_USER_ID],
+    );
+    await f.t.owner.query("insert into family_accounts (id, guardian_id, created_by) values ($1, $2, $3)", [
+      id,
+      g.rows[0]?.id,
+      SYSTEM_USER_ID,
+    ]);
+  }
+}
 
 const pgError = async (run: () => Promise<unknown>) => {
   try {
@@ -206,10 +220,7 @@ describe("lock order helpers (04 §0.2)", () => {
 
   it("two operations naming the same rows in opposite orders never deadlock", async () => {
     const [a, b] = ids() as [string, string];
-    await f.t.owner.query("insert into family_accounts values ($1), ($2)", [
-      a,
-      b,
-    ]);
+    await makeFamilies([a, b]);
     const run = (list: string[]) =>
       f.db.transaction().execute(async (tx) => {
         await lockInOrder(tx, { families: list });
@@ -256,10 +267,7 @@ describe("lock order helpers (04 §0.2)", () => {
 
   it("the same two operations WITHOUT the helper do deadlock (the test is meaningful)", async () => {
     const [a, b] = ids() as [string, string];
-    await f.t.owner.query("insert into family_accounts values ($1), ($2)", [
-      a,
-      b,
-    ]);
+    await makeFamilies([a, b]);
     let release!: () => void;
     const both = new Promise<void>((r) => (release = r));
     let held = 0;
@@ -288,10 +296,7 @@ describe("lock order helpers (04 §0.2)", () => {
     const [box] = ids() as [string];
     const branch = randomUUID();
     const year = randomUUID();
-    await f.t.owner.query("insert into family_accounts values ($1), ($2)", [
-      fam1,
-      fam2,
-    ]);
+    await makeFamilies([fam1, fam2]);
     // A real cashbox (B2-2): it needs a branch, which needs a user.
     const code = "TLK";
     const b = await f.t.owner.query(

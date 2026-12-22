@@ -9,6 +9,8 @@ export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   ? ColumnType<S, I | undefined, U>
   : ColumnType<T, T | undefined, T>;
 
+export type Int8 = ColumnType<number, number, number>;
+
 export type Json = JsonValue;
 
 export type JsonArray = JsonValue[];
@@ -112,6 +114,21 @@ export interface Currencies {
   symbol: string;
 }
 
+export interface Enrollments {
+  academicYearId: string;
+  branchId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  endDate: Timestamp | null;
+  endReason: string | null;
+  id: Generated<string>;
+  sectionId: string;
+  startDate: Timestamp;
+  status: Generated<string>;
+  studentId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface ExchangeRates {
   baseCurrency: string;
   createdAt: Generated<Timestamp>;
@@ -122,6 +139,15 @@ export interface ExchangeRates {
   rate: Numeric;
 }
 
+export interface FamilyAccounts {
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  guardianId: string;
+  id: Generated<string>;
+  notes: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Grades {
   archivedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
@@ -130,6 +156,22 @@ export interface Grades {
   name: string;
   order: number;
   stageId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface Guardians {
+  address: string | null;
+  altPhone: string | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  documentNumber: string | null;
+  documentType: string | null;
+  email: string | null;
+  fullName: string;
+  id: Generated<string>;
+  nationality: string | null;
+  phone: string;
+  preferredContact: Generated<string>;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -164,6 +206,11 @@ export interface Roles {
 
 export interface SchemaMigrations {
   version: string;
+}
+
+export interface SchoolCounters {
+  lastValue: Generated<Int8>;
+  name: string;
 }
 
 export interface SchoolSettings {
@@ -231,6 +278,66 @@ export interface Stages {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface StudentGuardians {
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  guardianId: string;
+  id: Generated<string>;
+  isPayer: Generated<boolean>;
+  isPrimaryContact: Generated<boolean>;
+  relation: string;
+  studentId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface StudentIdentity {
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  documentNumber: string | null;
+  documentType: string | null;
+  expiryDate: Timestamp | null;
+  id: Generated<string>;
+  issueDate: Timestamp | null;
+  issuePlace: string | null;
+  motherFullName: string | null;
+  nationality: string | null;
+  placeOfBirth: string | null;
+  studentId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface Students {
+  birthDate: Timestamp;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  familyName: string;
+  fatherName: string;
+  firstName: string;
+  fullName: Generated<string | null>;
+  gender: string;
+  grandfatherName: string | null;
+  id: Generated<string>;
+  notes: string | null;
+  phone: string | null;
+  photoAttachmentId: string | null;
+  status: Generated<string>;
+  studentNumber: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface StudentSensitive {
+  allergies: string | null;
+  chronicConditions: string | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  id: Generated<string>;
+  medications: string | null;
+  otherNotes: string | null;
+  pickupRestrictions: Generated<Json>;
+  studentId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Terms {
   academicYearId: string;
   createdAt: Generated<Timestamp>;
@@ -280,16 +387,24 @@ export interface DB {
   branches: Branches;
   cashboxes: Cashboxes;
   currencies: Currencies;
+  enrollments: Enrollments;
   exchangeRates: ExchangeRates;
+  familyAccounts: FamilyAccounts;
   grades: Grades;
+  guardians: Guardians;
   idempotencyKeys: IdempotencyKeys;
   permissions: Permissions;
   roles: Roles;
   schemaMigrations: SchemaMigrations;
+  schoolCounters: SchoolCounters;
   schoolSettings: SchoolSettings;
   sections: Sections;
   sessions: Sessions;
   stages: Stages;
+  studentGuardians: StudentGuardians;
+  studentIdentity: StudentIdentity;
+  students: Students;
+  studentSensitive: StudentSensitive;
   terms: Terms;
   userRoles: UserRoles;
   users: Users;

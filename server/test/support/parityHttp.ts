@@ -31,6 +31,7 @@ type Dataset = NonNullable<ParityOptions["dataset"]>;
 type Template = { name: string; dropAdmin: () => Promise<void> };
 const seeds = new Map<Dataset, Seed>();
 const templates = new Map<Dataset, Promise<Template>>();
+const pendingDrops: Promise<unknown>[] = [];
 
 /** Built once per test file and dataset: the seed is read-only on this side. */
 function theSeed(d: Dataset): Seed {
@@ -69,6 +70,8 @@ const types = {
     if (oid === 1082) return (v) => v;
     if (oid === 1184 || oid === 1114) return (v) => new Date(v).toISOString();
     if (oid === 20) return (v) => Number(v);
+    if (oid === 16) return (v) => v === "t";
+    if (oid === 23 || oid === 21) return (v) => Number(v);
     if (oid === 3802 || oid === 114) return (v) => JSON.parse(v) as unknown;
     return (v) => v;
   },
@@ -160,7 +163,11 @@ const makeHttp: ParityFactory = async (options) => {
     },
     actorId: () => actor,
     probe: probeOf(f.t.owner),
-    close: () => f.close(),
+    close: async () => {
+      // The app stops now; dropping the database waits until the file is done (it is the slow part).
+      await f.app.close();
+      pendingDrops.push(f.t.drop().catch(() => undefined));
+    },
   };
   // For the server-only tests: raw SQL as the owner, to show what the schema itself refuses.
   return Object.assign(parity, { rawPool: f.t.owner });
@@ -172,6 +179,7 @@ export const parityTargets: ReadonlyArray<readonly [ParityKind, ParityFactory]> 
 
 /** After the file: remove the seeded template database. */
 afterAll(async () => {
+  await Promise.all(pendingDrops.splice(0));
   const all = [...templates.values()];
   templates.clear();
   for (const p of all) await (await p).dropAdmin();

@@ -274,37 +274,6 @@ function ChildCard({
             />
           )}
         />
-        <FormField
-          control={control}
-          name={`${p}.admission`}
-          label="حالة الطالب"
-          render={({ field }) => (
-            <div role="radiogroup" className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  ["new", "جديد"],
-                  ["transferred_in", "منقول"],
-                ] as const
-              ).map(([value, label]) => (
-                <Button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={field.value === value}
-                  variant={field.value === value ? "secondary" : "outline"}
-                  className={
-                    field.value === value
-                      ? "border-primary text-primary"
-                      : undefined
-                  }
-                  onClick={() => field.onChange(value)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          )}
-        />
       </div>
 
       {dup.data && dup.data.matches.length > 0 && (

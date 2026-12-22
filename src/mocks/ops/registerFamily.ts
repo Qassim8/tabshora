@@ -336,7 +336,6 @@ export function registerFamily(
     after: {
       idempotencyKey: input.idempotencyKey,
       studentIds: students.map((s) => s.id),
-      admissions: input.children.map((c) => c.admission),
       withFees: input.fees !== null && options.withFees,
     },
   });

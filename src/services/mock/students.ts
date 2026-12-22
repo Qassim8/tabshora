@@ -16,7 +16,7 @@ import type {
   StudentListItem,
 } from "@/shared/schemas";
 import { isModuleEnabled } from "@/shared/modules";
-import { AppError, forbidden, notFound, validation } from "@/shared/errors";
+import { forbidden, notFound, validation } from "@/shared/errors";
 import {
   accessFilter,
   allows,
@@ -38,7 +38,6 @@ import {
   findDuplicateStudents,
   guardiansWithPhone,
   linkGuardian,
-  registerStudent,
   setPayer,
   unlinkGuardian,
   updateGuardian,
@@ -54,7 +53,6 @@ import {
   updateStudentIdentity,
 } from "@/mocks/ops/identity";
 import { writeAudit } from "@/mocks/ops/audit";
-import { setStudentFees } from "@/mocks/ops/family";
 import { activeEnrollment, latestEnrollment } from "@/mocks/ops/queries";
 import type { MockDb } from "@/mocks/types";
 import type {
@@ -366,7 +364,8 @@ export function mockStudents(k: Kernel): StudentsRepository {
         const db = k.db();
         const student = db.students.find((s) => s.id === id);
         if (!student) throw notFound("الطالب");
-        if (!visible(id, f)) throw forbidden();
+        // A student the caller cannot reach answers like a missing one (02-api §4).
+        if (!visible(id, f)) throw notFound("الطالب");
         const years = new Map(db.academicYears.map((y) => [y.id, y.name]));
         const links = db.studentGuardians.filter((g) => g.studentId === id);
         return {
@@ -595,51 +594,6 @@ export function mockStudents(k: Kernel): StudentsRepository {
           },
         });
         return out;
-      }),
-
-    register: (input) =>
-      k.run(() => {
-        const { section, opts } = checkRegister(input);
-        return registerStudent(k.opContext(section.branchId), input, opts);
-      }),
-
-    registerWithFees: (input) =>
-      k.run(() => {
-        const { section, target, grants, opts } = checkRegister(
-          input.registration,
-        );
-        if (input.fees) {
-          k.requireModule("fees");
-          if (!can(grants, "update", "fees", target))
-            throw forbidden("ليست لديك صلاحية تحديد الرسوم");
-        }
-        return k.transaction(() => {
-          const ctx = k.opContext(section.branchId);
-          const student = registerStudent(ctx, input.registration, opts);
-          if (!input.fees) return { student, familyAccountId: null };
-          const enrollment = ctx.db.enrollments.find(
-            (e) =>
-              e.studentId === student.id &&
-              e.academicYearId === section.academicYearId,
-          );
-          if (!enrollment) throw notFound("تسجيل الطالب");
-          try {
-            const { familyAccountId } = setStudentFees(ctx, {
-              ...input.fees,
-              studentId: student.id,
-              enrollmentId: enrollment.id,
-            });
-            return { student, familyAccountId };
-          } catch (e) {
-            // Nothing is saved; the form shows this on the fees step.
-            if (e instanceof AppError)
-              throw new AppError(e.code, e.message, {
-                step: "fees",
-                details: e.details,
-              });
-            throw e;
-          }
-        });
       }),
 
     registerFamily: (input) =>
@@ -939,7 +893,7 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
         const db = k.db();
         const guardian = db.guardians.find((g) => g.id === id);
         if (!guardian) throw notFound("ولي الأمر");
-        if (!guardianReachable(id, f)) throw forbidden();
+        if (!guardianReachable(id, f)) throw notFound("ولي الأمر");
         const { grants } = f.actor;
         const kids = childrenOf(id, accessFilter(grants, "view", "students"));
         const standings = standingsByStudent(db, k.today(null));
@@ -1002,7 +956,7 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
         const db = k.db();
         if (!db.guardians.some((g) => g.id === id)) throw notFound("ولي الأمر");
         const f = k.access("update", "guardians");
-        if (!guardianReachable(id, f)) throw forbidden();
+        if (!guardianReachable(id, f)) throw notFound("ولي الأمر");
         const links = db.studentGuardians.filter((l) => l.guardianId === id);
         const branchId = links[0]
           ? placementOf(db, links[0].studentId).branchId

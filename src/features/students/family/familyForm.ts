@@ -2,7 +2,6 @@ import { z } from "zod";
 import { AppError } from "@/shared/errors";
 import { normalizePhone } from "@/shared/phone";
 import {
-  AdmissionKind,
   Gender,
   GuardianRelation,
   IsoDate,
@@ -76,7 +75,6 @@ const ChildValues = z.object({
     "أدخل تاريخ الميلاد",
   ),
   sectionId: z.string().min(1, "اختر الصف والشعبة"),
-  admission: AdmissionKind,
   startDate: IsoDate.nullable().refine(
     present<IsoDate>(),
     "أدخل تاريخ بدء الدراسة",
@@ -128,7 +126,6 @@ export const blankChild = (today: IsoDate): FamilyFormInput["children"][number] 
   gender: null,
   birthDate: null,
   sectionId: "",
-  admission: "new",
   startDate: today,
   confirmDuplicateStudent: false,
 });
@@ -174,7 +171,6 @@ export function toChildInput(
       sectionId: c.sectionId,
       startDate: c.startDate,
     },
-    admission: c.admission,
     sensitive: null,
     identity: null,
     confirmDuplicateStudent: c.confirmDuplicateStudent,

@@ -1,0 +1,207 @@
+/**
+ * What only the server can show for students and guardians (B2-3a): races
+ * between requests, an operation that fails half way, the replay of a key,
+ * and the audit log that must never hold a sensitive value. The rules both
+ * sides share are in src/services/mock/students.parity.test.ts.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AppError } from "@/shared/errors";
+import { splitFullName } from "@/shared/names";
+import type { Id, RegisterFamilyInput } from "@/shared/schemas";
+import { parityTargets } from "@/test/parity";
+import type { Parity } from "@/test/parityTypes";
+import { AuditPayloadError, writeAudit } from "../src/services/audit";
+
+const make = parityTargets[0]![1];
+const SEED_TODAY = "2026-12-04"; // the mock seed's day
+type Raw = { query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
+
+describe("students on the server", () => {
+  let h: Parity;
+  const raw = (): Raw => (h as Parity & { rawPool: Raw }).rawPool;
+  beforeEach(async () => {
+    h = await make();
+    await h.as("owner");
+  });
+  afterEach(() => h.close());
+
+  const year = () => h.seed.scenarios.currentYear;
+  const section = () => {
+    const s = h.seed.db.sections.find(
+      (x) =>
+        x.branchId === h.seed.scenarios.branches.riyadh &&
+        x.academicYearId === year() &&
+        x.archivedAt === null &&
+        x.gender !== "boys",
+    );
+    if (!s) throw new Error("no section");
+    return s;
+  };
+  const child = (name = "ليان محمد الحربي", over: Partial<RegisterFamilyInput["children"][number]> = {}) => ({
+    student: {
+      ...splitFullName(name),
+      gender: "female" as const,
+      birthDate: "2020-03-14",
+      phone: null,
+      photoAttachmentId: null,
+      notes: null,
+    },
+    placement: { academicYearId: year(), sectionId: section().id, startDate: SEED_TODAY },
+    sensitive: null,
+    identity: null,
+    confirmDuplicateStudent: false,
+    ...over,
+  });
+  const request = (phone: string, children = [child()], key = crypto.randomUUID()): RegisterFamilyInput => ({
+    idempotencyKey: key,
+    guardian: {
+      mode: "new",
+      confirmDuplicatePhone: false,
+      data: { fullName: "محمد سعد الحربي", phone, altPhone: null, email: null, address: null, preferredContact: "whatsapp" },
+    },
+    relation: "father",
+    children,
+    fees: null,
+  });
+  const count = async (table: string) => Number((await raw().query(`select count(*)::int as n from ${table}`)).rows[0]?.n);
+  const snapshot = async () =>
+    (
+      await Promise.all(
+        ["students", "guardians", "student_guardians", "enrollments", "family_accounts", "audit_logs", "idempotency_keys"].map(count),
+      )
+    ).join("/") + "/" + String((await raw().query("select last_value from school_counters where name = 'student_number'")).rows[0]?.last_value);
+
+  describe("the audit log never holds a sensitive value (DEC-012, DEC-015)", () => {
+    const secrets = ["1000000009", "بذرة سرية للحساسية", "اسم أم سري", "رقم هوية الولي 1234567890"];
+
+    it("through register, edit, sensitive and identity writes, nothing secret reaches audit_logs", async () => {
+      const sensitive = { allergies: secrets[1]!, chronicConditions: null, medications: null, pickupRestrictions: [], otherNotes: null };
+      const identity = {
+        nationality: "SA" as const,
+        documentType: "national_id" as const,
+        documentNumber: secrets[0]!,
+        issueDate: null,
+        expiryDate: null,
+        issuePlace: null,
+        placeOfBirth: null,
+        motherFullName: secrets[2]!,
+      };
+      const res = await h.services.students.registerFamily(request("0509991111", [child("ليان محمد الحربي", { sensitive, identity })]));
+      const id = res.students[0]!.id;
+      await h.services.students.updateSensitive(id, { ...sensitive, medications: "دواء سري" });
+      await h.services.students.updateIdentity(id, { ...identity, motherFullName: "اسم أم سري آخر" });
+      await h.services.students.update(id, { notes: "ملاحظة عادية" });
+      await h.services.guardians.update(res.guardianId, { nationality: "SA", documentType: "national_id", documentNumber: "1000000009" });
+      const rows = (await raw().query("select action, before, after, reason from audit_logs")).rows;
+      const text = JSON.stringify(rows);
+      expect(rows.length).toBeGreaterThan(4);
+      for (const s of [...secrets, "دواء سري", "اسم أم سري آخر", secrets[1]!]) expect(text).not.toContain(s);
+      // The names of what changed are there, the values are not.
+      expect(text).toContain("student.sensitive.update");
+      expect(text).toContain("student.identity.update");
+      expect(text).toContain("guardian.identity.update");
+    });
+
+    it("the audit writer refuses a payload with such a field by name, at any depth", async () => {
+      const err = await writeAudit({} as never, {
+        actorId: h.actorId() ?? "",
+        action: "x",
+        entityType: "student",
+        entityId: crypto.randomUUID(),
+        after: { nested: [{ documentNumber: "1" }] },
+      }).catch((e: unknown) => e);
+      // `writeAudit` checks before it touches the database.
+      expect(err).toBeInstanceOf(AuditPayloadError);
+    });
+  });
+
+  describe("registerFamily is all or nothing", () => {
+    it("a failure on the second child, after the first was written, leaves no row and burns no number", async () => {
+      // The database itself refuses the second child's enrollment: the failure is real, mid-way.
+      await raw().query(`
+        create function fail_second() returns trigger language plpgsql as $$
+        begin
+          if (select full_name from students where id = new.student_id) like 'فشل%' then raise exception 'boom'; end if;
+          return new;
+        end $$;
+        create trigger fail_second before insert on enrollments for each row execute function fail_second();`);
+      const before = await snapshot();
+      const err = await h.services.students
+        .registerFamily(request("0509992222", [child("ليان محمد الحربي"), child("فشل محمد الحربي", {})]))
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AppError);
+      expect(await snapshot()).toBe(before);
+      // The same phone and key work once the fault is gone: nothing was left half done.
+      await raw().query("drop trigger fail_second on enrollments");
+      const ok = await h.services.students.registerFamily(request("0509992222"));
+      expect(ok.replayed).toBe(false);
+    });
+
+    it("a refused request (child in a boys' section) writes nothing, not even a guardian", async () => {
+      const boys = h.seed.db.sections.find((s) => s.branchId === h.seed.scenarios.branches.riyadh && s.gender === "boys")!;
+      const before = await snapshot();
+      const bad = child("نورة محمد الحربي", { placement: { academicYearId: year(), sectionId: boys.id, startDate: SEED_TODAY } });
+      await expect(h.services.students.registerFamily(request("0509993333", [child(), bad]))).rejects.toBeInstanceOf(AppError);
+      expect(await snapshot()).toBe(before);
+    });
+  });
+
+  describe("races", () => {
+    it("two registrations of a new guardian with the same phone at once: one family, the other is refused", async () => {
+      // Each insert takes its time: without the phone lock both would pass the duplicate check.
+      await raw().query(`
+        create function slow_guardian() returns trigger language plpgsql as $$ begin perform pg_sleep(0.3); return new; end $$;
+        create trigger slow_guardian before insert on guardians for each row execute function slow_guardian();`);
+      const results = await Promise.allSettled([
+        h.services.students.registerFamily(request("0509994444", [child("ليان محمد الحربي")])),
+        h.services.students.registerFamily(request("0509994444", [child("نورة محمد الحربي", { student: { ...child().student, ...splitFullName("نورة محمد الحربي") } })])),
+      ]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+      expect(rejected.reason).toMatchObject({ code: "conflict" });
+      expect((await raw().query("select count(*)::int as n from guardians where phone = '+966509994444'")).rows[0]?.n).toBe(1);
+      expect((await raw().query("select count(*)::int as n from family_accounts f join guardians g on g.id = f.guardian_id where g.phone = '+966509994444'")).rows[0]?.n).toBe(1);
+      expect(await h.probe.rows("students", { fullName: "ليان محمد الحربي" })).toHaveLength(1);
+    });
+
+    it("two requests with the same key at once: one registration, both get its result", async () => {
+      await raw().query(`
+        create function slow_student() returns trigger language plpgsql as $$ begin perform pg_sleep(0.3); return new; end $$;
+        create trigger slow_student before insert on students for each row execute function slow_student();`);
+      const body = request("0509995555");
+      const results = await Promise.all([h.services.students.registerFamily(body), h.services.students.registerFamily(body)]);
+      expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+      expect(results[0].students.map((s) => s.id)).toEqual(results[1].students.map((s) => s.id));
+      expect(await h.probe.rows("students", { fullName: "ليان محمد الحربي" })).toHaveLength(1);
+      expect(await count("idempotency_keys")).toBe(1);
+    });
+
+    it("the same key with another body is a conflict, and writes nothing", async () => {
+      const first = request("0509996666");
+      await h.services.students.registerFamily(first);
+      const before = await snapshot();
+      const other = { ...request("0509997777"), idempotencyKey: first.idempotencyKey };
+      expect(await h.services.students.registerFamily(other).catch((e: AppError) => e.code)).toBe("conflict");
+      expect(await snapshot()).toBe(before);
+    });
+
+    it("two concurrent activations of one student's enrolment in a year leave one active row (the index behind transfer, B2-3c)", async () => {
+      // Transfers arrive with B2-3c; the invariant they rely on is the unique index, shown here on raw SQL.
+      const made = await h.services.students.registerFamily(request("0509998888"));
+      const st = { id: made.students[0]!.id };
+      await raw().query("delete from enrollments where student_id = $1", [st.id]); // as the owner: a student with no placement yet
+      const sections = h.seed.db.sections.filter((s) => s.academicYearId === year() && s.archivedAt === null).slice(0, 2);
+      const insert = async (sectionId: Id, branchId: Id) => {
+        const { rows } = await raw().query("select id from users limit 1");
+        await raw().query(
+          `insert into enrollments (student_id, academic_year_id, section_id, branch_id, status, start_date, created_by)
+           values ($1, $2, $3, $4, 'active', $5, $6)`,
+          [st.id, year(), sectionId, branchId, SEED_TODAY, rows[0]?.id],
+        );
+      };
+      const results = await Promise.allSettled(sections.map((s) => insert(s.id, s.branchId)));
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(String((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/enrollments_one_active_idx/);
+    });
+  });
+});

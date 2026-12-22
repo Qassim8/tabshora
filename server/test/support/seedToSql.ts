@@ -59,28 +59,28 @@ export const SPECS: readonly Spec[] = [
   { mock: "stages", table: "stages" },
   { mock: "grades", table: "grades" },
   { mock: "sections", table: "sections" },
+  // B2-3a. `fullName` is a generated column (DEC-016); the photo FK waits for attachments (B2-3c).
+  { mock: "students", table: "students", omit: ["fullName"] },
+  { mock: "guardians", table: "guardians" },
+  { mock: "studentGuardians", table: "student_guardians" },
+  { mock: "enrollments", table: "enrollments" },
+  { mock: "studentSensitive", table: "student_sensitive" },
+  { mock: "studentIdentity", table: "student_identity" },
+  { mock: "familyAccounts", table: "family_accounts" },
 ];
 
 /** MockDb keys with no server table yet, by the task that adds them. */
 export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
   // The audit read side (the AuditRepository) is built with the reports.
   "B3 audit read side": ["auditLogs"],
-  "B2-3": [
-    "students",
-    "guardians",
-    "studentGuardians",
-    "enrollments",
-    "studentSensitive",
-    "studentIdentity",
-    "attachments",
+  "B2-3c": ["attachments"],
+  "platforms module (later)": [
     "externalPlatforms",
     "externalRegistrations",
     "platformAssignments",
-    "studentSequence",
   ],
   "B2-4": [
     "feeItems",
-    "familyAccounts",
     "charges",
     "priceListEntries",
     "paymentSchedules",
@@ -108,7 +108,7 @@ export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
     "employees",
     "teacherAssignments",
   ],
-  "folded into other tables": ["mustChangePassword"],
+  "folded into other tables": ["mustChangePassword", "studentSequence"],
 };
 
 export const pendingKeys = (): Set<string> =>
@@ -163,6 +163,10 @@ export async function seedToSql(
         [JSON.stringify(rows)],
       );
     }
+    // The student-number counter (a number in the mock, a row here).
+    await client.query("update school_counters set last_value = $1 where name = 'student_number'", [
+      db.studentSequence,
+    ]);
     await client.query("commit");
   } catch (e) {
     await client.query("rollback");

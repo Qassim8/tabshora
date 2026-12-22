@@ -100,7 +100,7 @@ describe("auth & scope", () => {
     as("studentAffairs");
     await expectCode(
       svc.students.get(seed.scenarios.overdueStudent),
-      "forbidden",
+      "not_found", // a student outside the scope does not exist for this user (02-api §4)
     );
   });
 

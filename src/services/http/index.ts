@@ -3,6 +3,7 @@ import { CurrentUser, LoginResult } from "@/shared/schemas";
 import type { Services, SessionRepository } from "../contracts";
 import { createRequester, type RequesterDeps } from "./request";
 import { httpAcademic, httpSchool } from "./setup";
+import { httpGuardians, httpStudents } from "./students";
 
 /**
  * The API client. The session (B1) and the school setup (B2-2) are wired so far; every other
@@ -42,7 +43,13 @@ export function createHttpServices(
     );
 
   return new Proxy(
-    { session, school: httpSchool(request), academic: httpAcademic(request) } as unknown as Services, {
+    {
+      session,
+      school: httpSchool(request),
+      academic: httpAcademic(request),
+      students: httpStudents(request),
+      guardians: httpGuardians(request),
+    } as unknown as Services, {
     get: (target, key) =>
       key in target
         ? Reflect.get(target, key)

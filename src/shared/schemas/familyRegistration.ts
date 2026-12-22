@@ -20,14 +20,9 @@ import { DiscountPreset, ScheduleLine } from "./fees";
  * a retry after a lost answer registers nobody twice).
  */
 
-/** New to the school, or coming from another school. Kept in the audit trail. */
-export const AdmissionKind = z.enum(["new", "transferred_in"]);
-export type AdmissionKind = z.infer<typeof AdmissionKind>;
-
 export const FamilyChildInput = z.object({
   student: CreateStudentInput,
   placement: CreateEnrollmentInput.omit({ studentId: true }),
-  admission: AdmissionKind.default("new"),
   /** Needs `student_sensitive:update`. */
   sensitive: UpdateStudentSensitiveInput.nullable().default(null),
   /** Needs `student_identity:update`. */

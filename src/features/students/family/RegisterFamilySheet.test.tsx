@@ -250,4 +250,35 @@ describe("<RegisterFamilySheet> (DEC-042)", () => {
       within(box).queryByRole("button", { name: "تطبيق لكل الأبناء" }),
     ).toBeNull();
   }, 40000);
+
+  it("keeps the number as typed in Western digits", async () => {
+    const { user } = renderSheet();
+    const phone = await screen.findByLabelText(/رقم هاتف ولي الأمر/);
+    await user.type(phone, "٠٥٠١٢٣٤٥٦٧");
+    expect(phone).toHaveValue("0501234567");
+    expect(phone).toHaveAttribute("dir", "ltr");
+  });
+
+  it("asks before closing with unsaved edits", async () => {
+    const { user } = renderSheet();
+    await user.type(await screen.findByLabelText(/رقم هاتف ولي الأمر/), "0501112255");
+    await user.click(screen.getByRole("button", { name: "إلغاء" }));
+    expect(await screen.findByText("تجاهل التعديلات؟")).toBeInTheDocument();
+  });
+
+  it("gender is two visible buttons", async () => {
+    const family = seed.db.familyAccounts.find(
+      (f) => f.id === seed.scenarios.families.threeKids,
+    );
+    const { user } = renderSheet(family?.guardianId ?? null);
+    const card = await screen.findByRole("region", { name: "الابن 1" });
+    const girl = within(card).getByRole("radio", { name: "أنثى" });
+    expect(girl).toHaveAttribute("aria-checked", "false");
+    await user.click(girl);
+    expect(girl).toHaveAttribute("aria-checked", "true");
+    expect(within(card).getByRole("radio", { name: "ذكر" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  }, 20000);
 });

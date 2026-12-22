@@ -17,6 +17,7 @@ import { GrantsStore } from "./services/grants";
 import { SingleBranch, registerSingleBranch } from "./services/singleBranch";
 import { registerAuthRoutes } from "./http/authRoutes";
 import { registerSetupRoutes } from "./http/setupRoutes";
+import { registerStudentRoutes } from "./http/studentRoutes";
 import { errorHandler } from "./http/errors";
 import { RateLimiter } from "./http/rateLimit";
 import { loggerOptions } from "./http/logging";
@@ -92,6 +93,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   );
 
   registerSetupRoutes(app, deps.db, clock);
+  registerStudentRoutes(app, deps.db, clock);
 
   const api = app.withTypeProvider<ZodTypeProvider>();
 

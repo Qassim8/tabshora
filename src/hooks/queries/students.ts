@@ -8,8 +8,6 @@ import type {
   AddGuardianLinkInput,
   Id,
   IsoDate,
-  RegisterStudentInput,
-  RegistrationFeesInput,
   RegisterFamilyInput,
   UpdateStudentInput,
   UpdateStudentSensitiveInput,
@@ -271,33 +269,6 @@ export function useImportStudents() {
       services.students.importBatch({ ...importScope(s), rows }),
     onSuccess: () =>
       invalidate([queryKeys.academic.all, queryKeys.dashboard.all]),
-  });
-}
-
-export function useRegisterStudent() {
-  const invalidate = useInvalidateStudents();
-  return useMutation({
-    mutationFn: (input: RegisterStudentInput) =>
-      services.students.register(input),
-    onSuccess: () =>
-      invalidate([queryKeys.academic.all, queryKeys.dashboard.all]),
-  });
-}
-
-/** Registration + fees + schedule, all or nothing (DEC-028). */
-export function useRegisterWithFees() {
-  const invalidate = useInvalidateStudents();
-  return useMutation({
-    mutationFn: (input: {
-      registration: RegisterStudentInput;
-      fees: RegistrationFeesInput | null;
-    }) => services.students.registerWithFees(input),
-    onSuccess: () =>
-      invalidate([
-        queryKeys.academic.all,
-        queryKeys.dashboard.all,
-        queryKeys.finance.all,
-      ]),
   });
 }
 
