@@ -16,7 +16,8 @@
     "migrate": "dbmate --migrations-dir ./migrations --no-dump-schema",
     "codegen": "tsx scripts/codegen.ts",
     "admin": "tsx --env-file=.env src/cli/main.ts",
-    "load-seed": "tsx --env-file-if-exists=.env --tsconfig tsconfig.parity.json scripts/load-seed.ts"
+    "load-seed": "tsx --env-file-if-exists=.env --tsconfig tsconfig.parity.json scripts/load-seed.ts",
+    "smoke": "tsx scripts/smoke/run.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
@@ -36,6 +37,7 @@
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "kysely-codegen": "^0.20.0",
+    "playwright-core": "^1.66.1",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
