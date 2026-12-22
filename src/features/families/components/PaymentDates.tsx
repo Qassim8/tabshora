@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { formatDateAr } from "@/shared/dates";
 import { scheduleStatus, sortLines } from "@/shared/finance";
 import { formatMoney, money } from "@/shared/money";
-import type { CurrencyCode, IsoDate, ScheduleLine } from "@/shared/schemas";
+import type { CurrencyCode, Id, IsoDate, ScheduleLine } from "@/shared/schemas";
 import { RescheduleDialog } from "./RescheduleDialog";
 
 export type PaymentDatesProps = {
@@ -35,9 +35,10 @@ export type PaymentDatesProps = {
   canEdit: boolean;
   /**
    * The whole new list. A rejected promise keeps the edit open and shows its
-   * message; the family page saves, registration only keeps it in the form.
+   * message; the family page saves (with the key made when the edit opened),
+   * registration only keeps it in the form.
    */
-  onChange: (lines: ScheduleLine[]) => void | Promise<void>;
+  onChange: (lines: ScheduleLine[], key: Id) => void | Promise<void>;
   /** Who pays, for «المتبقي على [الاسم]». */
   payerName?: string;
 };
@@ -46,6 +47,7 @@ type Draft = {
   index: number;
   dueDate: IsoDate | null;
   amountMinor: number | null;
+  key: Id;
 };
 
 const errorText = (e: unknown) =>
@@ -73,7 +75,8 @@ export function PaymentDates({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [reschedule, setReschedule] = useState(false);
+  /** The open «تغيير التقسيط» dialog's key, or null. */
+  const [reschedule, setReschedule] = useState<Id | null>(null);
   const remaining = Math.max(0, netMinor - paidMinor);
   const scheduled = sorted.reduce((s, l) => s + l.amountMinor, 0);
   const unscheduled =
@@ -83,7 +86,12 @@ export function PaymentDates({
     const l = sorted[index];
     if (!l) return;
     setError(null);
-    setDraft({ index, dueDate: l.dueDate, amountMinor: l.amountMinor });
+    setDraft({
+      index,
+      dueDate: l.dueDate,
+      amountMinor: l.amountMinor,
+      key: crypto.randomUUID(),
+    });
   };
   const close = () => {
     setDraft(null);
@@ -110,7 +118,7 @@ export function PaymentDates({
       );
     setSaving(true);
     try {
-      await onChange(sortLines(next));
+      await onChange(sortLines(next), draft.key);
       close();
     } catch (e) {
       setError(errorText(e));
@@ -193,7 +201,7 @@ export function PaymentDates({
           variant="outline"
           className="h-11 justify-self-start sm:h-9"
           disabled={editing}
-          onClick={() => setReschedule(true)}
+          onClick={() => setReschedule(crypto.randomUUID())}
         >
           <CalendarClockIcon />
           {sorted.length === 0 ? "تحديد مواعيد الدفع" : "تغيير التقسيط"}
@@ -246,10 +254,10 @@ export function PaymentDates({
           paidMinor={paidMinor}
           today={today}
           payerName={payerName}
-          onOpenChange={setReschedule}
+          onOpenChange={(o) => !o && setReschedule(null)}
           onSave={async (next) => {
-            await onChange(next);
-            setReschedule(false);
+            await onChange(next, reschedule);
+            setReschedule(null);
           }}
         />
       )}

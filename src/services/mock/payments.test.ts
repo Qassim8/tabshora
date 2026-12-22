@@ -389,7 +389,7 @@ describe("cancelling a receipt", () => {
     const p = await svc.finance.createPayment(
       input(family, [{ method: "cash", amountMinor: 7000 }]),
     );
-    await svc.finance.cancelPayment(p.id, { reason: "خطأ في المبلغ" });
+    await svc.finance.cancelPayment(p.id, { reason: "خطأ في المبلغ" }, crypto.randomUUID());
     expect(summary(family).remainingMinor).toBe(before);
     const row = db.payments.find((x) => x.id === p.id);
     expect(row?.number).toBe(p.number);
@@ -398,7 +398,7 @@ describe("cancelling a receipt", () => {
       "cancelled",
     );
     await expectCode(
-      svc.finance.cancelPayment(p.id, { reason: "مرة ثانية" }),
+      svc.finance.cancelPayment(p.id, { reason: "مرة ثانية" }, crypto.randomUUID()),
       "conflict",
     );
     // The next receipt takes a new number: the cancelled one is never reused.
@@ -421,7 +421,7 @@ describe("refunds", () => {
       (await svc.finance.getFamily(family, year())).can.refundPayment,
     ).toBe(false);
     await expectCode(
-      svc.finance.refundPayment(p.id, { amountMinor: 1000, reason: "طلب" }),
+      svc.finance.refundPayment(p.id, { amountMinor: 1000, reason: "طلب" }, crypto.randomUUID()),
       "conflict",
     );
   });
@@ -434,7 +434,7 @@ describe("refunds", () => {
       input(family, [{ method: "cash", amountMinor: 3000 }]),
     );
     await expectCode(
-      svc.finance.refundPayment(p.id, { amountMinor: 1000, reason: "طلب" }),
+      svc.finance.refundPayment(p.id, { amountMinor: 1000, reason: "طلب" }, crypto.randomUUID()),
       "forbidden",
     );
     as("accountant");
@@ -443,7 +443,7 @@ describe("refunds", () => {
     await svc.finance.refundPayment(p.id, {
       amountMinor: 1000,
       reason: "انسحاب ابن",
-    });
+    }, crypto.randomUUID());
     expect(summary(family).remainingMinor).toBe(left + 1000);
     expect(
       db.cashMovements.some(
@@ -451,17 +451,17 @@ describe("refunds", () => {
       ),
     ).toBe(true);
     await expectCode(
-      svc.finance.refundPayment(p.id, { amountMinor: 2500, reason: "زيادة" }),
+      svc.finance.refundPayment(p.id, { amountMinor: 2500, reason: "زيادة" }, crypto.randomUUID()),
       "validation",
     );
     await expectCode(
-      svc.finance.cancelPayment(p.id, { reason: "إلغاء" }),
+      svc.finance.cancelPayment(p.id, { reason: "إلغاء" }, crypto.randomUUID()),
       "conflict",
     );
     await svc.finance.refundPayment(p.id, {
       amountMinor: 2000,
       reason: "الباقي",
-    });
+    }, crypto.randomUUID());
     expect(db.payments.find((x) => x.id === p.id)?.status).toBe("refunded");
     expect(summary(family).remainingMinor).toBe(left + 3000);
   });

@@ -207,7 +207,7 @@ describe("the duplicate check", () => {
 
   it("frees the number when the receipt is cancelled", async () => {
     const first = await svc.finance.createPayment(bankak(fam().threeKids));
-    await svc.finance.cancelPayment(first.id, { reason: "أُدخل المبلغ خطأً" });
+    await svc.finance.cancelPayment(first.id, { reason: "أُدخل المبلغ خطأً" }, crypto.randomUUID());
     const again = await svc.finance.createPayment(
       bankak(other(), { reference: "BK 1001-77" }),
     );

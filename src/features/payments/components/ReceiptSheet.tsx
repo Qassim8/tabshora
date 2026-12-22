@@ -24,6 +24,7 @@ import {
   useRefundPayment,
   useSchoolSettings,
 } from "@/hooks/queries";
+import { useFormKey } from "@/hooks/useFormKey";
 import { receiptMessage } from "@/shared/messages";
 import { money, formatMoney } from "@/shared/money";
 import { whatsappUrl } from "@/shared/phone";
@@ -88,6 +89,7 @@ function ReceiptPanel({
   const out = useReceiptOutput(data, school?.receiptPaperSize ?? "a4");
   const [cancelling, setCancelling] = useState(false);
   const [refunding, setRefunding] = useState(false);
+  const [cancelKey, setCancelKey] = useState("");
   const cancel = useCancelPayment();
   const m = (n: number) => formatMoney(money(n, p.currency));
   const text =
@@ -137,7 +139,10 @@ function ReceiptPanel({
                     variant="ghost"
                     className="text-destructive"
                     disabled={view.dayClosed && !view.can.cancelClosed}
-                    onClick={() => setCancelling(true)}
+                    onClick={() => {
+                      setCancelKey(crypto.randomUUID());
+                      setCancelling(true);
+                    }}
                   >
                     <XCircleIcon />
                     إلغاء الإيصال
@@ -182,7 +187,7 @@ function ReceiptPanel({
         reasonLabel="سبب الإلغاء"
         onConfirm={async (reason) => {
           try {
-            await cancel.mutateAsync({ id: p.id, input: { reason: reason ?? "" } });
+            await cancel.mutateAsync({ id: p.id, input: { reason: reason ?? "" }, key: cancelKey });
             toast.success(`أُلغي الإيصال رقم ${p.number ?? ""}`);
           } catch (e) {
             toast.error(e instanceof Error ? e.message : "تعذّر الإلغاء. أعد المحاولة.");
@@ -212,6 +217,7 @@ function RefundSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const refund = useRefundPayment();
+  const key = useFormKey();
   const p = view.payment;
   const schema = RefundValues.superRefine((v, ctx) => {
     if (v.amountMinor === null)
@@ -244,6 +250,7 @@ function RefundSheet({
         await refund.mutateAsync({
           id: p.id,
           input: { amountMinor: v.amountMinor ?? 0, reason: v.reason },
+          key,
         });
         toast.success("سُجّل الاسترداد");
         onOpenChange(false);

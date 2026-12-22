@@ -114,7 +114,7 @@ describe("recordReminder", () => {
     const target = before.rows.find((r) => r.lastReminderAt === null);
     if (!target) throw new Error("seed: nobody without a reminder");
     const logs = db.auditLogs.length;
-    const { at } = await svc().finance.recordReminder(target.familyAccountId);
+    const { at } = await svc().finance.recordReminder(target.familyAccountId, crypto.randomUUID());
     expect(db.auditLogs.length).toBe(logs + 1);
     const entry = db.auditLogs.at(-1);
     expect(entry).toMatchObject({
@@ -138,7 +138,7 @@ describe("recordReminder", () => {
     if (!other) return;
     const logs = db.auditLogs.length;
     await expect(
-      svc().finance.recordReminder(other.familyAccountId),
+      svc().finance.recordReminder(other.familyAccountId, crypto.randomUUID()),
     ).rejects.toBeInstanceOf(AppError);
     expect(db.auditLogs.length).toBe(logs);
   });

@@ -188,7 +188,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         false,
       );
       await svc().finance.createPayment(payment(fam().threeKids, 1000, false));
-      const approved = await svc().finance.approvePayment(draft.id);
+      const approved = await svc().finance.approvePayment(draft.id, crypto.randomUUID());
       expect(approved.number).toMatch(
         new RegExp(`${String(seq + 1).padStart(6, "0")}$`),
       );
@@ -208,7 +208,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         branchId,
         amountMinor: 30000,
         description: "رصيد سابق من النظام القديم",
-      });
+      }, crypto.randomUUID());
       const p = await svc().finance.createPayment(payment(family, 20000));
       const rows = db().paymentAllocations.filter((a) => a.paymentId === p.id);
       expect(rows).toEqual([
@@ -230,7 +230,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       expect(await cashBalance(box.id)).toBe((cashBefore ?? 0) + 25000);
 
       const rows = db().paymentAllocations.filter((a) => a.paymentId === p.id);
-      await svc().finance.cancelPayment(p.id, { reason: "إدخال خاطئ" });
+      await svc().finance.cancelPayment(p.id, { reason: "إدخال خاطئ" }, crypto.randomUUID());
 
       const after = await svc().finance.getFamily(family, year());
       expect(after.summaries).toEqual(before.summaries);
@@ -270,7 +270,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       const family = fam().threeKids;
       const c = await firstCharge(family);
       const before = (await summaryOf(family)).remainingMinor;
-      await svc().finance.addDiscount(discount(c.id, 100));
+      await svc().finance.addDiscount(discount(c.id, 100), crypto.randomUUID());
       expect((await summaryOf(family)).remainingMinor).toBe(before - 100);
       expect(await lastAction()).toBe("charge.adjust");
     });
@@ -283,7 +283,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         inputMode: "percent",
         amountMinor: null,
         percent: 12.5,
-      });
+      }, crypto.randomUUID());
       expect(row.amountMinor).toBe(-percentOf(c.amountMinor, 12.5));
       expect(row.percent).toBe(12.5);
     });
@@ -295,7 +295,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       const family = fam().threeKids;
       const c = await firstCharge(family);
       const before = await adjustmentCount();
-      await expectCode(svc().finance.addDiscount(discount(c.id, 100)), "forbidden");
+      await expectCode(svc().finance.addDiscount(discount(c.id, 100), crypto.randomUUID()), "forbidden");
       expect(await adjustmentCount()).toBe(before);
       expect((await svc().finance.getFamily(family, year())).can.grantDiscount).toBe(false);
 
@@ -322,13 +322,13 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
           ],
           schedule: "keep",
           scheduleLines: null,
-        }),
+        }, crypto.randomUUID()),
         "forbidden",
       );
       expect(await adjustmentCount()).toBe(before);
 
       await as("owner");
-      await svc().finance.addDiscount(discount(c.id, 100));
+      await svc().finance.addDiscount(discount(c.id, 100), crypto.randomUUID());
       expect(await adjustmentCount()).toBe(before + 1);
     });
 
@@ -336,14 +336,14 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       await as("accountant");
       const c = await firstCharge(fam().threeKids);
       const before = await adjustmentCount();
-      await expectCode(svc().finance.addDiscount(discount(c.id, c.amountMinor + 1)), "validation");
+      await expectCode(svc().finance.addDiscount(discount(c.id, c.amountMinor + 1), crypto.randomUUID()), "validation");
       expect(await adjustmentCount()).toBe(before);
     });
   afterB3("refuses a discount that leaves the family's paid above its net", async () => {
     await as("accountant");
     const c = yearCharges(fam().paid)[0];
     if (!c) throw new Error("no charge");
-    const err = await rejection(svc().finance.addDiscount(discount(c.id, 100)));
+    const err = await rejection(svc().finance.addDiscount(discount(c.id, 100), crypto.randomUUID()));
     expect(err.code).toBe("validation");
     expect(err.message).toBe(ADJUSTMENT_EXCEEDS_FAMILY_PAID);
   });
@@ -357,7 +357,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
     const rows = db().paymentAllocations.length;
     const audits = db().auditLogs.length;
 
-    await svc().finance.addDiscount(discount(c.id, 500));
+    await svc().finance.addDiscount(discount(c.id, 500), crypto.randomUUID());
 
     // Nothing edited or deleted.
     for (const a of original) expect(db().paymentAllocations).toContainEqual(a);
@@ -380,7 +380,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       await as("accountant");
       const c = coveredChargeWithRoom(fam().threeKids, 500);
       const rows = db().paymentAllocations.length;
-      await svc().finance.addDiscount(discount(c.id, 500));
+      await svc().finance.addDiscount(discount(c.id, 500), crypto.randomUUID());
       const ids = new Map(db().paymentAllocations.map((a, i) => [a.id, i]));
       return db().paymentAllocations.slice(rows).map((a) => ({
         paymentId: a.paymentId,
@@ -402,8 +402,8 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
     it("branch manager cannot discount or cancel charges", async () => {
       const c = await firstCharge(fam().threeKids);
       await as("branchManager");
-      await expectCode(svc().finance.addDiscount(discount(c.id, 100)), "forbidden");
-      await expectCode(svc().finance.cancelCharge(c.id, { reason: "إلغاء" }), "forbidden");
+      await expectCode(svc().finance.addDiscount(discount(c.id, 100), crypto.randomUUID()), "forbidden");
+      await expectCode(svc().finance.cancelCharge(c.id, { reason: "إلغاء" }, crypto.randomUUID()), "forbidden");
     });
   });
 
@@ -420,13 +420,13 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       const targetNet = (await svc().finance.getFamily(family, year())).children
         .flatMap((x) => x.charges)
         .find((v) => v.charge.id === target.id)?.netMinor;
-      const cancelled = await svc().finance.cancelCharge(target.id, { reason: "بند أضيف بالخطأ" });
+      const cancelled = await svc().finance.cancelCharge(target.id, { reason: "بند أضيف بالخطأ" }, crypto.randomUUID());
       expect(cancelled.lifecycle).toBe("cancelled");
       expect(cancelled.cancelReason).toBe("بند أضيف بالخطأ");
       expect((await summaryOf(family)).netMinor).toBe(net - (targetNet ?? 0));
       expect(await lastAction()).toBe("charge.cancel");
       expect(await h.probe.rows("charges", { id: target.id })).toHaveLength(1);
-      await expectCode(svc().finance.cancelCharge(target.id, { reason: "مرة ثانية" }), "conflict");
+      await expectCode(svc().finance.cancelCharge(target.id, { reason: "مرة ثانية" }, crypto.randomUUID()), "conflict");
     });
   });
 
@@ -441,7 +441,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       const familyPaid = summary(family).paidMinor;
       const cancelled = await svc().finance.cancelCharge(c.id, {
         reason: "بند أضيف بالخطأ",
-      });
+      }, crypto.randomUUID());
       expect(cancelled.lifecycle).toBe("cancelled");
       expect(paidOn(c.id)).toBe(0);
       expect(summary(family).paidMinor).toBe(familyPaid);
@@ -454,7 +454,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       const c = yearCharges(fam().paid)[0];
       if (!c) throw new Error("no charge");
       const err = await rejection(
-        svc().finance.cancelCharge(c.id, { reason: "إلغاء تجريبي" }),
+        svc().finance.cancelCharge(c.id, { reason: "إلغاء تجريبي" }, crypto.randomUUID()),
       );
       expect(err.code).toBe("conflict");
       expect(err.message).toBe(CANCEL_EXCEEDS_FAMILY_PAID);
@@ -477,7 +477,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         percent: null,
         presetId: null,
         reason: "خصم بعد السداد",
-      });
+      }, crypto.randomUUID());
       expect(summary(family).creditMinor).toBe(1000);
 
       const { branchId } = boxFor(family);
@@ -487,7 +487,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         branchId,
         amountMinor: 600,
         description: "رسوم سابقة غير مسجلة",
-      });
+      }, crypto.randomUUID());
       expect(paidOn(opening.id)).toBe(600);
       expect(summary(family).creditMinor).toBe(400);
       expect(
@@ -509,7 +509,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         branchId: (await firstCharge(family)).branchId,
         amountMinor: 5000,
         description: "رصيد سابق",
-      });
+      }, crypto.randomUUID());
 
     it("is added to the family and audited", async () => {
       await as("accountant");
@@ -540,8 +540,8 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       const s = await summaryOf(family);
       const base = { familyAccountId: family, academicYearId: year(), currency: s.currency };
       const line = (amountMinor: number) => ({ dueDate: "2026-09-01", amountMinor, label: "الدفعة 1" });
-      await expectCode(svc().finance.saveSchedule({ ...base, lines: [line(s.netMinor + 1)] }), "validation");
-      const saved = await svc().finance.saveSchedule({ ...base, lines: [line(s.netMinor)] });
+      await expectCode(svc().finance.saveSchedule({ ...base, lines: [line(s.netMinor + 1)] }, crypto.randomUUID()), "validation");
+      const saved = await svc().finance.saveSchedule({ ...base, lines: [line(s.netMinor)] }, crypto.randomUUID());
       expect(saved.lines).toEqual([line(s.netMinor)]);
       const after = await summaryOf(family);
       expect(after.hasSchedule).toBe(true);
@@ -554,7 +554,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         askMinor: after.overdueMinor,
         lastReminderAt: null,
       });
-      const { at } = await svc().finance.recordReminder(family);
+      const { at } = await svc().finance.recordReminder(family, crypto.randomUUID());
       expect((await audits()).filter((a) => a.action === "family.remind")).toHaveLength(1);
       const again = await svc().finance.monthCollection({ branchId: null, academicYearId: year() });
       expect(again.rows.find((r) => r.familyAccountId === family)?.lastReminderAt).toBe(at);
@@ -588,7 +588,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       const { link, oldFamily, moving } = await candidate();
       const oldRemaining = (await summaryOf(oldFamily)).remainingMinor;
 
-      await svc().finance.changePayer(link.studentId, { guardianId: link.guardianId, reason: "انفصال الوالدين" });
+      await svc().finance.changePayer(link.studentId, { guardianId: link.guardianId, reason: "انفصال الوالدين" }, crypto.randomUUID());
 
       const audit = (await audits()).at(-1);
       expect(audit?.action).toBe("student.payer_change");
@@ -605,8 +605,8 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       const { link, oldFamily } = await candidate();
       const [first] = await h.probe.rows<StudentGuardian>("studentGuardians", { studentId: link.studentId, isPayer: true });
       const before = await summaryOf(oldFamily);
-      await svc().finance.changePayer(link.studentId, { guardianId: link.guardianId, reason: "انفصال الوالدين" });
-      await svc().finance.changePayer(link.studentId, { guardianId: first!.guardianId, reason: "عاد الأب للسداد" });
+      await svc().finance.changePayer(link.studentId, { guardianId: link.guardianId, reason: "انفصال الوالدين" }, crypto.randomUUID());
+      await svc().finance.changePayer(link.studentId, { guardianId: first!.guardianId, reason: "عاد الأب للسداد" }, crypto.randomUUID());
       expect((await summaryOf(oldFamily)).remainingMinor).toBe(before.remainingMinor);
 
       const draft = await svc().finance.getStudentFeesDraft(link.studentId, year());
@@ -631,7 +631,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         discounts: [],
         schedule: "keep",
         scheduleLines: null,
-      });
+      }, crypto.randomUUID());
       expect((await summaryOf(oldFamily)).remainingMinor).toBe(before.remainingMinor);
       const moved = await movedOf(link.guardianId, link.studentId);
       const balances = (await svc().finance.getStudentAccount(link.studentId, year())).charges;
@@ -647,7 +647,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       if (!target) throw new Error("no student without fees in the seed");
       const charges = (await h.probe.rows<Charge>("charges")).length;
       const before = (await audits()).length;
-      const res = await svc().finance.applyPriceList({ academicYearId: year(), studentIds: [target.studentId] });
+      const res = await svc().finance.applyPriceList({ academicYearId: year(), studentIds: [target.studentId] }, crypto.randomUUID());
       expect(res.applied).toBe(1);
       const added = (await h.probe.rows<Charge>("charges")).slice(charges);
       expect(added.every((c) => c.studentId === target.studentId)).toBe(true);
@@ -715,7 +715,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         discounts: [],
         schedule: "keep",
         scheduleLines: null,
-      });
+      }, crypto.randomUUID());
     };
     /** A child of the three with no sibling discount, made the eldest of them. */
     const eldestWithoutDiscount = async () => {
@@ -770,11 +770,11 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         presetId: alert.presetId,
       };
       const before = (await audits()).length;
-      await svc().finance.dismissSuggestedDiscount(input);
+      await svc().finance.dismissSuggestedDiscount(input, crypto.randomUUID());
       expect((await audits()).slice(before).filter((a) => a.action === "discount_suggestion.dismiss")).toHaveLength(1);
       expect((await svc().finance.getFamily(fam().threeKids, year())).discountAlerts).toEqual([]);
       expect((await svc().finance.getStudentFeesDraft(elder, year())).otherAlerts).toEqual([]);
-      await expectCode(svc().finance.dismissSuggestedDiscount(input), "conflict");
+      await expectCode(svc().finance.dismissSuggestedDiscount(input, crypto.randomUUID()), "conflict");
     });
 
     it("applies an alert's preset on the child's tuition, with the discount rights", async () => {
@@ -791,9 +791,9 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       };
 
       await as("teacher");
-      await expectCode(svc().finance.applySuggestedDiscount(input), "forbidden");
+      await expectCode(svc().finance.applySuggestedDiscount(input, crypto.randomUUID()), "forbidden");
       await as("owner");
-      const row = await svc().finance.applySuggestedDiscount(input);
+      const row = await svc().finance.applySuggestedDiscount(input, crypto.randomUUID());
       expect(row.presetId).toBe(alert.presetId);
       expect(row.reason).toContain("الابن الثاني بين إخوته (حسب العمر)");
       const [charge] = await h.probe.rows<Charge>("charges", { id: row.chargeId });

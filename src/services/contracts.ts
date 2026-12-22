@@ -417,6 +417,13 @@ export type SettlementParams = {
   targetBranchId: Id | null;
 };
 
+/**
+ * A key the form makes once when it opens and sends with every try of the same
+ * change (02-api §6): the same key with the same input gives the first answer
+ * back without doing it again; with another input it is refused (conflict).
+ */
+export type IdempotencyKey = Id;
+
 export interface EnrollmentsRepository {
   /**
    * The child's net, paid share and remaining, and what the withdrawal
@@ -432,6 +439,7 @@ export interface EnrollmentsRepository {
     studentId: Id,
     academicYearId: Id,
     input: TransferStudentInput,
+    key: IdempotencyKey,
   ): Promise<Enrollment>;
   /**
    * Closes the enrollment as withdrawn and marks the student, in one
@@ -442,12 +450,17 @@ export interface EnrollmentsRepository {
     studentId: Id,
     academicYearId: Id,
     input: WithdrawStudentInput,
+    key: IdempotencyKey,
   ): Promise<Enrollment>;
   /**
    * New enrollment for a withdrawn student (the old one is not revived).
    * Needs `enrollments:create` and `students:update` in the section's branch.
    */
-  reenroll(studentId: Id, input: ReenrollStudentInput): Promise<Enrollment>;
+  reenroll(
+    studentId: Id,
+    input: ReenrollStudentInput,
+    key: IdempotencyKey,
+  ): Promise<Enrollment>;
 }
 
 export interface AttachmentsRepository {
@@ -586,7 +599,10 @@ export interface FinanceRepository {
    * The collector pressed «تذكير» for this payer: written to the operations
    * log (`family.remind`) so «آخر تذكير» can show it.
    */
-  recordReminder(familyAccountId: Id): Promise<{ at: IsoDateTime }>;
+  recordReminder(
+    familyAccountId: Id,
+    key: IdempotencyKey,
+  ): Promise<{ at: IsoDateTime }>;
   /**
    * The payers' accounts a guardian leads to (their own, or their
    * children's payers'): old /guardians links resolve through it.
@@ -621,25 +637,49 @@ export interface FinanceRepository {
     params: FamilyFeesParams & YearFilter,
   ): Promise<FamilyFeesDraft>;
   /** `fees:update` (+ a discountGrantRoles role for discounts). */
-  setStudentFees(input: StudentFeesInput): Promise<{ familyAccountId: Id }>;
+  setStudentFees(
+    input: StudentFeesInput,
+    key: IdempotencyKey,
+  ): Promise<{ familyAccountId: Id }>;
   /** `fees:update` and a role listed in discountGrantRoles. */
-  addDiscount(input: AddDiscountInput): Promise<ChargeAdjustment>;
+  addDiscount(
+    input: AddDiscountInput,
+    key: IdempotencyKey,
+  ): Promise<ChargeAdjustment>;
   /** A family alert's preset on the child's tuition (same rights as addDiscount). */
   applySuggestedDiscount(
     input: DiscountSuggestionInput,
+    key: IdempotencyKey,
   ): Promise<ChargeAdjustment>;
   /** Ignore a family alert for good (same rights as addDiscount). */
-  dismissSuggestedDiscount(input: DiscountSuggestionInput): Promise<void>;
+  dismissSuggestedDiscount(
+    input: DiscountSuggestionInput,
+    key: IdempotencyKey,
+  ): Promise<void>;
   /** `fees:cancel`; paid money on it moves to the siblings' charges. */
-  cancelCharge(id: Id, input: CancelChargeInput): Promise<Charge>;
+  cancelCharge(
+    id: Id,
+    input: CancelChargeInput,
+    key: IdempotencyKey,
+  ): Promise<Charge>;
   /** `fees:update`; lines never exceed the year's net. */
-  saveSchedule(input: SaveScheduleInput): Promise<PaymentSchedule>;
+  saveSchedule(
+    input: SaveScheduleInput,
+    key: IdempotencyKey,
+  ): Promise<PaymentSchedule>;
   /** `fees:update` and allowOpeningBalance. */
-  addOpeningBalance(input: OpeningBalanceInput): Promise<Charge>;
+  addOpeningBalance(
+    input: OpeningBalanceInput,
+    key: IdempotencyKey,
+  ): Promise<Charge>;
   /** Explicit payer change moving the unpaid charges (`students:update` + `fees:update`). */
-  changePayer(studentId: Id, input: ChangePayerInput): Promise<void>;
+  changePayer(
+    studentId: Id,
+    input: ChangePayerInput,
+    key: IdempotencyKey,
+  ): Promise<void>;
   /** waive_unpaid applied later by the accountant (`fees:cancel`). */
-  applyWithdrawalWaiver(enrollmentId: Id): Promise<void>;
+  applyWithdrawalWaiver(enrollmentId: Id, key: IdempotencyKey): Promise<void>;
   /** Discount presets (to pick from; `fees:view`). */
   listDiscountPresets(): Promise<DiscountPreset[]>;
   /** Students with no fees this year and what the price list would add. */
@@ -647,7 +687,10 @@ export interface FinanceRepository {
     params: BranchFilter & YearFilter,
   ): Promise<PriceListApplyRow[]>;
   /** `fees:update` in each student's branch. */
-  applyPriceList(input: ApplyPriceListInput): Promise<{ applied: number }>;
+  applyPriceList(
+    input: ApplyPriceListInput,
+    key: IdempotencyKey,
+  ): Promise<{ applied: number }>;
   /** `payments:view`; with the period's totals per currency. */
   listPayments(params: PaymentListParams): Promise<PaymentListResult>;
   /**
@@ -666,13 +709,21 @@ export interface FinanceRepository {
    * before today needs `payments:backdate`; after today is refused.
    */
   createPayment(input: CreatePaymentInput): Promise<Payment>;
-  approvePayment(id: Id): Promise<Payment>;
+  approvePayment(id: Id, key: IdempotencyKey): Promise<Payment>;
   /** The frozen receipt and its state now (`payments:view`). */
   getReceipt(id: Id): Promise<ReceiptView>;
   /** Reversal rows; the family's balances return to before. Never twice. */
-  cancelPayment(id: Id, input: CancelPaymentInput): Promise<Payment>;
+  cancelPayment(
+    id: Id,
+    input: CancelPaymentInput,
+    key: IdempotencyKey,
+  ): Promise<Payment>;
   /** `payments:refund`, refundPolicy = manual only. */
-  refundPayment(id: Id, input: RefundPaymentInput): Promise<PaymentRefund>;
+  refundPayment(
+    id: Id,
+    input: RefundPaymentInput,
+    key: IdempotencyKey,
+  ): Promise<PaymentRefund>;
 }
 
 /**

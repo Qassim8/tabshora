@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAddDiscount, useDiscountPresets } from "@/hooks/queries";
+import { useFormKey } from "@/hooks/useFormKey";
 import { percentOf } from "@/shared/finance";
 import { adjustmentKindLabels } from "@/shared/labels";
 import { money } from "@/shared/money";
@@ -84,6 +85,7 @@ export function AddDiscountSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const add = useAddDiscount();
+  const key = useFormKey();
   const presets = useDiscountPresets();
   const options = discountable(family);
   const form = useForm<Values>({
@@ -146,13 +148,16 @@ export function AddDiscountSheet({
       submitLabel="إضافة الخصم"
       onSubmit={async (v) => {
         await add.mutateAsync({
-          chargeId: v.chargeId,
-          kind: v.kind,
-          inputMode: v.inputMode,
-          amountMinor: v.inputMode === "amount" ? v.amountMinor : null,
-          percent: v.inputMode === "percent" ? v.percent : null,
-          presetId: v.presetId,
-          reason: v.reason,
+          key,
+          input: {
+            chargeId: v.chargeId,
+            kind: v.kind,
+            inputMode: v.inputMode,
+            amountMinor: v.inputMode === "amount" ? v.amountMinor : null,
+            percent: v.inputMode === "percent" ? v.percent : null,
+            presetId: v.presetId,
+            reason: v.reason,
+          },
         });
         toast.success("تمت إضافة الخصم");
         onOpenChange(false);

@@ -14,6 +14,7 @@ import {
   useSectionsIn,
 } from "@/hooks/queries";
 import { useToday } from "@/hooks/useToday";
+import { useFormKey } from "@/hooks/useFormKey";
 import { useModule } from "@/hooks/useModule";
 import { usePermission } from "@/auth/usePermission";
 import { StudentFeesStep } from "@/features/families/components/StudentFeesStep";
@@ -78,6 +79,7 @@ function ReenrollForm({
   const branch = branches.data?.find((b) => b.id === scope.branchId);
   const sections = useSectionsIn(scope.branchId, scope.academicYearId);
   const reenroll = useReenrollStudent();
+  const key = useFormKey();
   const feesOn = useModule("fees");
   const canFees =
     usePermission("update", "fees", { branchId: scope.branchId }) && feesOn;
@@ -100,6 +102,7 @@ function ReenrollForm({
       onSubmit={async (v) => {
         if (!v.startDate) return;
         await reenroll.mutateAsync({
+          key,
           studentId: student.id,
           input: {
             sectionId: v.sectionId as Id,

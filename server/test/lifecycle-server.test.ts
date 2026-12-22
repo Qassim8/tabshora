@@ -61,9 +61,9 @@ describe("the student lifecycle on the server", () => {
       (await raw().query("select count(*)::int as n from idempotency_keys")).rows,
     ]);
   const transferTo = (sectionId: Id) =>
-    h.services.enrollments.transfer(student(), year(), { toSectionId: sectionId, date: SEED_TODAY, reason: "طلب ولي الأمر" });
+    h.services.enrollments.transfer(student(), year(), { toSectionId: sectionId, date: SEED_TODAY, reason: "طلب ولي الأمر" }, crypto.randomUUID());
   const withdraw = () =>
-    h.services.enrollments.withdraw(student(), year(), { date: SEED_TODAY, reasonCode: "relocation", reasonText: "" });
+    h.services.enrollments.withdraw(student(), year(), { date: SEED_TODAY, reasonCode: "relocation", reasonText: "" }, crypto.randomUUID());
   /** Until this many requests wait on a lock in this database. */
   const blocked = async (n: number) => {
     for (let i = 0; i < 200; i++) {

@@ -7,6 +7,7 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { useAddOpeningBalance } from "@/hooks/queries";
+import { useFormKey } from "@/hooks/useFormKey";
 import { useAppContext, toBranchFilter } from "@/stores/appContext";
 import { useBranches, useSchoolSettings } from "@/hooks/queries";
 import type { Id } from "@/shared/schemas";
@@ -32,6 +33,7 @@ export function OpeningBalanceSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const add = useAddOpeningBalance();
+  const key = useFormKey();
   const branchId = useAppContext((s) => toBranchFilter(s.branch));
   const branches = useBranches();
   const branch = branches.data?.find((b) => b.id === branchId);
@@ -55,10 +57,13 @@ export function OpeningBalanceSheet({
       onSubmit={async (v) => {
         if (!branchId) throw new Error("اختر فرعاً أولاً");
         await add.mutateAsync({
-          familyAccountId,
-          branchId,
-          amountMinor: v.amountMinor ?? 0,
-          description: v.description,
+          key,
+          input: {
+            familyAccountId,
+            branchId,
+            amountMinor: v.amountMinor ?? 0,
+            description: v.description,
+          },
         });
         toast.success("تمت إضافة الرصيد الافتتاحي");
         onOpenChange(false);

@@ -1,4 +1,5 @@
 import { useBranchMode } from "@/hooks/useBranchMode";
+import { useFormKey } from "@/hooks/useFormKey";
 import { useMemo, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -134,6 +135,7 @@ function TransferFlow({
   const canSeeFees =
     usePermission("view", "fees", { branchId: enrollment.branchId }) && feesOn;
   const transfer = useTransferStudent();
+  const key = useFormKey();
 
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -188,6 +190,7 @@ function TransferFlow({
     if (!v.date || !reason) return;
     try {
       await transfer.mutateAsync({
+        key,
         studentId: student.id,
         academicYearId: enrollment.academicYearId,
         input: {

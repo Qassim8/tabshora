@@ -51,9 +51,9 @@ export function mockEnrollments(k: Kernel): EnrollmentsRepository {
         });
       }),
 
-    transfer: (studentId, academicYearId, input) =>
+    transfer: (studentId, academicYearId, input, key) =>
       k
-        .run(() => {
+        .write("transfer", key, { studentId, academicYearId, input }, () => {
           const db = k.db();
           const old = openEnrollment(db, studentId, academicYearId);
           const to = sectionOf(input.toSectionId);
@@ -79,8 +79,8 @@ export function mockEnrollments(k: Kernel): EnrollmentsRepository {
           return opened;
         }),
 
-    withdraw: (studentId, academicYearId, input) =>
-      k.run(() => {
+    withdraw: (studentId, academicYearId, input, key) =>
+      k.write("withdraw", key, { studentId, academicYearId, input }, () => {
         const db = k.db();
         const enr = openEnrollment(db, studentId, academicYearId);
         k.require("update", "enrollments", targetOf(enr));
@@ -97,8 +97,8 @@ export function mockEnrollments(k: Kernel): EnrollmentsRepository {
         );
       }),
 
-    reenroll: (studentId, input) =>
-      k.run(() => {
+    reenroll: (studentId, input, key) =>
+      k.write("reenroll", key, { studentId, input }, () => {
         const section = sectionOf(input.sectionId);
         const target = { branchId: section.branchId, sectionId: section.id };
         k.require("create", "enrollments", target);

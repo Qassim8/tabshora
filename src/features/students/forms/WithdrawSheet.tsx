@@ -21,6 +21,7 @@ import {
 import { SheetPanel, useRequestSheetClose } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useSettlementPreview, useWithdrawStudent } from "@/hooks/queries";
+import { useFormKey } from "@/hooks/useFormKey";
 import { useModule } from "@/hooks/useModule";
 import { useToday } from "@/hooks/useToday";
 import { formatDateAr } from "@/shared/dates";
@@ -112,6 +113,7 @@ function WithdrawFlow({
   const canSeeFees =
     usePermission("view", "fees", { branchId: enrollment.branchId }) && feesOn;
   const withdraw = useWithdrawStudent();
+  const key = useFormKey();
 
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -153,6 +155,7 @@ function WithdrawFlow({
     if (!v.date || !v.reasonCode) return;
     try {
       await withdraw.mutateAsync({
+        key,
         studentId: student.id,
         academicYearId: enrollment.academicYearId,
         input: {

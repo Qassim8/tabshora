@@ -1,8 +1,7 @@
 /**
  * Finance over HTTP (docs/server/02-api.md §7.7), without the payments: those
  * answer "not available yet" until B3. Every answer is parsed with the shared
- * schema, and each write gets a fresh Idempotency-Key (the contracts carry
- * none; the sheets block a second submit themselves).
+ * schema, and each write sends the form's key as its Idempotency-Key.
  */
 import { z } from "zod";
 import {
@@ -23,15 +22,17 @@ import {
   StudentAccount,
   StudentFeesDraft,
 } from "@/shared/schemas";
-import type { FinanceRepository, FinanceSettingsRepository } from "../contracts";
+import type { FinanceRepository, FinanceSettingsRepository, IdempotencyKey } from "../contracts";
 import type { Requester } from "./request";
 
-const sender = (request: Requester) => <T,>(method: "POST" | "PUT", path: string, body?: unknown) =>
-  request<T>(path, {
-    method,
-    ...(body === undefined ? {} : { body }),
-    headers: { "Idempotency-Key": crypto.randomUUID() },
-  });
+const sender =
+  (request: Requester) =>
+  <T,>(method: "POST" | "PUT", path: string, key: IdempotencyKey, body?: unknown) =>
+    request<T>(path, {
+      method,
+      ...(body === undefined ? {} : { body }),
+      headers: { "Idempotency-Key": key },
+    });
 
 const Counts = z.object({
   all: z.number(),
@@ -67,8 +68,8 @@ export const httpFinance = (request: Requester): Partial<FinanceRepository> => {
         }),
       ),
     monthCollection: async (p) => MonthCollection.parse(await request("/v1/month-collection", { query: p })),
-    recordReminder: async (familyAccountId) =>
-      z.object({ at: z.string() }).parse(await write("POST", `/v1/families/${familyAccountId}/reminders`)),
+    recordReminder: async (familyAccountId, key) =>
+      z.object({ at: z.string() }).parse(await write("POST", `/v1/families/${familyAccountId}/reminders`, key)),
     familyOfGuardian: async (guardianId) =>
       z
         .array(z.object({ familyAccountId: z.string(), guardianName: z.string() }))
@@ -95,22 +96,22 @@ export const httpFinance = (request: Requester): Partial<FinanceRepository> => {
           body: { guardianId: p.guardianId, children: p.children, academicYearId: p.academicYearId },
         }),
       ),
-    setStudentFees: async (input) =>
-      z.object({ familyAccountId: z.string() }).parse(await write("PUT", `/v1/students/${input.studentId}/fees`, input)),
-    addDiscount: async (input) => ChargeAdjustment.parse(await write("POST", "/v1/discounts", input)),
-    applySuggestedDiscount: async (input) =>
-      ChargeAdjustment.parse(await write("POST", "/v1/discount-suggestions/apply", input)),
-    dismissSuggestedDiscount: async (input) => {
-      await write("POST", "/v1/discount-suggestions/dismiss", input);
+    setStudentFees: async (input, key) =>
+      z.object({ familyAccountId: z.string() }).parse(await write("PUT", `/v1/students/${input.studentId}/fees`, key, input)),
+    addDiscount: async (input, key) => ChargeAdjustment.parse(await write("POST", "/v1/discounts", key, input)),
+    applySuggestedDiscount: async (input, key) =>
+      ChargeAdjustment.parse(await write("POST", "/v1/discount-suggestions/apply", key, input)),
+    dismissSuggestedDiscount: async (input, key) => {
+      await write("POST", "/v1/discount-suggestions/dismiss", key, input);
     },
-    cancelCharge: async (id, input) => Charge.parse(await write("POST", `/v1/charges/${id}/cancel`, input)),
-    saveSchedule: async (input) => PaymentSchedule.parse(await write("PUT", "/v1/schedules", input)),
-    addOpeningBalance: async (input) => Charge.parse(await write("POST", "/v1/opening-balances", input)),
-    changePayer: async (studentId, input) => {
-      await write("POST", `/v1/students/${studentId}/payer-change`, input);
+    cancelCharge: async (id, input, key) => Charge.parse(await write("POST", `/v1/charges/${id}/cancel`, key, input)),
+    saveSchedule: async (input, key) => PaymentSchedule.parse(await write("PUT", "/v1/schedules", key, input)),
+    addOpeningBalance: async (input, key) => Charge.parse(await write("POST", "/v1/opening-balances", key, input)),
+    changePayer: async (studentId, input, key) => {
+      await write("POST", `/v1/students/${studentId}/payer-change`, key, input);
     },
-    applyWithdrawalWaiver: async (enrollmentId) => {
-      await write("POST", `/v1/enrollments/${enrollmentId}/withdrawal-waiver`);
+    applyWithdrawalWaiver: async (enrollmentId, key) => {
+      await write("POST", `/v1/enrollments/${enrollmentId}/withdrawal-waiver`, key);
     },
     listDiscountPresets: async () => z.array(DiscountPreset).parse(await request("/v1/discount-presets")),
     previewPriceListApply: async (p) =>
@@ -121,8 +122,8 @@ export const httpFinance = (request: Requester): Partial<FinanceRepository> => {
             query: { academicYearId: p.academicYearId, branchId: p.branchId },
           }),
         ),
-    applyPriceList: async (input) =>
-      z.object({ applied: z.number() }).parse(await write("POST", "/v1/price-list/apply", input)),
+    applyPriceList: async (input, key) =>
+      z.object({ applied: z.number() }).parse(await write("POST", "/v1/price-list/apply", key, input)),
   };
 };
 
@@ -135,7 +136,10 @@ const Settings = z.object({
 });
 
 export const httpFinanceSettings = (request: Requester): FinanceSettingsRepository => {
-  const write = sender(request);
+  // Setting a value twice gives the same value: a key per call is enough here.
+  const keyed = sender(request);
+  const write = (method: "POST" | "PUT", path: string, body?: unknown) =>
+    keyed(method, path, crypto.randomUUID(), body);
   return {
     get: async () => Settings.parse(await request("/v1/finance-settings")),
     getPriceList: async (academicYearId, branchId) =>

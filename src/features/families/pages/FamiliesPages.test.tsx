@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { createQueryClient } from "@/lib/queryClient";
-import { setActorProvider } from "@/services";
+import { services, setActorProvider } from "@/services";
+import { network } from "@/shared/errors";
 import { resetDb } from "@/mocks/db";
 import type { Seed } from "@/mocks/seed";
 import { useAppContext } from "@/stores/appContext";
@@ -67,6 +68,39 @@ describe("families pages", () => {
     const badges = await screen.findAllByText("متأخر");
     expect(badges.length).toBeGreaterThan(0);
     expect(screen.queryByText("مسدد")).not.toBeInTheDocument();
+  });
+
+  it("a retry of the open discount form sends the same key; a new opening sends another (02-api §6)", async () => {
+    const user = userEvent.setup();
+    // The answer to the first try is lost on the way back.
+    const add = vi.spyOn(services.finance, "addDiscount").mockRejectedValueOnce(network());
+    try {
+      show(`/families/${threeKids().id}`);
+      const submit = async (retry: boolean) => {
+        if (!retry) {
+          const open = () => screen.getByRole("button", { name: "إضافة خصم" });
+          await waitFor(() => expect(open()).toBeEnabled());
+          await user.click(open());
+        }
+        const sheet = await screen.findByRole("dialog");
+        if (!retry) {
+          await user.type(within(sheet).getByRole("textbox", { name: /مبلغ/ }), "10");
+          await user.type(within(sheet).getByRole("textbox", { name: /السبب/ }), "خصم استثنائي");
+        }
+        await user.click(within(sheet).getByRole("button", { name: "إضافة الخصم" }));
+      };
+      await submit(false);
+      await screen.findByText(network().message);
+      await submit(true);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await submit(false);
+      await waitFor(() => expect(add).toHaveBeenCalledTimes(3));
+      const keys = add.mock.calls.map((x) => x[1]);
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+    } finally {
+      add.mockRestore();
+    }
   });
 
   it("shows the payer's figures, children, payment dates and one «استلام دفعة» button", async () => {

@@ -70,7 +70,9 @@ export function useTransferStudent() {
       studentId: Id;
       academicYearId: Id;
       input: TransferStudentInput;
-    }) => services.enrollments.transfer(v.studentId, v.academicYearId, v.input),
+      key: Id;
+    }) =>
+      services.enrollments.transfer(v.studentId, v.academicYearId, v.input, v.key),
     onSuccess: () => invalidate(),
   });
 }
@@ -82,7 +84,9 @@ export function useWithdrawStudent() {
       studentId: Id;
       academicYearId: Id;
       input: WithdrawStudentInput;
-    }) => services.enrollments.withdraw(v.studentId, v.academicYearId, v.input),
+      key: Id;
+    }) =>
+      services.enrollments.withdraw(v.studentId, v.academicYearId, v.input, v.key),
     onSuccess: () => invalidate(),
   });
 }
@@ -90,8 +94,8 @@ export function useWithdrawStudent() {
 export function useReenrollStudent() {
   const invalidate = useInvalidateLifecycle();
   return useMutation({
-    mutationFn: (v: { studentId: Id; input: ReenrollStudentInput }) =>
-      services.enrollments.reenroll(v.studentId, v.input),
+    mutationFn: (v: { studentId: Id; input: ReenrollStudentInput; key: Id }) =>
+      services.enrollments.reenroll(v.studentId, v.input, v.key),
     onSuccess: () => invalidate(),
   });
 }

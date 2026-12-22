@@ -401,7 +401,7 @@ describe("a closed day takes no cash", () => {
         c.reopenedAt === null,
     )?.summary;
     expect(frozen).toBeDefined();
-    await svc.finance.cancelPayment(old.id, { reason: "إيصال مكرر" });
+    await svc.finance.cancelPayment(old.id, { reason: "إيصال مكرر" }, crypto.randomUUID());
     const back = db.cashMovements.filter(
       (m) => m.sourceId === old.id && m.kind === "payment_reversal",
     );
@@ -486,7 +486,7 @@ describe("cancelling the receipt of a closed day (payments:cancel_closed)", () =
     expect(view.can.cancel).toBe(true);
     expect(view.can.cancelClosed).toBe(false);
     expect(
-      (await rejection(svc.finance.cancelPayment(old.id, { reason: "خطأ" })))
+      (await rejection(svc.finance.cancelPayment(old.id, { reason: "خطأ" }, crypto.randomUUID())))
         .code,
     ).toBe("forbidden");
     expect(db.payments.find((p) => p.id === old.id)?.status).toBe("approved");
@@ -494,14 +494,14 @@ describe("cancelling the receipt of a closed day (payments:cancel_closed)", () =
     as("accountant");
     const ok = await svc.finance.getReceipt(old.id);
     expect(ok.can.cancelClosed).toBe(true);
-    await svc.finance.cancelPayment(old.id, { reason: "إيصال مكرر" });
+    await svc.finance.cancelPayment(old.id, { reason: "إيصال مكرر" }, crypto.randomUUID());
     expect(db.payments.find((p) => p.id === old.id)?.status).toBe("cancelled");
   });
 
   it("a receipt of the open day is still cancelled with payments:cancel alone", async () => {
     const p = await svc.finance.createPayment(cashPayment());
     expect((await svc.finance.getReceipt(p.id)).dayClosed).toBe(false);
-    await svc.finance.cancelPayment(p.id, { reason: "خطأ في المبلغ" });
+    await svc.finance.cancelPayment(p.id, { reason: "خطأ في المبلغ" }, crypto.randomUUID());
     expect(db.payments.find((x) => x.id === p.id)?.status).toBe("cancelled");
   });
 
@@ -516,13 +516,13 @@ describe("cancelling the receipt of a closed day (payments:cancel_closed)", () =
     });
     expect((await svc.finance.getReceipt(p.id)).dayClosed).toBe(true);
     expect(
-      (await rejection(svc.finance.cancelPayment(p.id, { reason: "خطأ" })))
+      (await rejection(svc.finance.cancelPayment(p.id, { reason: "خطأ" }, crypto.randomUUID())))
         .code,
     ).toBe("forbidden");
     as("owner");
     // Today is closed, so even the owner must reopen it before cash moves.
     expect(
-      (await rejection(svc.finance.cancelPayment(p.id, { reason: "خطأ" })))
+      (await rejection(svc.finance.cancelPayment(p.id, { reason: "خطأ" }, crypto.randomUUID())))
         .message,
     ).toBe(TODAY_CLOSED_MESSAGE);
   });

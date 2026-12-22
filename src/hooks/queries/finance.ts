@@ -221,42 +221,52 @@ const moneyMutation = <T, R>(fn: (input: T) => Promise<R>) =>
     });
   };
 
-export const useSetStudentFees = moneyMutation((input: StudentFeesInput) =>
-  services.finance.setStudentFees(input),
+/** A change and the key its form made when it opened (`useFormKey`). */
+type Keyed<T> = T & { key: Id };
+
+export const useSetStudentFees = moneyMutation(
+  ({ input, key }: Keyed<{ input: StudentFeesInput }>) =>
+    services.finance.setStudentFees(input, key),
 );
-export const useAddDiscount = moneyMutation((input: AddDiscountInput) =>
-  services.finance.addDiscount(input),
+export const useAddDiscount = moneyMutation(
+  ({ input, key }: Keyed<{ input: AddDiscountInput }>) =>
+    services.finance.addDiscount(input, key),
 );
 export const useApplySuggestedDiscount = moneyMutation(
-  (input: DiscountSuggestionInput) =>
-    services.finance.applySuggestedDiscount(input),
+  ({ input, key }: Keyed<{ input: DiscountSuggestionInput }>) =>
+    services.finance.applySuggestedDiscount(input, key),
 );
 export const useDismissSuggestedDiscount = moneyMutation(
-  (input: DiscountSuggestionInput) =>
-    services.finance.dismissSuggestedDiscount(input),
+  ({ input, key }: Keyed<{ input: DiscountSuggestionInput }>) =>
+    services.finance.dismissSuggestedDiscount(input, key),
 );
 export const useCancelCharge = moneyMutation(
-  ({ id, input }: { id: Id; input: CancelChargeInput }) =>
-    services.finance.cancelCharge(id, input),
+  ({ id, input, key }: Keyed<{ id: Id; input: CancelChargeInput }>) =>
+    services.finance.cancelCharge(id, input, key),
 );
-export const useSaveSchedule = moneyMutation((input: SaveScheduleInput) =>
-  services.finance.saveSchedule(input),
+export const useSaveSchedule = moneyMutation(
+  ({ input, key }: Keyed<{ input: SaveScheduleInput }>) =>
+    services.finance.saveSchedule(input, key),
 );
 export const useAddOpeningBalance = moneyMutation(
-  (input: OpeningBalanceInput) => services.finance.addOpeningBalance(input),
+  ({ input, key }: Keyed<{ input: OpeningBalanceInput }>) =>
+    services.finance.addOpeningBalance(input, key),
 );
 export const useChangePayer = moneyMutation(
-  ({ studentId, input }: { studentId: Id; input: ChangePayerInput }) =>
-    services.finance.changePayer(studentId, input),
+  ({ studentId, input, key }: Keyed<{ studentId: Id; input: ChangePayerInput }>) =>
+    services.finance.changePayer(studentId, input, key),
 );
-export const useApplyWithdrawalWaiver = moneyMutation((enrollmentId: Id) =>
-  services.finance.applyWithdrawalWaiver(enrollmentId),
+export const useApplyWithdrawalWaiver = moneyMutation(
+  ({ enrollmentId, key }: Keyed<{ enrollmentId: Id }>) =>
+    services.finance.applyWithdrawalWaiver(enrollmentId, key),
 );
-export const useApplyPriceList = moneyMutation((input: ApplyPriceListInput) =>
-  services.finance.applyPriceList(input),
+export const useApplyPriceList = moneyMutation(
+  ({ input, key }: Keyed<{ input: ApplyPriceListInput }>) =>
+    services.finance.applyPriceList(input, key),
 );
-export const useRecordReminder = moneyMutation((familyAccountId: Id) =>
-  services.finance.recordReminder(familyAccountId),
+export const useRecordReminder = moneyMutation(
+  ({ familyAccountId, key }: Keyed<{ familyAccountId: Id }>) =>
+    services.finance.recordReminder(familyAccountId, key),
 );
 
 export function usePayments(params: Omit<PaymentListParams, "branchId"> = {}) {
@@ -277,16 +287,16 @@ export function usePayments(params: Omit<PaymentListParams, "branchId"> = {}) {
 export const useCreatePayment = moneyMutation((input: CreatePaymentInput) =>
   services.finance.createPayment(input),
 );
-export const useApprovePayment = moneyMutation((id: Id) =>
-  services.finance.approvePayment(id),
+export const useApprovePayment = moneyMutation(({ id, key }: Keyed<{ id: Id }>) =>
+  services.finance.approvePayment(id, key),
 );
 export const useCancelPayment = moneyMutation(
-  ({ id, input }: { id: Id; input: CancelPaymentInput }) =>
-    services.finance.cancelPayment(id, input),
+  ({ id, input, key }: Keyed<{ id: Id; input: CancelPaymentInput }>) =>
+    services.finance.cancelPayment(id, input, key),
 );
 export const useRefundPayment = moneyMutation(
-  ({ id, input }: { id: Id; input: RefundPaymentInput }) =>
-    services.finance.refundPayment(id, input),
+  ({ id, input, key }: Keyed<{ id: Id; input: RefundPaymentInput }>) =>
+    services.finance.refundPayment(id, input, key),
 );
 
 /** The «استلام دفعة» sheet's figures for a payer in the selected branch. */

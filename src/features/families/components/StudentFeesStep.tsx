@@ -7,6 +7,7 @@ import { QueryState } from "@/components/ui/query-state";
 import { SheetPanel } from "@/components/ui/sheet";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useSetStudentFees, useStudentFeesDraft } from "@/hooks/queries";
+import { useFormKey } from "@/hooks/useFormKey";
 import type { Id, StudentFeesDraft } from "@/shared/schemas";
 import { useStudentFeesForm } from "../hooks/useStudentFeesForm";
 import { StudentFeesFields } from "./StudentFeesForm";
@@ -31,6 +32,7 @@ function Loaded({
   const formId = useId();
   const { form, toInput } = useStudentFeesForm(draft);
   const save = useSetStudentFees();
+  const key = useFormKey();
   return (
     <FormProvider {...form}>
       <SheetPanel
@@ -56,7 +58,7 @@ function Loaded({
           form={form}
           trackUnsaved={false}
           onSubmit={async (v) => {
-            await save.mutateAsync(toInput(v));
+            await save.mutateAsync({ input: toInput(v), key });
             toast.success("تم حفظ الرسوم");
             form.reset(v);
             onDone();

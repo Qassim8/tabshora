@@ -169,7 +169,7 @@ function CollectionRow({
       return;
     }
     opened.opener = null;
-    record.mutate(r.familyAccountId, {
+    record.mutate({ familyAccountId: r.familyAccountId, key: crypto.randomUUID() }, {
       onError: () =>
         toast.error("فُتح واتساب لكن تعذّر تسجيل التذكير. حاول مرة أخرى."),
     });

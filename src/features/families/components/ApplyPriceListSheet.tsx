@@ -10,6 +10,7 @@ import { SheetPanel } from "@/components/ui/sheet";
 import { EmptyState } from "@/components/ui/states";
 import { WriteButton } from "@/components/ui/write-button";
 import { useApplyPriceList, usePriceListApplyPreview } from "@/hooks/queries";
+import { useFormKey } from "@/hooks/useFormKey";
 import { money } from "@/shared/money";
 import type { Id, PriceListApplyRow } from "@/shared/schemas";
 import { useAppContext } from "@/stores/appContext";
@@ -48,6 +49,7 @@ export function ApplyPriceListSheet({
   const chosen = picked ?? new Set(ready.map((r) => r.studentId));
   const [confirming, setConfirming] = useState(false);
   const apply = useApplyPriceList();
+  const key = useFormKey();
   const selected = ready.filter((r) => chosen.has(r.studentId));
   const allChosen = selected.length === ready.length && ready.length > 0;
   const setChosen = (next: Set<Id>) => setPicked(next);
@@ -220,8 +222,11 @@ export function ApplyPriceListSheet({
           if (!academicYearId) return;
           try {
             const { applied } = await apply.mutateAsync({
-              academicYearId,
-              studentIds: selected.map((r) => r.studentId),
+              key,
+              input: {
+                academicYearId,
+                studentIds: selected.map((r) => r.studentId),
+              },
             });
             toast.success(`طُبّقت أسعار الصفوف على الطلاب: ${applied}`);
             setConfirming(false);

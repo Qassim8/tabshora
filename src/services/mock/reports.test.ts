@@ -103,7 +103,7 @@ describe("collected against due", () => {
     const before = (await rydRow()).row.collectedMinor;
     const p = await svc.finance.createPayment(cashPayment(12_345));
     expect((await rydRow()).row.collectedMinor).toBe(before + 12_345);
-    await svc.finance.cancelPayment(p.id, { reason: "خطأ في المبلغ" });
+    await svc.finance.cancelPayment(p.id, { reason: "خطأ في المبلغ" }, crypto.randomUUID());
     expect((await rydRow()).row.collectedMinor).toBe(before);
   });
 
@@ -244,7 +244,7 @@ describe("discounts report", () => {
       percent: 10,
       presetId: null,
       reason: "ظرف خاص بالأسرة",
-    });
+    }, crypto.randomUUID());
     as("owner");
     const r = await svc.reports.discounts({ branchId: null, userId: null, ...range() });
     const row = r.rows.find((x) => x.reason === "ظرف خاص بالأسرة");
@@ -300,9 +300,9 @@ describe("oversight report", () => {
         db.paymentLines.some((l) => l.paymentId === p.id && l.method === "cash"),
     );
     if (!old) throw new Error("no old receipt");
-    await svc.finance.cancelPayment(old.id, { reason: "إيصال مكرر" });
+    await svc.finance.cancelPayment(old.id, { reason: "إيصال مكرر" }, crypto.randomUUID());
     const fresh = await svc.finance.createPayment(cashPayment(1_000));
-    await svc.finance.cancelPayment(fresh.id, { reason: "خطأ في المبلغ" });
+    await svc.finance.cancelPayment(fresh.id, { reason: "خطأ في المبلغ" }, crypto.randomUUID());
 
     const r = await svc.reports.oversight({ branchId: ryd(), userId: null, ...range() });
     const closedOne = r.events.find((e) => e.link.paymentId === old.id);
@@ -324,7 +324,7 @@ describe("oversight report", () => {
   it("filters by person and by period", async () => {
     as("financeAffairs");
     const p = await svc.finance.createPayment(cashPayment(1_000));
-    await svc.finance.cancelPayment(p.id, { reason: "خطأ في المبلغ" });
+    await svc.finance.cancelPayment(p.id, { reason: "خطأ في المبلغ" }, crypto.randomUUID());
     as("owner");
     const mine = await svc.reports.oversight({
       branchId: null,

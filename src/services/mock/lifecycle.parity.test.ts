@@ -94,9 +94,9 @@ describe.each(parityTargets)("transfer, withdrawal and re-enrollment (%s)", (kin
   const preview = (studentId: Id, kindOf: "transfer" | "withdraw", targetBranchId: Id | null = null) =>
     svc().enrollments.previewSettlement({ studentId, academicYearId: year(), kind: kindOf, date: SEED_TODAY, targetBranchId });
   const transfer = (studentId: Id, toSectionId: Id, over: { date?: string; reason?: string } = {}) =>
-    svc().enrollments.transfer(studentId, year(), { toSectionId, date: SEED_TODAY, reason: "طلب ولي الأمر", ...over });
+    svc().enrollments.transfer(studentId, year(), { toSectionId, date: SEED_TODAY, reason: "طلب ولي الأمر", ...over }, crypto.randomUUID());
   const withdraw = (studentId: Id) =>
-    svc().enrollments.withdraw(studentId, year(), { date: SEED_TODAY, reasonCode: "relocation", reasonText: "" });
+    svc().enrollments.withdraw(studentId, year(), { date: SEED_TODAY, reasonCode: "relocation", reasonText: "" }, crypto.randomUUID());
 
   describe("transfer", () => {
     it("keeps the previous enrollment's history (§19) and opens a new one", async () => {
@@ -264,10 +264,10 @@ describe.each(parityTargets)("transfer, withdrawal and re-enrollment (%s)", (kin
       const share = p.shares.reduce((s, x) => s + x.remainingMinor, 0);
       await withdraw(id);
       expect(await childRemaining(enr.id)).toBe(share);
-      expect(await codeOf(svc().finance.applyWithdrawalWaiver(enr.id))).toBe("forbidden");
+      expect(await codeOf(svc().finance.applyWithdrawalWaiver(enr.id, crypto.randomUUID()))).toBe("forbidden");
 
       await h.as("accountant");
-      await svc().finance.applyWithdrawalWaiver(enr.id);
+      await svc().finance.applyWithdrawalWaiver(enr.id, crypto.randomUUID());
       expect(await childRemaining(enr.id)).toBe(0);
     });
 
@@ -306,7 +306,7 @@ describe.each(parityTargets)("transfer, withdrawal and re-enrollment (%s)", (kin
       const old = (await enrollmentsOf(id)).find((e) => e.academicYearId === year());
       if (!old) throw new Error("no enrollment");
       const section = await targetFor(id, old.branchId);
-      const opened = await svc().enrollments.reenroll(id, { sectionId: section.id, startDate: SEED_TODAY });
+      const opened = await svc().enrollments.reenroll(id, { sectionId: section.id, startDate: SEED_TODAY }, crypto.randomUUID());
       expect(opened.id).not.toBe(old.id);
       expect(opened.status).toBe("active");
       expect((await enrollmentsOf(id)).find((e) => e.id === old.id)?.status).toBe("withdrawn");
@@ -318,11 +318,11 @@ describe.each(parityTargets)("transfer, withdrawal and re-enrollment (%s)", (kin
       await start();
       const active = seed().scenarios.overdueStudent;
       const enr = await mustOpen(active);
-      expect(await codeOf(svc().enrollments.reenroll(active, { sectionId: enr.sectionId, startDate: SEED_TODAY }))).toBe("conflict");
+      expect(await codeOf(svc().enrollments.reenroll(active, { sectionId: enr.sectionId, startDate: SEED_TODAY }, crypto.randomUUID()))).toBe("conflict");
       const id = seed().scenarios.withdrawnStudent;
       const old = (await enrollmentsOf(id)).find((e) => e.academicYearId === year());
       if (!old?.endDate) throw new Error("no withdrawal");
-      expect(await codeOf(svc().enrollments.reenroll(id, { sectionId: old.sectionId, startDate: old.endDate }))).toBe("validation");
+      expect(await codeOf(svc().enrollments.reenroll(id, { sectionId: old.sectionId, startDate: old.endDate }, crypto.randomUUID()))).toBe("validation");
     });
   });
 });

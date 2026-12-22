@@ -89,6 +89,11 @@ function FamilyView({ family }: { family: FamilyDetail }) {
   const [cancelling, setCancelling] = useState<ChargeView | null>(null);
   const [openingOpen, setOpeningOpen] = useState(false);
   const [editingGuardian, setEditingGuardian] = useState(false);
+  const [cancelKey, setCancelKey] = useState("");
+  const startCancel = (v: ChargeView) => {
+    setCancelKey(crypto.randomUUID());
+    setCancelling(v);
+  };
   const cancel = useCancelCharge();
   const saveSchedule = useSaveSchedule();
   const canAddChild = usePermission("create", "students");
@@ -99,7 +104,7 @@ function FamilyView({ family }: { family: FamilyDetail }) {
   const onDiscount = can.grantDiscount
     ? (v: ChargeView) => setDiscountFor(v.charge.id)
     : undefined;
-  const onCancel = can.cancelCharge ? setCancelling : undefined;
+  const onCancel = can.cancelCharge ? startCancel : undefined;
 
   return (
     <div className="grid min-w-0 gap-6">
@@ -184,12 +189,15 @@ function FamilyView({ family }: { family: FamilyDetail }) {
               today={family.asOf}
               canEdit={can.editSchedule}
               payerName={payer}
-              onChange={async (lines) => {
+              onChange={async (lines, key) => {
                 await saveSchedule.mutateAsync({
-                  familyAccountId: family.account.id,
-                  academicYearId: family.academicYearId,
-                  currency: s.currency,
-                  lines,
+                  key,
+                  input: {
+                    familyAccountId: family.account.id,
+                    academicYearId: family.academicYearId,
+                    currency: s.currency,
+                    lines,
+                  },
                 });
                 toast.success("حُفظت مواعيد الدفع");
               }}
@@ -417,6 +425,7 @@ function FamilyView({ family }: { family: FamilyDetail }) {
             await cancel.mutateAsync({
               id: cancelling.charge.id,
               input: { reason },
+              key: cancelKey,
             });
           } catch (e) {
             toast.error("لم تُلغَ الرسوم", {

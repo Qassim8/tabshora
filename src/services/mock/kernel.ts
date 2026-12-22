@@ -38,6 +38,8 @@ export type MockOptions = {
   random?: () => number;
 };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export type Actor = { user: User; grants: Grant[] };
 
 export function createKernel(opts: MockOptions) {
@@ -75,6 +77,30 @@ export function createKernel(opts: MockOptions) {
         e instanceof Error ? e.message : "خطأ غير متوقع",
       );
     }
+  }
+
+  const answered = new Map<string, { route: string; body: string; result: unknown }>();
+
+  /**
+   * A write under the form's key, like the server's `runIdempotent`: a repeat
+   * gets the first answer without running again; a failed one leaves no key.
+   */
+  function write<T>(route: string, key: Id, body: unknown, fn: () => T): Promise<T> {
+    return run(() => {
+      if (!UUID.test(key))
+        throw new AppError("validation", "أعد المحاولة من النموذج؛ ينقص الطلب مفتاح منع التكرار");
+      const id = `${actor().user.id}|${key.toLowerCase()}`;
+      const text = JSON.stringify(body) ?? "null";
+      const before = answered.get(id);
+      if (before) {
+        if (before.route !== route || before.body !== text)
+          throw new AppError("conflict", "مفتاح منع التكرار مستخدم لطلب آخر");
+        return before.result as T;
+      }
+      const result = fn();
+      answered.set(id, { route, body: text, result: structuredClone(result) });
+      return result;
+    });
   }
 
   function actor(): Actor {
@@ -171,6 +197,7 @@ export function createKernel(opts: MockOptions) {
   return {
     db: opts.getDb,
     run,
+    write,
     actor,
     require,
     requireRow,

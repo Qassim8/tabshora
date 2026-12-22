@@ -485,8 +485,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
         return { today: asOf, from, to, rows: sortMonthRows(rows) };
       }),
 
-    recordReminder: (familyAccountId) =>
-      k.run(() => {
+    recordReminder: (familyAccountId, key) =>
+      k.write("recordReminder", key, { familyAccountId }, () => {
         const family = reachableFamily(familyAccountId);
         const db = k.db();
         const branchId = [...familyBranches(db, family)][0] ?? null;
@@ -775,8 +775,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
         });
       }),
 
-    setStudentFees: (input) =>
-      k.run(() => {
+    setStudentFees: (input, key) =>
+      k.write("setStudentFees", key, input, () => {
         const enr = k.db().enrollments.find((e) => e.id === input.enrollmentId);
         if (!enr) throw notFound("تسجيل الطالب");
         k.require("update", "fees", { branchId: enr.branchId });
@@ -786,15 +786,15 @@ export function mockFinance(k: Kernel): FinanceRepository {
         return { familyAccountId };
       }),
 
-    addDiscount: (input) =>
-      k.run(() => {
+    addDiscount: (input, key) =>
+      k.write("addDiscount", key, input, () => {
         const { branchId } = chargeOrThrow(k.db(), input.chargeId);
         k.require("update", "fees", { branchId });
         return k.transaction(() => addDiscount(k.opContext(branchId), input));
       }),
 
-    applySuggestedDiscount: (input) =>
-      k.run(() => {
+    applySuggestedDiscount: (input, key) =>
+      k.write("applySuggestedDiscount", key, input, () => {
         const { branchId } = alertTargetCharge(k.db(), input);
         k.require("update", "fees", { branchId });
         return k.transaction(() =>
@@ -802,8 +802,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
         );
       }),
 
-    dismissSuggestedDiscount: (input) =>
-      k.run(() => {
+    dismissSuggestedDiscount: (input, key) =>
+      k.write("dismissSuggestedDiscount", key, input, () => {
         const { branchId } = alertTargetCharge(k.db(), input);
         k.require("update", "fees", { branchId });
         k.transaction(() =>
@@ -811,8 +811,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
         );
       }),
 
-    cancelCharge: (id, input) =>
-      k.run(() => {
+    cancelCharge: (id, input, key) =>
+      k.write("cancelCharge", key, { id, input }, () => {
         const { branchId } = chargeOrThrow(k.db(), id);
         k.require("cancel", "fees", { branchId });
         return k.transaction(() =>
@@ -820,14 +820,14 @@ export function mockFinance(k: Kernel): FinanceRepository {
         );
       }),
 
-    saveSchedule: (input) =>
-      k.run(() => {
+    saveSchedule: (input, key) =>
+      k.write("saveSchedule", key, input, () => {
         reachableFamily(input.familyAccountId, "update");
         return k.transaction(() => saveSchedule(k.opContext(null), input));
       }),
 
-    addOpeningBalance: (input) =>
-      k.run(() => {
+    addOpeningBalance: (input, key) =>
+      k.write("addOpeningBalance", key, input, () => {
         k.require("update", "fees", { branchId: input.branchId });
         reachableFamily(input.familyAccountId, "update");
         const db = k.db();
@@ -840,8 +840,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
         );
       }),
 
-    changePayer: (studentId, input) =>
-      k.run(() => {
+    changePayer: (studentId, input, key) =>
+      k.write("changePayer", key, { studentId, input }, () => {
         const db = k.db();
         const branchId = currentEnrollmentBranch(db, studentId);
         const target = { branchId: branchId ?? undefined };
@@ -853,8 +853,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
         );
       }),
 
-    applyWithdrawalWaiver: (enrollmentId) =>
-      k.run(() => {
+    applyWithdrawalWaiver: (enrollmentId, key) =>
+      k.write("applyWithdrawalWaiver", key, { enrollmentId }, () => {
         const db = k.db();
         const enr = db.enrollments.find((e) => e.id === enrollmentId);
         if (!enr) throw notFound("تسجيل الطالب");
@@ -905,8 +905,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
         return priceListApplyRows(db, academicYearId, ids);
       }),
 
-    applyPriceList: (input) =>
-      k.run(() => {
+    applyPriceList: (input, key) =>
+      k.write("applyPriceList", key, input, () => {
         const f = k.access("update", "fees");
         const db = k.db();
         const ids = new Set(
@@ -1126,7 +1126,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
       }),
 
     createPayment: (input) =>
-      k.run(() => {
+      k.write("createPayment", input.idempotencyKey, input, () => {
         const box = k.db().cashboxes.find((c) => c.id === input.cashboxId);
         if (!box) throw notFound("الصندوق");
         k.require("create", "payments", { branchId: box.branchId });
@@ -1145,15 +1145,15 @@ export function mockFinance(k: Kernel): FinanceRepository {
         );
       }),
 
-    approvePayment: (id) =>
-      k.run(() => {
+    approvePayment: (id, key) =>
+      k.write("approvePayment", key, { id }, () => {
         const { branchId } = paymentOrThrow(id);
         k.require("approve", "payments", { branchId });
         return k.transaction(() => approvePayment(k.opContext(branchId), id));
       }),
 
-    cancelPayment: (id, input) =>
-      k.run(() => {
+    cancelPayment: (id, input, key) =>
+      k.write("cancelPayment", key, { id, input }, () => {
         const payment = paymentOrThrow(id);
         const { branchId } = payment;
         k.require("cancel", "payments", { branchId });
@@ -1165,8 +1165,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
         );
       }),
 
-    refundPayment: (id, input) =>
-      k.run(() => {
+    refundPayment: (id, input, key) =>
+      k.write("refundPayment", key, { id, input }, () => {
         const { branchId } = paymentOrThrow(id);
         k.require("refund", "payments", { branchId });
         return k.transaction(() =>
