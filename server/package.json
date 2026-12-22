@@ -15,7 +15,8 @@
     "test": "vitest run",
     "migrate": "dbmate --migrations-dir ./migrations --no-dump-schema",
     "codegen": "tsx scripts/codegen.ts",
-    "admin": "tsx --env-file=.env src/cli/main.ts"
+    "admin": "tsx --env-file=.env src/cli/main.ts",
+    "load-seed": "tsx --env-file-if-exists=.env --tsconfig tsconfig.parity.json scripts/load-seed.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

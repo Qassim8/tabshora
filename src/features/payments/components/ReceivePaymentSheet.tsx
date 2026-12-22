@@ -150,7 +150,14 @@ export function ReceivePaymentSheet({
       afterRegistration={afterRegistration}
     />
   ) : (
-    <SheetPanel open onOpenChange={onOpenChange} title={title} size="lg">
+    <SheetPanel
+      open
+      onOpenChange={onOpenChange}
+      title={title}
+      size="lg"
+      // The registration is saved: the user goes on even when this cannot load.
+      footer={afterRegistration && draft.isError ? <CancelButton label="لاحقاً" /> : undefined}
+    >
       <QueryState
         query={draft}
         loading={

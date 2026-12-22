@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { createQueryClient } from "@/lib/queryClient";
-import { setActorProvider } from "@/services";
+import { services, setActorProvider } from "@/services";
+import { AppError } from "@/shared/errors";
 import { resetDb } from "@/mocks/db";
 import type { Seed } from "@/mocks/seed";
 import { useAppContext } from "@/stores/appContext";
@@ -194,5 +195,33 @@ describe("<ReceivePaymentSheet>", () => {
     render(view(seed.scenarios.families.paid));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false), { timeout: 4000 });
   });
-});
 
+  it("right after registration: «لاحقاً» goes on even when the payment data cannot load", async () => {
+    const user = userEvent.setup();
+    const failing = vi
+      .spyOn(services.finance, "getPaymentDraft")
+      .mockRejectedValue(new AppError("network", "تعذّر الاتصال"));
+    useAppContext.setState({
+      currentUserId: seed.users.financeAffairs,
+      branch: seed.scenarios.branches.riyadh,
+      academicYearId: seed.scenarios.currentYear,
+    });
+    const onOpenChange = vi.fn();
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <UiProviders>
+          <MemoryRouter>
+            <ReceivePaymentSheet
+              familyAccountId={seed.scenarios.families.threeKids}
+              afterRegistration
+              onOpenChange={onOpenChange}
+            />
+          </MemoryRouter>
+        </UiProviders>
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "لاحقاً" }, { timeout: 15000 }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    failing.mockRestore();
+  }, 30000);
+});
