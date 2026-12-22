@@ -27,6 +27,7 @@ import { conflict, forbidden, notFound, validation } from "@/shared/errors";
 import {
   balanceOfCharge,
   comingDates,
+  currentFeeCharge,
   familyAccountSummary,
   familyNetPaid as familyNetPaidOf,
   netOfCharge,
@@ -605,14 +606,17 @@ const activeFeeCharge = (
   academicYearId: Id,
   currency: CurrencyCode,
 ) =>
-  db.charges.find(
-    (c) =>
-      c.studentId === studentId &&
-      c.feeItemId === feeItemId &&
-      c.academicYearId === academicYearId &&
-      c.currency === currency &&
-      c.kind === "fee" &&
-      c.lifecycle === "active",
+  currentFeeCharge(
+    db.charges.filter(
+      (c) =>
+        c.studentId === studentId &&
+        c.feeItemId === feeItemId &&
+        c.academicYearId === academicYearId &&
+        c.currency === currency &&
+        c.kind === "fee" &&
+        c.lifecycle === "active",
+    ),
+    familyOfStudent(db, studentId)?.id ?? null,
   );
 
 export type FeesResult = { familyAccountId: Id; chargeIds: Id[] };

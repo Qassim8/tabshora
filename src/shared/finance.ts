@@ -115,6 +115,22 @@ export function yearNetPaid(
 /* ---------- one charge ---------- */
 
 /** Gross + adjustments (discounts negative, late fees positive); 0 when cancelled. */
+/**
+ * The charge the fees step edits, among the active ones of one student, fee
+ * type, year and currency: the newest one of the current payer's family, else
+ * the newest of any (after a payer change the former family keeps its paid part).
+ */
+export function currentFeeCharge<T extends { familyAccountId: string; createdAt: string }>(
+  matches: readonly T[],
+  familyId: string | null,
+): T | undefined {
+  return [...matches].sort(
+    (a, b) =>
+      Number(b.familyAccountId === familyId) - Number(a.familyAccountId === familyId) ||
+      b.createdAt.localeCompare(a.createdAt),
+  )[0];
+}
+
 export function netOfCharge(
   charge: ChargeLike,
   adjustments: readonly AdjustmentLike[],

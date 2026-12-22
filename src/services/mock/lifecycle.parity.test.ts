@@ -255,7 +255,7 @@ describe.each(parityTargets)("transfer, withdrawal and re-enrollment (%s)", (kin
       expect(waivers.every((a) => a.reason === "إعفاء عند الانسحاب")).toBe(true);
     });
 
-    later("B2-4", "waive_unpaid without fees:cancel: no waiver now, the accountant applies it", async () => {
+    it("waive_unpaid without fees:cancel: no waiver now, the accountant applies it", async () => {
       await start();
       await h.arrange.financePolicy({ withdrawalPolicy: "waive_unpaid" });
       await h.as("branchManager");

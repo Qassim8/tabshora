@@ -1,23 +1,19 @@
 import type {
-  DiscountAlert,
   FamilyFilter,
   IsoDate,
   Charge,
   ChargeView,
-  CurrencyCode,
   FamilyAccount,
   FamilyChild,
   FamilyDetail,
   FamilyListItem,
   FamilyLogEntry,
-  FamilySchedule,
   Id,
   MonthCollection,
   MonthCollectionRow,
   PaymentDraft,
   PaymentListItem,
   ReceiptView,
-  ShareSummary,
   StudentAccount,
   StudentFeesDraft,
   FamilyFeesDraft,
@@ -27,22 +23,24 @@ import { offeredMethods } from "@/shared/bankak";
 import { monthBounds, monthDue, monthRow, sortMonthRows } from "@/shared/monthCollection";
 import { writeAudit } from "@/mocks/ops/audit";
 import { allows, can, type AccessFilter } from "@/shared/permissions";
-import { matchesNameSearch, matchesSearch } from "@/shared/text";
-import { looksLikePhone, phoneMatchesQuery } from "@/shared/phone";
+import { matchesSearch } from "@/shared/text";
 import { withoutGuardianIdentity } from "@/shared/identity";
 import { isModuleEnabled } from "@/shared/modules";
-import {
-  balanceOfCharge,
-  chargeStatus,
-  familyStanding,
-  netOfCharge,
-  paidOnCharge,
-  scheduleStatus,
-  siblingOrder,
-  suggestDiscounts,
-} from "@/shared/finance";
+import { familyStanding, scheduleStatus } from "@/shared/finance";
 import { money } from "@/shared/money";
-import { adjustmentKindLabels, guardianRelationLabels } from "@/shared/labels";
+import {
+  byChargeOrder,
+  chargeView,
+  discountAlertViews,
+  familyLog,
+  familySchedules,
+  familySearch,
+  feesDraft,
+  matchesFamilyFilter,
+  NEW_STUDENT_ID,
+  newStudentRank,
+  sharesOf,
+} from "@/shared/familyReadModels";
 import {
   approvePayment,
   cancelPayment,
@@ -112,54 +110,22 @@ import { byNumber, byText, page, type Kernel } from "./kernel";
 
 /* ---------- read-model builders ---------- */
 
-function discountAlertViews(
-  db: MockDb,
-  alerts: { studentId: Id; presetId: Id; order: number }[],
-): DiscountAlert[] {
-  return alerts.map((a) => ({
-    ...a,
-    studentName: db.students.find((s) => s.id === a.studentId)?.fullName ?? "",
-    presetName: db.discountPresets.find((p) => p.id === a.presetId)?.name ?? "",
-  }));
-}
+const alertViews = (db: MockDb, alerts: { studentId: Id; presetId: Id; order: number }[]) =>
+  discountAlertViews(
+    alerts,
+    (id) => db.students.find((s) => s.id === id)?.fullName ?? "",
+    (id) => db.discountPresets.find((p) => p.id === id)?.name ?? "",
+  );
 
-function chargeView(db: MockDb, charge: Charge): ChargeView {
+function viewOf(db: MockDb, charge: Charge): ChargeView {
   const { adjustments, allocations } = ledgerOf(db, charge.familyAccountId);
-  return {
+  return chargeView(
     charge,
-    adjustments: adjustments.filter((a) => a.chargeId === charge.id),
-    status: chargeStatus(charge, adjustments, allocations),
-    netMinor: netOfCharge(charge, adjustments),
-    paidMinor: paidOnCharge(charge, allocations),
-    remainingMinor:
-      charge.lifecycle === "cancelled"
-        ? 0
-        : balanceOfCharge(charge, adjustments, allocations),
-    feeItemName:
-      db.feeItems.find((f) => f.id === charge.feeItemId)?.name ?? null,
-  };
+    adjustments,
+    allocations,
+    db.feeItems.find((f) => f.id === charge.feeItemId)?.name ?? null,
+  );
 }
-
-function sharesOf(views: readonly ChargeView[]): ShareSummary[] {
-  const by = new Map<CurrencyCode, ShareSummary>();
-  for (const v of views) {
-    if (v.charge.lifecycle === "cancelled") continue;
-    const s = by.get(v.charge.currency) ?? {
-      currency: v.charge.currency,
-      netMinor: 0,
-      paidMinor: 0,
-      remainingMinor: 0,
-    };
-    s.netMinor += v.netMinor;
-    s.paidMinor += v.paidMinor;
-    s.remainingMinor += v.remainingMinor;
-    by.set(v.charge.currency, s);
-  }
-  return [...by.values()].sort((a, b) => a.currency.localeCompare(b.currency));
-}
-
-const byChargeOrder = (a: Charge, b: Charge) =>
-  a.chargedOn.localeCompare(b.chargedOn) || a.id.localeCompare(b.id);
 
 /** Branches a family touches: its children's enrollments and its charges. */
 function familyBranches(db: MockDb, family: FamilyAccount): Set<Id> {
@@ -176,101 +142,22 @@ const seesFamily = (db: MockDb, family: FamilyAccount, f: AccessFilter) =>
   f.all ||
   [...familyBranches(db, family)].some((branchId) => allows(f, { branchId }));
 
-function familyLog(db: MockDb, familyId: Id): FamilyLogEntry[] {
+function logOf(db: MockDb, familyId: Id): FamilyLogEntry[] {
   const { charges, adjustments } = ledgerOf(db, familyId);
-  const nameOf = (studentId: Id | null) =>
-    studentId
-      ? (db.students.find((s) => s.id === studentId)?.fullName ?? null)
-      : null;
-  const out: FamilyLogEntry[] = [];
-  for (const c of charges) {
-    out.push({
-      at: c.createdAt,
-      date: c.chargedOn,
-      kind: "charge",
-      description: c.description,
-      amountMinor: c.amountMinor,
-      currency: c.currency,
-      studentName: nameOf(c.studentId),
-      reference: null,
-    });
-    if (c.lifecycle === "cancelled" && c.cancelledAt)
-      out.push({
-        at: c.cancelledAt,
-        date: c.cancelledAt.slice(0, 10),
-        kind: "charge_cancelled",
-        description: `إلغاء: ${c.description}${c.cancelReason ? ` (${c.cancelReason})` : ""}`,
-        amountMinor: -netOfCharge({ ...c, lifecycle: "active" }, adjustments),
-        currency: c.currency,
-        studentName: nameOf(c.studentId),
-        reference: null,
-      });
-  }
-  for (const a of adjustments) {
-    const c = charges.find((x) => x.id === a.chargeId);
-    if (!c) continue;
-    out.push({
-      at: a.createdAt,
-      date: a.createdAt.slice(0, 10),
-      kind: "adjustment",
-      description: `${adjustmentKindLabels[a.kind]}${a.percent !== null ? ` ${a.percent}%` : ""} على ${c.description}: ${a.reason}`,
-      amountMinor: a.amountMinor,
-      currency: c.currency,
-      studentName: nameOf(c.studentId),
-      reference: null,
-    });
-  }
-  for (const p of db.payments) {
-    if (p.familyAccountId !== familyId || p.status === "draft") continue;
-    const amount = paymentAmountMinor(db, p.id);
-    out.push({
-      at: p.approvedAt ?? p.createdAt,
-      date: p.receivedOn,
-      kind: "payment",
-      description: "إيصال",
-      amountMinor: -amount,
-      currency: p.currency,
-      studentName: null,
-      reference: p.number,
-    });
-    if (p.status === "cancelled" && p.cancelledAt)
-      out.push({
-        at: p.cancelledAt,
-        date: p.cancelledAt.slice(0, 10),
-        kind: "payment_cancelled",
-        description: `إلغاء سند: ${p.cancelReason ?? ""}`,
-        amountMinor: amount,
-        currency: p.currency,
-        studentName: null,
-        reference: p.number,
-      });
-  }
-  return out.sort(
-    (a, b) => b.at.localeCompare(a.at) || b.date.localeCompare(a.date),
+  return familyLog(
+    charges,
+    adjustments,
+    db.payments
+      .filter((p) => p.familyAccountId === familyId)
+      .map((p) => ({ ...p, amountMinor: paymentAmountMinor(db, p.id) })),
+    (studentId) =>
+      studentId
+        ? (db.students.find((s) => s.id === studentId)?.fullName ?? null)
+        : null,
   );
 }
 
 /* ---------- finance ---------- */
-
-/** The families list's status buttons (DEC-028); undefined = all. */
-function matchesFamilyFilter(
-  r: FamilyListItem,
-  filter: FamilyFilter | undefined,
-): boolean {
-  const remaining = r.summaries.some((s) => s.remainingMinor > 0);
-  switch (filter) {
-    case undefined:
-      return true;
-    case "overdue":
-      return r.standing === "overdue";
-    case "remaining":
-      return remaining;
-    case "paid":
-      return r.standing === "paid";
-    case "no_schedule":
-      return !r.hasSchedule && remaining;
-  }
-}
 
 export function mockFinance(k: Kernel): FinanceRepository {
   const paymentOrThrow = (id: Id) => {
@@ -286,7 +173,9 @@ export function mockFinance(k: Kernel): FinanceRepository {
   ) => {
     const db = k.db();
     const family = familyOrThrow(db, id);
-    if (!seesFamily(db, family, k.access(action, "fees"))) throw forbidden();
+    // A family out of scope answers like a missing one (02-api §4).
+    if (!seesFamily(db, family, k.access(action, "fees")))
+      throw notFound("ولي الأمر وأبناؤه");
     return family;
   };
 
@@ -294,7 +183,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
    * The fees step for an enrolled student, or for one being registered
    * (`newChild`: ranked last by enrollment, by its birth date by age).
    */
-  const feesDraft = (p: {
+  const draftOf = (p: {
     academicYearId: Id;
     branchId: Id;
     sectionId: Id;
@@ -307,9 +196,6 @@ export function mockFinance(k: Kernel): FinanceRepository {
     const today = k.today(p.branchId);
     const section = db.sections.find((s) => s.id === p.sectionId);
     const currency = branchCurrency(db, p.branchId);
-    const prices = priceListOf(db, p.academicYearId, p.branchId).filter(
-      (x) => x.gradeId === section?.gradeId && x.currency === currency,
-    );
     const current = p.studentId
       ? db.charges.filter(
           (c) =>
@@ -321,10 +207,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
         )
       : [];
     const family = p.payerId ? (familyByGuardian(db, p.payerId) ?? null) : null;
-    const guardian = db.guardians.find((g) => g.id === p.payerId);
-    const orderBy = db.school.financePolicy.siblingOrderBy;
-    const NEW_ID = "new-student";
-    const selfId = p.studentId ?? NEW_ID;
+    const selfId = p.studentId ?? NEW_STUDENT_ID;
     // The payer's children enrolled this year; this student ranked with them.
     const siblings = (
       family ? siblingRanks(db, family, p.academicYearId) : []
@@ -342,90 +225,47 @@ export function mockFinance(k: Kernel): FinanceRepository {
                 .map((e) => e.startDate)
                 .sort()[0] ?? today,
           }
-        : {
-            // Being registered: after every enrolled child by enrollment.
-            studentId: NEW_ID,
-            studentNumber: "￿",
-            birthDate: p.newChild?.birthDate ?? "9999-12-31",
-            firstEnrolledOn: "9999-12-31",
-          },
+        : newStudentRank(p.newChild?.birthDate ?? null),
     );
-    const otherAlerts = family
-      ? discountAlertViews(
-          db,
-          familyDiscountAlerts(db, family, p.academicYearId).filter(
-            (a) => a.studentId !== selfId,
-          ),
-        )
-      : [];
-    const items = db.feeItems
-      .filter(
-        (f) =>
-          f.archivedAt === null || current.some((c) => c.feeItemId === f.id),
-      )
-      .map((f) => ({
-        feeItemId: f.id,
-        name: f.name,
-        kind: f.kind,
-        priceMinor:
-          prices.find((x) => x.feeItemId === f.id)?.amountMinor ?? null,
-        currentMinor:
-          current.find((c) => c.feeItemId === f.id)?.amountMinor ?? null,
-      }));
-    const schedule = family
-      ? scheduleOf(db, family.id, p.academicYearId, currency)
-      : undefined;
-    const totals = family
-      ? yearNetPaid(db, family.id, p.academicYearId, currency, today)
-      : null;
-    const studentNetMinor = current.reduce(
-      (sum, c) =>
-        sum +
-        c.amountMinor +
-        db.chargeAdjustments
-          .filter((a) => a.chargeId === c.id)
-          .reduce((t, a) => t + a.amountMinor, 0),
-      0,
-    );
-    return {
+    return feesDraft({
       studentId: p.studentId,
       enrollmentId: p.enrollmentId,
       academicYearId: p.academicYearId,
       currency,
-      items,
-      suggestedPresetIds: suggestDiscounts(
-        { children: siblings },
-        { studentId: selfId, currency },
-        db.discountPresets,
-        orderBy,
+      feeItems: db.feeItems,
+      prices: priceListOf(db, p.academicYearId, p.branchId).filter(
+        (x) => x.gradeId === section?.gradeId && x.currency === currency,
       ),
-      appliedPresetIds: [
-        ...new Set(
-          db.chargeAdjustments
-            .filter(
-              (a) =>
-                a.presetId !== null && current.some((c) => c.id === a.chargeId),
-            )
-            .map((a) => a.presetId ?? ""),
-        ),
-      ],
-      presets: db.discountPresets.filter((x) => x.archivedAt === null),
-      defaultSchedule: db.school.financePolicy.defaultSchedule,
-      siblingOrder: siblingOrder(siblings, selfId, orderBy),
-      siblingOrderBy: orderBy,
-      otherAlerts,
-      hasSchedule: (schedule?.lines.length ?? 0) > 0,
-      familySchedule:
-        family && totals ? { lines: schedule?.lines ?? [], ...totals } : null,
-      studentNetMinor,
+      current,
+      adjustments: db.chargeAdjustments.filter((a) =>
+        current.some((c) => c.id === a.chargeId),
+      ),
+      presets: db.discountPresets,
+      policy: db.school.financePolicy,
+      siblings,
+      otherAlerts: family
+        ? alertViews(
+            db,
+            familyDiscountAlerts(db, family, p.academicYearId).filter(
+              (a) => a.studentId !== selfId,
+            ),
+          )
+        : [],
+      family: family
+        ? {
+            id: family.id,
+            schedule: scheduleOf(db, family.id, p.academicYearId, currency),
+            ...yearNetPaid(db, family.id, p.academicYearId, currency, today),
+          }
+        : null,
+      guardianName:
+        db.guardians.find((g) => g.id === p.payerId)?.fullName ?? null,
       today,
       scheduleStart: scheduleStartOf(db, p.academicYearId, today),
-      familyAccountId: family?.id ?? null,
-      guardianName: guardian?.fullName ?? null,
       canGrantDiscount:
         can(k.actor().grants, "update", "fees", { branchId: p.branchId }) &&
         mayGrantDiscount(db, k.actor().user.id),
-    };
+    });
   };
 
   /**
@@ -441,7 +281,6 @@ export function mockFinance(k: Kernel): FinanceRepository {
     const asOf = k.today(params.branchId);
     const yearId = params.academicYearId;
     const search = params.search?.trim() ?? "";
-    const phoneSearch = looksLikePhone(search);
     const rows: FamilyListItem[] = [];
     for (const family of db.familyAccounts) {
       const guardian = db.guardians.find((g) => g.id === family.guardianId);
@@ -468,37 +307,18 @@ export function mockFinance(k: Kernel): FinanceRepository {
         .filter((s) => yearKidIds.has(s.id))
         .sort((a, b) => a.birthDate.localeCompare(b.birthDate))
         .map((s) => ({ id: s.id, fullName: s.fullName }));
-      let matchedVia: string | null = null;
-      if (search) {
-        const phoneOf = (g: { phone: string; altPhone: string | null }) =>
-          phoneSearch &&
-          [g.phone, g.altPhone].some((p) => p && phoneMatchesQuery(p, search));
-        const kidRows = db.students.filter((s) => kids.has(s.id));
-        const payerHit =
-          matchesNameSearch(search, guardian.fullName) || phoneOf(guardian);
-        const kidHit = kidRows.some(
-          (s) =>
-            matchesNameSearch(search, s.fullName) ||
-            s.studentNumber.toLowerCase().includes(search.toLowerCase()),
-        );
-        if (!payerHit && !kidHit) {
-          const other = db.studentGuardians
-            .filter(
-              (l) => kids.has(l.studentId) && l.guardianId !== guardian.id,
-            )
-            .map((l) => ({
-              link: l,
-              g: db.guardians.find((x) => x.id === l.guardianId),
-            }))
-            .find(
-              ({ g }) =>
-                g !== undefined &&
-                (matchesNameSearch(search, g.fullName) || phoneOf(g)),
-            );
-          if (!other?.g) continue;
-          matchedVia = `${guardianRelationLabels[other.link.relation]}: ${other.g.fullName}`;
-        }
-      }
+      const { hit, matchedVia } = familySearch(
+        search,
+        guardian,
+        db.students.filter((s) => kids.has(s.id)),
+        db.studentGuardians
+          .filter((l) => kids.has(l.studentId) && l.guardianId !== guardian.id)
+          .flatMap((l) => {
+            const g = db.guardians.find((x) => x.id === l.guardianId);
+            return g ? [{ ...g, relation: l.relation }] : [];
+          }),
+      );
+      if (!hit) continue;
       const summaries = familySummaries(db, family.id, asOf, yearId);
       rows.push({
         familyAccountId: family.id,
@@ -555,7 +375,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
               c.studentId === studentId && c.academicYearId === academicYearId,
           )
           .sort(byChargeOrder)
-          .map((c) => chargeView(db, c));
+          .map((c) => viewOf(db, c));
         return {
           studentId,
           familyAccountId: family?.id ?? null,
@@ -764,7 +584,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
           )
             continue;
           const section = db.sections.find((s) => s.id === enr?.sectionId);
-          const views = charges.map((c) => chargeView(db, c));
+          const views = charges.map((c) => viewOf(db, c));
           children.push({
             id: st.id,
             studentNumber: st.studentNumber,
@@ -784,39 +604,12 @@ export function mockFinance(k: Kernel): FinanceRepository {
         children.sort((a, b) => a.birthDate.localeCompare(b.birthDate));
 
         const summaries = familySummaries(db, family.id, asOf, academicYearId);
-        const currencies = [
-          ...new Set(yearCharges.map((c) => c.currency)),
-        ].sort();
-        const schedules: FamilySchedule[] = currencies.map((currency) => {
-          const schedule =
-            scheduleOf(db, family.id, academicYearId, currency) ?? null;
-          const { netMinor, paidMinor } = yearNetPaid(
-            db,
-            family.id,
-            academicYearId,
-            currency,
-            asOf,
-          );
-          const st = scheduleStatus(
-            schedule?.lines ?? [],
-            netMinor,
-            paidMinor,
-            asOf,
-          );
-          return {
-            currency,
-            schedule,
-            lines: st.lines,
-            netMinor,
-            paidMinor,
-            unscheduledMinor:
-              schedule && schedule.lines.length > 0
-                ? Math.max(0, netMinor - st.scheduledMinor)
-                : 0,
-            overdueMinor:
-              schedule && schedule.lines.length > 0 ? st.overdueMinor : 0,
-          };
-        });
+        const schedules = familySchedules(
+          ledgerOf(db, family.id),
+          db.paymentSchedules.filter((s) => s.familyAccountId === family.id),
+          academicYearId,
+          asOf,
+        );
 
         const branches = [...familyBranches(db, family)];
         const may = (action: "update" | "cancel") =>
@@ -879,12 +672,12 @@ export function mockFinance(k: Kernel): FinanceRepository {
           children,
           openingBalances: yearCharges
             .filter((c) => c.kind === "opening_balance")
-            .map((c) => chargeView(db, c)),
+            .map((c) => viewOf(db, c)),
           summaries,
           standing: familyStanding(summaries),
           schedules,
           payments,
-          log: familyLog(db, family.id),
+          log: logOf(db, family.id),
           can: {
             grantDiscount:
               may("update") && mayGrantDiscount(db, k.actor().user.id),
@@ -902,7 +695,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
           siblingOrderBy: db.school.financePolicy.siblingOrderBy,
           otherGuardians: [...others.values()],
           canEditGuardian: branchMay("update", "guardians"),
-          discountAlerts: discountAlertViews(
+          discountAlerts: alertViews(
             db,
             familyDiscountAlerts(db, family, academicYearId).filter((a) =>
               children.some((c) => c.id === a.studentId),
@@ -927,7 +720,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
         if (!enr || enr.status !== "active")
           throw notFound("تسجيل فعّال للطالب في هذا العام");
         k.require("view", "fees", { branchId: enr.branchId });
-        return feesDraft({
+        return draftOf({
           academicYearId: enr.academicYearId,
           branchId: enr.branchId,
           sectionId: enr.sectionId,
@@ -945,7 +738,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
         if (!section || section.academicYearId !== params.academicYearId)
           throw notFound("الشعبة");
         k.require("view", "fees", { branchId: section.branchId });
-        return feesDraft({
+        return draftOf({
           academicYearId: params.academicYearId,
           branchId: section.branchId,
           sectionId: section.id,

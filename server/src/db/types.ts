@@ -150,6 +150,7 @@ export interface Charges {
   id: Generated<string>;
   kind: string;
   lifecycle: Generated<string>;
+  movedFromChargeId: string | null;
   studentId: string | null;
   updatedAt: Generated<Timestamp>;
 }

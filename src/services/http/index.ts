@@ -4,12 +4,12 @@ import type { Services, SessionRepository } from "../contracts";
 import { createRequester, type RequesterDeps } from "./request";
 import { httpAttachments } from "./attachments";
 import { httpEnrollments } from "./enrollments";
-import { httpFinance } from "./finance";
+import { httpFinance, httpFinanceSettings } from "./finance";
 import { httpAcademic, httpSchool } from "./setup";
 import { httpGuardians, httpStudents } from "./students";
 
 /**
- * The API client. The session (B1) and the school setup (B2-2) are wired so far; every other
+ * The API client. The session (B1), the setup, students and finance without payments (B2) are wired; every other
  * repository answers "not available yet" until its server task lands (B2+).
  */
 export function createHttpServices(
@@ -61,6 +61,7 @@ export function createHttpServices(
       enrollments: httpEnrollments(request),
       attachments: httpAttachments(request),
       finance: partly("finance", httpFinance(request)),
+      financeSettings: httpFinanceSettings(request),
     } as unknown as Services, {
     get: (target, key) =>
       key in target

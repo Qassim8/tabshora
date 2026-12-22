@@ -15,6 +15,8 @@ import { moduleRegistry } from "@/shared/modules";
 import { createHttpServices } from "@/services/http";
 import type { Id } from "@/shared/schemas";
 import type { Parity, ParityFactory, ParityKind, ParityOptions, Probe } from "@/test/parityTypes";
+
+export type { Parity, ParityFactory, ParityKind, ParityOptions, Probe } from "@/test/parityTypes";
 import { hashPassword } from "../../src/auth/passwordHash";
 import {
   ORIGIN,

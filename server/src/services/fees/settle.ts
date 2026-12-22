@@ -87,7 +87,11 @@ export async function studentYearCharges(q: Tx | Ctx["db"], studentId: Id, acade
 }
 
 /** Under waive_unpaid: an automatic waiver for what is left on each of the child's charges. */
-export async function applyWithdrawalWaiver(tx: Tx, ctx: Ctx, enrollment: Enrollment) {
+export async function applyWithdrawalWaiver(
+  tx: Tx,
+  ctx: Ctx,
+  enrollment: Pick<Enrollment, "id" | "studentId" | "academicYearId" | "branchId">,
+) {
   const byCurrency = new Map<CurrencyCode, number>();
   for (const charge of await studentYearCharges(tx, enrollment.studentId, enrollment.academicYearId)) {
     const { adjustments, allocations } = await familyLedger(ctx, tx, charge.familyAccountId);
