@@ -17,3 +17,4 @@ export * from "./studentExport";
 export * from "./studentImport";
 export * from "./reports";
 export * from "./users";
+export * from "./familyRegistration";

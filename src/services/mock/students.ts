@@ -1,3 +1,5 @@
+import { RegisterFamilyInput } from "@/shared/schemas";
+import { registerFamily } from "@/mocks/ops/registerFamily";
 import type {
   ChildRef,
   Guardian,
@@ -14,7 +16,7 @@ import type {
   StudentListItem,
 } from "@/shared/schemas";
 import { isModuleEnabled } from "@/shared/modules";
-import { AppError, forbidden, notFound } from "@/shared/errors";
+import { AppError, forbidden, notFound, validation } from "@/shared/errors";
 import {
   accessFilter,
   allows,
@@ -638,6 +640,63 @@ export function mockStudents(k: Kernel): StudentsRepository {
             throw e;
           }
         });
+      }),
+
+    registerFamily: (input) =>
+      k.run(() => {
+        const parsed = RegisterFamilyInput.safeParse(input);
+        if (!parsed.success)
+          throw validation("بيانات التسجيل غير صالحة", parsed.error.issues);
+        const data = parsed.data;
+        const db = k.db();
+        const sections = data.children.map((c) =>
+          db.sections.find((s) => s.id === c.placement.sectionId),
+        );
+        const first = sections[0];
+        if (sections.some((s) => !s)) throw notFound("الشعبة");
+        if (
+          first &&
+          sections.some(
+            (s) =>
+              s?.branchId !== first.branchId ||
+              s?.academicYearId !== first.academicYearId,
+          )
+        )
+          throw validation(
+            "سجّل الأبناء في فرع واحد وعام واحد في المرة الواحدة",
+          );
+        let allowed: ReturnType<typeof checkRegister> | null = null;
+        for (const c of data.children) {
+          const one = checkRegister({
+            student: c.student,
+            guardians: [
+              {
+                guardian: data.guardian,
+                relation: data.relation,
+                isPayer: true,
+                isPrimaryContact: true,
+              },
+            ],
+            placement: c.placement,
+            sensitive: c.sensitive,
+            identity: c.identity,
+            confirmDuplicateStudent: c.confirmDuplicateStudent,
+          });
+          allowed ??= one;
+        }
+        if (!allowed || !first) throw notFound("الشعبة");
+        const withFees = data.fees !== null;
+        if (data.fees) {
+          k.requireModule("fees");
+          if (!can(allowed.grants, "update", "fees", allowed.target))
+            throw forbidden("ليست لديك صلاحية تحديد الرسوم");
+        }
+        return k.transaction(() =>
+          registerFamily(k.opContext(first.branchId), data, {
+            ...allowed.opts,
+            withFees,
+          }),
+        );
       }),
 
     update: (id, input) =>

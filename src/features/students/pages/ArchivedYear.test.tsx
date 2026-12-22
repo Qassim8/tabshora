@@ -48,28 +48,28 @@ const renderIn = (
 };
 
 describe("writes by context", () => {
-  it("disables 'تسجيل طالب' in an archived year", async () => {
+  it("disables 'تسجيل أسرة' in an archived year", async () => {
     renderIn(seed.scenarios.previousYear, seed.scenarios.branches.riyadh);
-    const button = await screen.findByRole("button", { name: "تسجيل طالب" });
+    const button = await screen.findByRole("button", { name: "تسجيل أسرة" });
     await waitFor(() => expect(button).toBeDisabled());
     // Let the year load: it must stay disabled once the year is known.
     await new Promise((r) => setTimeout(r, 1000));
-    expect(screen.getByRole("button", { name: "تسجيل طالب" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "تسجيل أسرة" })).toBeDisabled();
   });
 
-  it("disables 'تسجيل طالب' on all branches", async () => {
+  it("disables 'تسجيل أسرة' on all branches", async () => {
     renderIn(seed.scenarios.currentYear, "all");
-    const button = await screen.findByRole("button", { name: "تسجيل طالب" });
+    const button = await screen.findByRole("button", { name: "تسجيل أسرة" });
     await waitFor(() => expect(button).toBeDisabled());
   });
 
   it("enables it on one branch in the current year", async () => {
     renderIn(seed.scenarios.currentYear, seed.scenarios.branches.riyadh);
-    await screen.findByRole("button", { name: "تسجيل طالب" });
+    await screen.findByRole("button", { name: "تسجيل أسرة" });
     await waitFor(
       () =>
         expect(
-          screen.getByRole("button", { name: "تسجيل طالب" }),
+          screen.getByRole("button", { name: "تسجيل أسرة" }),
         ).toBeEnabled(),
       { timeout: 4000 },
     );

@@ -170,7 +170,7 @@ describe("module screens", () => {
     asOwner();
     wrap(<QuickActionsBar />);
     expect(
-      await screen.findByRole("link", { name: "تسجيل طالب" }),
+      await screen.findByRole("link", { name: "تسجيل أسرة" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "بحث عن طالب" }),

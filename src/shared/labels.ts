@@ -317,6 +317,7 @@ export const auditActionLabels: Record<string, string> = {
   "section.archive": "أرشف شعبة",
   "section.delete": "حذف شعبة",
   "student.register": "سجّل طالباً جديداً",
+  "family.register": "سجّل أسرة (ولي أمر وأبناء)",
   "student.update": "عدّل بيانات طالب",
   "student.identity.update": "عدّل بيانات هوية طالب",
   "student.identity.export": "صدّر بيانات الهوية إلى Excel",

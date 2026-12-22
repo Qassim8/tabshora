@@ -20,6 +20,7 @@ import type {
   ShareSummary,
   StudentAccount,
   StudentFeesDraft,
+  FamilyFeesDraft,
 } from "@/shared/schemas";
 import { forbidden, notFound, validation } from "@/shared/errors";
 import { offeredMethods } from "@/shared/bankak";
@@ -97,6 +98,7 @@ import {
   siblingRanks,
 } from "@/mocks/ops/discountAlerts";
 import { branchCurrency } from "@/mocks/ops/queries";
+import { familyFeesDraft } from "@/mocks/ops/registerFamily";
 import { paymentDayClosed } from "@/mocks/ops/cash";
 import { firstNameOf } from "@/shared/names";
 import type { MockDb } from "@/mocks/types";
@@ -509,6 +511,12 @@ export function mockFinance(k: Kernel): FinanceRepository {
         summaries,
         standing: familyStanding(summaries),
         hasSchedule: summaries.some((x) => x.hasSchedule),
+        lastPaymentOn:
+          db.payments
+            .filter((p) => p.familyAccountId === family.id && p.status === "approved")
+            .map((p) => p.receivedOn)
+            .sort()
+            .at(-1) ?? null,
       });
     }
     return rows;
@@ -945,6 +953,32 @@ export function mockFinance(k: Kernel): FinanceRepository {
           enrollmentId: null,
           payerId: params.payerGuardianId,
           newChild: { birthDate: params.birthDate },
+        });
+      }),
+
+    previewFamilyFees: (params) =>
+      k.run((): FamilyFeesDraft => {
+        const db = k.db();
+        const sections = params.children.map((c) =>
+          db.sections.find((s) => s.id === c.sectionId),
+        );
+        const first = sections[0];
+        if (!first || sections.some((s) => s?.academicYearId !== params.academicYearId))
+          throw notFound("الشعبة");
+        if (sections.some((s) => s?.branchId !== first.branchId))
+          throw validation(
+            "سجّل الأبناء في فرع واحد وعام واحد في المرة الواحدة",
+          );
+        k.require("view", "fees", { branchId: first.branchId });
+        return familyFeesDraft(db, {
+          params,
+          academicYearId: params.academicYearId,
+          branchId: first.branchId,
+          today: k.today(first.branchId),
+          canGrantDiscount:
+            can(k.actor().grants, "update", "fees", {
+              branchId: first.branchId,
+            }) && mayGrantDiscount(db, k.actor().user.id),
         });
       }),
 

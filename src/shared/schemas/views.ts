@@ -269,6 +269,8 @@ export const FamilyListItem = z.object({
   summaries: z.array(AccountSummary),
   standing: AccountStanding,
   hasSchedule: z.boolean(),
+  /** The date of the family's latest approved receipt (this year or not); null = none. */
+  lastPaymentOn: IsoDate.nullable(),
 });
 export type FamilyListItem = z.infer<typeof FamilyListItem>;
 

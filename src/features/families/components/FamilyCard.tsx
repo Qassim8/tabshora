@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { ChevronLeftIcon } from "lucide-react";
 import { PhoneText } from "@/components/ui/phone-text";
 import { cn } from "@/lib/utils";
+import { formatDateAr } from "@/shared/dates";
 import { ReceivePaymentButton } from "@/features/payments/components/ReceivePaymentButton";
 import type { FamilyListItem } from "@/shared/schemas";
 import { MoneyStack } from "./MoneyStack";
@@ -18,11 +19,14 @@ export function FamilyCard({
   family: f,
   className,
   receive = true,
+  showLastPayment = false,
 }: {
   family: FamilyListItem;
   className?: string;
   /** Show «استلام دفعة» (when the user may take payments). */
   receive?: boolean;
+  /** «آخر دفعة» under the amounts (the guardians list). */
+  showLastPayment?: boolean;
 }) {
   const shown = f.children.slice(0, 4);
   const more = f.children.length - shown.length;
@@ -91,6 +95,12 @@ export function FamilyCard({
           </dd>
         </div>
       </dl>
+      {showLastPayment && (
+        <p className="text-small text-muted-foreground">
+          آخر دفعة:{" "}
+          {f.lastPaymentOn ? formatDateAr(f.lastPaymentOn) : "لا توجد دفعات بعد"}
+        </p>
+      )}
       {receive && (
         <ReceivePaymentButton
           familyAccountId={f.familyAccountId}

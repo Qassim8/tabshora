@@ -12,57 +12,19 @@ import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { PhoneText } from "@/components/ui/phone-text";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useGuardianLookup } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { guardianRelationLabels } from "@/shared/labels";
 import { normalizePhone, phoneSearchDigits } from "@/shared/phone";
-import { GuardianRelation, type GuardianLookup } from "@/shared/schemas";
+import type { GuardianLookup } from "@/shared/schemas";
 import {
   blankGuardian,
   entriesFromLookup,
   MAX_GUARDIANS,
-  type GuardianEntry,
 } from "./guardianEntry";
+import { RelationSelect } from "./RelationSelect";
 import type { RegisterFormInput } from "./registerSchema";
-
-const RelationSelect = ({
-  value,
-  onChange,
-  ...a11y
-}: {
-  value: GuardianEntry["relation"];
-  onChange: (v: GuardianEntry["relation"]) => void;
-  id?: string;
-  "aria-invalid"?: boolean;
-  "aria-describedby"?: string;
-}) => (
-  <Select
-    value={value}
-    onValueChange={(v) => {
-      const parsed = GuardianRelation.safeParse(v);
-      if (parsed.success) onChange(parsed.data);
-    }}
-  >
-    <SelectTrigger {...a11y} className="w-full">
-      <SelectValue />
-    </SelectTrigger>
-    <SelectContent>
-      {GuardianRelation.options.map((r) => (
-        <SelectItem key={r} value={r}>
-          {guardianRelationLabels[r]}
-        </SelectItem>
-      ))}
-    </SelectContent>
-  </Select>
-);
 
 /**
  * Step 1 of registration (DEC-028): who is the guardian? Search by phone

@@ -48,7 +48,7 @@ export const quickActions: readonly QuickAction[] = [
   },
   {
     key: "register-student",
-    label: "تسجيل طالب",
+    label: "تسجيل أسرة",
     icon: UserPlusIcon,
     target: { route: "/students?register=1" },
     permission: { resource: "students", action: "create" },
