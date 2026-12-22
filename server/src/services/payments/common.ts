@@ -1,19 +1,40 @@
 /** Row → contract mapping of the receipts, and a family's receipts with their parts. */
 import type { Selectable } from "kysely";
+import { notFound } from "@/shared/errors";
+import { can } from "@/shared/permissions";
 import type {
   FamilyDetail,
   Id,
   Payment,
   PaymentAllocation,
   PaymentLine,
+  PermissionAction,
   RateSnapshot,
   ReceiptSnapshot,
 } from "@/shared/schemas";
 import type { Db, Tx } from "../../db";
 import type { DB } from "../../db/types";
-import { day, decimalText, ts, tsN } from "../setup/common";
+import { listAccess } from "../access";
+import { day, decimalText, ts, tsN, type Ctx } from "../setup/common";
+import { receiptToken, type ReceiptKeys } from "./token";
 
 export type Q = Db | Tx;
+
+/** Forbidden without the permission at all, not found when the row is outside the caller's branches (02-api §4). */
+export function onRow(ctx: Ctx, action: PermissionAction, branchId: Id, what: string): void {
+  listAccess(ctx.actor, action, "payments");
+  if (!can(ctx.actor.grants, action, "payments", { branchId })) throw notFound(what);
+}
+
+/**
+ * The answer with its public code, derived again each time. What a request
+ * saves (the row, the log, the stored answer of its key) never has it.
+ */
+export async function withToken(q: Q, keys: ReceiptKeys, payment: Payment): Promise<Payment> {
+  const r = await q.selectFrom("payments").select("verificationKeyVersion").where("id", "=", payment.id).executeTakeFirst();
+  const version = r?.verificationKeyVersion ?? null;
+  return { ...payment, verificationToken: version === null ? null : receiptToken(keys, payment.id, version) };
+}
 
 /**
  * The receipt as the contract gives it. `token` is the public code: only the

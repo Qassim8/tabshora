@@ -184,7 +184,8 @@
 | لقطة الإقفال ثابتة | `cash_closings_guard`: لا حذف، والتعديل الوحيد ملء حقول إعادة الفتح الثلاثة مرة واحدة (يُقارَن الصف كله `to_jsonb` عدا هذه الحقول). |
 | الرسوم الملغاة مجمَّدة | `charges_guard`: لا حذف؛ الأعمدة البنيوية ثابتة؛ الإجمالي يتغير والرسوم حية فقط (خطوة الرسوم، مع تدقيق)، ثم `active→cancelled` نهائي. |
 | لا نقد في يوم مقفل | §9. |
-| سطر بنكك يحمل رقم إيصاله | `payment_line_bankak_matches` قبل الإدراج: `reference` = `payments.bankak_reference`. |
+| سطور الإيصال ثابتة من اعتماده | `payment_line_guard` قبل الإدراج: لا سطر جديد على إيصال غادر المسودة (سطر لاحق يغيّر مبلغه)، ومع `forbid_change()` لا يُعدَّل سطر ولا يُحذف. |
+| سطر بنكك يحمل رقم إيصاله | `payment_line_guard` نفسه: `reference` = `payments.bankak_reference`. |
 | TRUNCATE | يتخطى triggers الصفوف، فعليه trigger مستوى عبارة `BEFORE TRUNCATE … forbid_change()` على الجداول المالية والتاريخية (حتى للمالك)، **وتُسحب صلاحيته من مستخدم التطبيق** (أدناه). |
 
 **مستخدمو القاعدة:**
@@ -279,7 +280,7 @@ SELECT … FROM sched LEFT JOIN paid USING (family_account_id, currency) LEFT JO
 | موضع الرقم | `payments.bankak_reference` (مطبَّعاً بـ`normalizeBankakRef`: أرقام لاتينية، بلا شرطات أو مسافات، أحرف كبيرة). |
 | الفرادة | فهرس فريد جزئي `WHERE bankak_reference IS NOT NULL AND status <> 'cancelled'`. **الملغى يُفرج الرقم، والمسترد لا يُفرجه** (والمسودة تحجزه كما في `bankakRefTakenBy`). |
 | بلا تكرار أعمدة | لا عمود `payment_cancelled` مكرّر، ولا استثناء في trigger ثبات `payment_lines`. الإلغاء يغيّر `payments.status` وحده، وهو ما يقرأه الفهرس. |
-| السطر | `payment_lines.reference` يحمل الرقم نفسه للعرض والبحث، ويفرض trigger `payment_line_bankak_matches` تطابقهما. `foreign_currency='SDG'` و`foreign_amount_minor` و`foreign_rate` مجمَّدة، و`amount_minor` هو المعادل بعملة المدرسة. |
+| السطر | `payment_lines.reference` يحمل الرقم نفسه للعرض والبحث، ويفرض trigger `payment_line_guard` تطابقهما. `foreign_currency='SDG'` و`foreign_amount_minor` و`foreign_rate` مجمَّدة، و`amount_minor` هو المعادل بعملة المدرسة. |
 | الحساب والدرج | التوزيع على حساب الأسرة بالمعادل. حركة الصندوق بـ`method='bankak_sdg'`، فلا تدخل الدرج ولا يمسها trigger اليوم المقفل. |
 | «آخر سعر بنكك» | `school_settings.finance_policy->>'lastBankakRate'`، يُحدَّث في معاملة الدفعة نفسها (04-transactions §1). |
 

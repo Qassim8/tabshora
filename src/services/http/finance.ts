@@ -1,7 +1,8 @@
 /**
- * Finance over HTTP (docs/server/02-api.md §7.7), without the payments: those
- * answer "not available yet" until B3. Every answer is parsed with the shared
- * schema, and each write sends the form's key as its Idempotency-Key.
+ * Finance over HTTP (docs/server/02-api.md §7.7) and its payments. Cancelling
+ * and refunding answer "not available yet" until their task. Every answer is
+ * parsed with the shared schema, and each write sends the form's key as its
+ * Idempotency-Key.
  */
 import { z } from "zod";
 import {
@@ -15,6 +16,7 @@ import {
   FinancePolicy,
   MessageTemplates,
   MonthCollection,
+  Payment,
   paginated,
   PaymentSchedule,
   PriceListApplyRow,
@@ -122,6 +124,9 @@ export const httpFinance = (request: Requester): Partial<FinanceRepository> => {
             query: { academicYearId: p.academicYearId, branchId: p.branchId },
           }),
         ),
+    // The form's key travels in the body too; both must match (02-api §6).
+    createPayment: async (input) => Payment.parse(await write("POST", "/v1/payments", input.idempotencyKey, input)),
+    approvePayment: async (id, key) => Payment.parse(await write("POST", `/v1/payments/${id}/approve`, key)),
     applyPriceList: async (input, key) =>
       z.object({ applied: z.number() }).parse(await write("POST", "/v1/price-list/apply", key, input)),
   };

@@ -34,8 +34,9 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
   let h: Parity;
   const svc = () => h.services;
   const seed = () => h.seed;
-  const afterB3 = (name: string, fn: () => Promise<void>) =>
-    (kind === "mock" ? it : it.skip)(`${name} [http after B3]`, fn);
+  /** Cancelling a receipt comes with the second half of B3-1. */
+  const afterCancel = (name: string, fn: () => Promise<void>) =>
+    (kind === "mock" ? it : it.skip)(`${name} [http after cancelling]`, fn);
 
   const reset = async () => {
     h = await make();
@@ -210,7 +211,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
   });
 
   describe("family payments", () => {
-    afterB3("is idempotent on idempotencyKey", async () => {
+    it("is idempotent on idempotencyKey", async () => {
       await as("accountant");
       const input = await payment(fam().threeKids, 10000);
       const before = (await h.probe.rows("payments")).length;
@@ -221,7 +222,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       expect(await h.probe.rows("payments")).toHaveLength(before + 1);
     });
 
-    afterB3("numbers and allocates only on approval; a draft holds no allocation", async () => {
+    it("numbers and allocates only on approval; a draft holds no allocation", async () => {
       await as("accountant");
       const { branchId } = await boxFor(fam().threeKids);
       const year = receiptYearOf(db().academicYears, SEED_TODAY);
@@ -241,7 +242,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       ).toBe(1000);
     });
 
-    afterB3("allocates the opening balance first, then the oldest charges", async () => {
+    it("allocates the opening balance first, then the oldest charges", async () => {
       await as("accountant");
       const family = fam().threeKids;
       const { branchId } = await boxFor(family);
@@ -258,7 +259,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       ]);
     });
 
-    afterB3("cancelling restores the family and cashbox balances without deleting rows", async () => {
+    afterCancel("cancelling restores the family and cashbox balances without deleting rows", async () => {
       await as("accountant");
       const family = fam().threeKids;
       const { box } = await boxFor(family);
@@ -288,7 +289,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       );
     });
 
-    afterB3("rejects paying more than the family owes", async () => {
+    it("rejects paying more than the family owes", async () => {
       await as("accountant");
       const err = await rejection(
         svc().finance.createPayment(await payment(fam().paid, 100)),
@@ -297,7 +298,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       expect(err.message).toBe(PAYMENT_EXCEEDS_BALANCE);
     });
 
-    afterB3("branch manager cannot record payments", async () => {
+    it("branch manager cannot record payments", async () => {
       await as("branchManager");
       await expectCode(
         svc().finance.createPayment(await payment(fam().threeKids, 100)),

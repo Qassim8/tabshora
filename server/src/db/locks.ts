@@ -12,6 +12,11 @@ export type CounterKey = { branchId: string; academicYearId: string };
 export type LockPlan = {
   families?: readonly string[];
   cashboxes?: readonly string[];
+  /**
+   * `share` for writing into the ledger: receipts of one cashbox do not wait on
+   * each other, only on closing its day, which takes the row for itself.
+   */
+  cashboxMode?: "update" | "share";
   receiptCounters?: readonly CounterKey[];
 };
 export type Locked = { families: number; cashboxes: number; receiptCounters: number };
@@ -34,7 +39,7 @@ export async function lockInOrder(tx: Tx, plan: LockPlan): Promise<Locked> {
   const cashboxes = sorted(plan.cashboxes);
   if (cashboxes.length > 0)
     out.cashboxes = (
-      await sql`select id from cashboxes where id = any(${cashboxes}::uuid[]) order by id for update`.execute(tx)
+      await sql`select id from cashboxes where id = any(${cashboxes}::uuid[]) order by id ${plan.cashboxMode === "share" ? sql`for share` : sql`for update`}`.execute(tx)
     ).rows.length;
 
   const counters = [

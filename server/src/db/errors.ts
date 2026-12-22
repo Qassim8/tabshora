@@ -26,6 +26,7 @@ export const UNIQUE_MESSAGES: Record<string, string> = {
   roles_key_key: "مفتاح الدور مستخدم من قبل",
   payments_bankak_reference_idx:
     "رقم عملية بنكك هذا مسجَّل في إيصال آخر؛ تأكد أن التحويل لم يُسجَّل من قبل",
+  payments_idempotency_key_key: "مفتاح منع التكرار مستخدم لسند آخر",
   idempotency_keys_pkey: "مفتاح منع التكرار مستخدم من قبل",
 };
 
@@ -46,6 +47,8 @@ export function translateDbError(e: unknown): AppError | null {
       (e.constraint && UNIQUE_MESSAGES[e.constraint]) || "هذه البيانات مسجَّلة من قبل",
     );
   if (e.code === "23514") return new AppError("validation", "قيمة غير مقبولة؛ راجع البيانات وحاول مرة أخرى");
+  // A number past the column's range (a rate or an amount typed with too many digits).
+  if (e.code === "22003") return new AppError("validation", "رقم أكبر من المسموح؛ راجع المبلغ والسعر");
   if (e.code === "23503") return new AppError("conflict", "مرتبط ببيانات أخرى؛ لا يمكن إكمال العملية");
   // The immutability triggers raise P0001 with HINT 'tabshora:<reason>'.
   if (e.code === "P0001" && e.hint?.startsWith("tabshora:"))
@@ -57,6 +60,7 @@ export function translateDbError(e: unknown): AppError | null {
 const TRIGGER_MESSAGES: Record<string, string> = {
   "tabshora:immutable": "هذا السجل لا يُعدَّل ولا يُحذف",
   "tabshora:cash_day_closed": "يوم الصندوق مقفل؛ لا يُسجَّل نقد بتاريخه",
+  "tabshora:bankak_reference": "رقم عملية بنكك لا يطابق الإيصال؛ أعد المحاولة",
 };
 
 function triggerMessage(e: PgError): string {

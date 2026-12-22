@@ -22,12 +22,12 @@ import {
   yearNetPaid,
 } from "./family";
 
-/** 128 random bits, base64url: printed in the QR, never guessable. */
+/** 128 random bits, base64url, after the key version as on the server: printed in the QR, never guessable. */
 export function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `1${btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
 }
 
 /** The school year of a receipt date (DEC-039), else the current one. */

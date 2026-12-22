@@ -10,8 +10,6 @@ import { familySummaries } from "@/mocks/ops/family";
 import { resetDb } from "@/mocks/db";
 import { SEED_NOW, SEED_TODAY, type Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
-import { addDays } from "@/shared/dates";
-import { counterKey, yearCode } from "@/shared/receiptNumber";
 import { createMockServices } from ".";
 
 let seed: Seed;
@@ -99,138 +97,6 @@ const input = (
 };
 
 describe("receiving a payment", () => {
-  it.each<[string, Line[]]>([
-    ["cash", [{ method: "cash", amountMinor: 100000 }]],
-    [
-      "bank transfer with a reference",
-      [{ method: "bank_transfer", amountMinor: 50000, reference: "TRX-77" }],
-    ],
-    [
-      "mixed",
-      [
-        { method: "cash", amountMinor: 30000 },
-        { method: "bank_transfer", amountMinor: 20000 },
-      ],
-    ],
-  ])("%s: approved at once, numbered, frozen and verifiable", async (_, lines) => {
-    const family = fam().threeKids;
-    const before = summary(family).remainingMinor;
-    const p = await svc.finance.createPayment(input(family, lines));
-    const total = lines.reduce((s, l) => s + l.amountMinor, 0);
-
-    expect(p.status).toBe("approved");
-    expect(p.number).toMatch(/^RCPT-[A-Z0-9]+-\d{4}-\d{6}$/);
-    expect(p.verificationToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
-    expect(p.verificationToken).not.toContain(p.number ?? "x");
-    expect(summary(family).remainingMinor).toBe(before - total);
-
-    const r = p.receipt;
-    if (!r) throw new Error("no receipt");
-    expect(r.amountMinor).toBe(total);
-    expect(r.lines.map((l) => l.method)).toEqual(lines.map((l) => l.method));
-    expect(r.receivedByName).toBe(
-      db.users.find((u) => u.id === seed.users.financeAffairs)?.fullName,
-    );
-    expect(r.totals.remainingMinor).toBe(before - total);
-    expect(r.children.length).toBeGreaterThan(0);
-    expect(r.children.every((c) => c.gradeName !== null)).toBe(true);
-    expect(r.school.name).toBe(db.school.name);
-    if (lines[0]?.reference)
-      expect(r.lines[0]?.reference).toBe(lines[0].reference);
-  });
-
-  it("payroll deduction: refused without a staff child, allowed by the policy", async () => {
-    const family = fam().threeKids;
-    const lines: Line[] = [{ method: "payroll_deduction", amountMinor: 10000 }];
-    await expectCode(
-      svc.finance.createPayment(input(family, lines)),
-      "validation",
-    );
-    db.school.financePolicy.payrollDeductionForAll = true;
-    const p = await svc.finance.createPayment(input(family, lines));
-    expect(p.receipt?.lines[0]?.method).toBe("payroll_deduction");
-  });
-
-  it("keeps the transfer notice attached to the line", async () => {
-    const family = fam().threeKids;
-    const { id } = await svc.attachments.upload({
-      fileName: "notice.png",
-      mimeType: "image/png",
-      dataUrl: "data:image/png;base64,iVBORw0KGgo=",
-    });
-    const req = input(family, [{ method: "bank_transfer", amountMinor: 5000 }]);
-    req.lines[0] = { ...req.lines[0]!, attachmentId: id };
-    const p = await svc.finance.createPayment(req);
-    expect(
-      db.paymentLines.find((l) => l.paymentId === p.id)?.attachmentId,
-    ).toBe(id);
-    expect((await svc.attachments.get(id)).id).toBe(id);
-  });
-
-  it("mixed lines must add up to the amount typed", async () => {
-    const req = input(fam().threeKids, [
-      { method: "cash", amountMinor: 30000 },
-      { method: "bank_transfer", amountMinor: 20000 },
-    ]);
-    const err = await rejection(
-      svc.finance.createPayment({ ...req, totalMinor: 60000 }),
-    );
-    expect(err.code).toBe("validation");
-  });
-
-  it("a double click (same key, twice at once) makes one receipt", async () => {
-    const req = input(fam().threeKids, [{ method: "cash", amountMinor: 1000 }]);
-    const before = db.payments.length;
-    const [a, b] = await Promise.all([
-      svc.finance.createPayment(req),
-      svc.finance.createPayment(req),
-    ]);
-    expect(a.id).toBe(b.id);
-    expect(db.payments.length).toBe(before + 1);
-    expect(db.cashMovements.filter((m) => m.sourceId === a.id)).toHaveLength(1);
-  });
-
-  it("refuses more than what is left, unless the policy keeps it as credit", async () => {
-    const family = fam().threeKids;
-    const left = summary(family).remainingMinor;
-    const over: Line[] = [{ method: "cash", amountMinor: left + 5000 }];
-    const err = await rejection(svc.finance.createPayment(input(family, over)));
-    expect(err.message).toContain("أكبر من المتبقي");
-
-    db.school.financePolicy.refundPolicy = "family_credit";
-    const p = await svc.finance.createPayment(input(family, over));
-    expect(p.receipt?.totals.creditMinor).toBe(5000);
-    expect(p.receipt?.totals.remainingMinor).toBe(0);
-  });
-
-  it("an earlier date needs payments:backdate and is written down; a later one is refused", async () => {
-    const family = fam().threeKids;
-    const yesterday = addDays(SEED_TODAY, -1);
-    const lines: Line[] = [{ method: "cash", amountMinor: 1000 }];
-    await expectCode(
-      svc.finance.createPayment(
-        input(family, lines, { receivedOn: yesterday }),
-      ),
-      "forbidden",
-    );
-    as("accountant");
-    const p = await svc.finance.createPayment(
-      input(family, lines, { receivedOn: yesterday }),
-    );
-    expect(p.receivedOn).toBe(yesterday);
-    expect(
-      db.auditLogs.some(
-        (a) => a.action === "payment.backdate" && a.entityId === p.id,
-      ),
-    ).toBe(true);
-    await expectCode(
-      svc.finance.createPayment(
-        input(family, lines, { receivedOn: addDays(SEED_TODAY, 1) }),
-      ),
-      "validation",
-    );
-  });
-
   it("the sheet's draft: cashboxes, what is left, late and next, and the rights", async () => {
     const family = fam().overdue;
     const { branchId, currency } = boxFor(family);
@@ -251,50 +117,6 @@ describe("receiving a payment", () => {
       "forbidden",
     );
   });
-});
-
-describe("receipt numbers by school year (DEC-039)", () => {
-  it("count per (branch, school year); a holiday date takes the year before it", async () => {
-    as("accountant");
-    const family = fam().threeKids;
-    const cur = db.academicYears.find((y) => y.isCurrent);
-    if (!cur) throw new Error("no current year");
-    // The current year starts today; the previous one ended 10 days ago.
-    const previous = {
-      ...cur,
-      id: crypto.randomUUID(),
-      isCurrent: false,
-      startDate: addDays(SEED_TODAY, -400),
-      endDate: addDays(SEED_TODAY, -10),
-    };
-    cur.startDate = SEED_TODAY;
-    db.academicYears.push(previous);
-    const yesterday = addDays(SEED_TODAY, -1); // in the gap
-    const lines: Line[] = [{ method: "cash", amountMinor: 1000 }];
-    const a = await svc.finance.createPayment(
-      input(family, lines, { receivedOn: yesterday }),
-    );
-    const b = await svc.finance.createPayment(input(family, lines));
-    const c = await svc.finance.createPayment(
-      input(family, lines, { receivedOn: yesterday }),
-    );
-    const parts = (n: string | null) => (n ?? "").split("-");
-    const prevCode = yearCode(previous);
-    const curCode = yearCode(cur);
-    expect(prevCode).not.toBe(curCode);
-    expect(parts(a.number)[2]).toBe(prevCode);
-    expect(parts(b.number)[2]).toBe(curCode);
-    expect(parts(c.number)[2]).toBe(prevCode);
-    // Independent counters: the second receipt of the old year is 2, the
-    // first of the new year is 1.
-    const base = (db.paymentSequences[counterKey(a.branchId, previous.id)] ?? 0) - 2;
-    expect(Number(parts(a.number)[3])).toBe(base + 1);
-    expect(Number(parts(c.number)[3])).toBe(base + 2);
-    expect(Number(parts(b.number)[3])).toBe(
-      db.paymentSequences[counterKey(b.branchId, cur.id)],
-    );
-  });
-
   it("a school with no school year cannot number a receipt", async () => {
     as("accountant");
     db.academicYears.length = 0;

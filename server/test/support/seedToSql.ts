@@ -227,6 +227,8 @@ export async function seedToSql(
       BANKAK_CURRENCY,
       db.currencies.some((c) => c.code === BANKAK_CURRENCY),
     ]);
+    // The seed's receipts come already approved, their lines after them.
+    await client.query("alter table payment_lines disable trigger payment_line_guard");
     for (const spec of SPECS) {
       const raw = db[spec.mock] as unknown;
       const source = (spec.single ? [raw] : raw) as Row[];
@@ -258,6 +260,7 @@ export async function seedToSql(
         if (children.length > 0) await insertRows(client, table, children);
       }
     }
+    await client.query("alter table payment_lines enable trigger payment_line_guard");
     // The student-number counter (a number in the mock, a row here).
     await client.query("update school_counters set last_value = $1 where name = 'student_number'", [
       db.studentSequence,

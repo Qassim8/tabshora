@@ -269,24 +269,27 @@ END $$;
 CREATE TRIGGER cash_movement_open_day BEFORE INSERT ON cash_movements
   FOR EACH ROW EXECUTE FUNCTION cash_movement_open_day();
 
--- A Bankak line must carry the payment's operation number.
-CREATE FUNCTION payment_line_bankak_matches() RETURNS trigger
+-- Lines are written with the draft and fixed from its approval on: a line added
+-- later would change the receipt's amount. A Bankak line carries the payment's
+-- operation number.
+CREATE FUNCTION payment_line_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-  ref text;
+  p record;
 BEGIN
-  IF NEW.method <> 'bankak_sdg' THEN
-    RETURN NEW;
+  SELECT status, bankak_reference INTO p FROM payments WHERE id = NEW.payment_id;
+  IF p.status <> 'draft' THEN
+    RAISE EXCEPTION 'payment %: its lines are fixed', NEW.payment_id
+      USING ERRCODE = 'P0001', HINT = 'tabshora:immutable';
   END IF;
-  SELECT bankak_reference INTO ref FROM payments WHERE id = NEW.payment_id;
-  IF ref IS NULL OR ref <> NEW.reference THEN
+  IF NEW.method = 'bankak_sdg' AND p.bankak_reference IS DISTINCT FROM NEW.reference THEN
     RAISE EXCEPTION 'Bankak line reference must equal payments.bankak_reference'
       USING ERRCODE = 'P0001', HINT = 'tabshora:bankak_reference';
   END IF;
   RETURN NEW;
 END $$;
-CREATE TRIGGER payment_line_bankak_matches BEFORE INSERT ON payment_lines
-  FOR EACH ROW EXECUTE FUNCTION payment_line_bankak_matches();
+CREATE TRIGGER payment_line_guard BEFORE INSERT ON payment_lines
+  FOR EACH ROW EXECUTE FUNCTION payment_line_guard();
 
 -- TRUNCATE skips row triggers: refused on money and history, even for the owner.
 DO $$
@@ -316,7 +319,7 @@ DROP TABLE payment_allocations;
 DROP TABLE payment_lines;
 DROP TABLE payments;
 DROP TABLE receipt_counters;
-DROP FUNCTION payment_line_bankak_matches();
+DROP FUNCTION payment_line_guard();
 DROP FUNCTION cash_movement_open_day();
 DROP FUNCTION cash_closings_guard();
 DROP FUNCTION payments_guard();

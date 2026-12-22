@@ -21,6 +21,7 @@ import { registerAttachmentRoutes } from "./http/attachmentRoutes";
 import { registerAuthRoutes } from "./http/authRoutes";
 import { registerSetupRoutes } from "./http/setupRoutes";
 import { registerFeesRoutes } from "./http/feesRoutes";
+import { registerPaymentRoutes } from "./http/paymentRoutes";
 import { registerStudentRoutes } from "./http/studentRoutes";
 import { errorHandler } from "./http/errors";
 import { RateLimiter } from "./http/rateLimit";
@@ -99,6 +100,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   registerSetupRoutes(app, deps.db, clock);
   registerStudentRoutes(app, deps.db, clock);
   registerFeesRoutes(app, deps.db, clock);
+  registerPaymentRoutes(app, { db: deps.db, clock, keys: env.RECEIPT_TOKEN_KEYS });
   registerEnrollmentRoutes(app, deps.db, clock);
   registerAttachmentRoutes(app, { db: deps.db, clock, files: createFileStore(env.FILES_DIR), secret: env.FILE_URL_SECRET });
 

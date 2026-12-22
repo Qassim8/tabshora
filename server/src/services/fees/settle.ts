@@ -18,7 +18,7 @@ export const REALLOCATION_REASON = "إعادة حساب المدفوع بعد خ
 export const CREDIT_REASON = "استخدام رصيد ولي الأمر على رسوم جديدة";
 
 /** The student number and fee kind that order a family's charges for allocation. */
-async function allocationKeys(tx: Tx, familyId: Id): Promise<Map<Id, { studentNumber: string | null; feeKind: FeeItemKind | null }>> {
+export async function allocationKeys(tx: Tx | Ctx["db"], familyId: Id): Promise<Map<Id, { studentNumber: string | null; feeKind: FeeItemKind | null }>> {
   const r = await sql<{ id: Id; studentNumber: string | null; feeKind: FeeItemKind | null }>`
     select c.id, s.student_number as "studentNumber", f.kind as "feeKind"
     from charges c left join students s on s.id = c.student_id left join fee_items f on f.id = c.fee_item_id
