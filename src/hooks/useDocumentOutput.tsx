@@ -7,10 +7,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
 import {
   documentPdf,
+  downloadFile,
   printDocument,
+  whatsappChatUrl,
   shareOnWhatsApp,
   type DocumentPaper,
 } from "@/lib/documentOutput";
@@ -56,7 +57,6 @@ export function useDocumentOutput({
     file: File | null;
   } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const coarse = useMediaQuery("(pointer: coarse)");
   const fullKey = key === null ? null : `${key}|${paper}`;
 
   const pdf: PdfState =
@@ -93,18 +93,36 @@ export function useDocumentOutput({
   /** Must be called straight from the click (share needs the user's tap). */
   const sendWhatsApp = useCallback(
     (text: string, phone: string) => {
-      const res = shareFn({ file: pdf.file, text, phone, preferShare: coarse });
+      const file = pdf.file;
+      const res = shareFn({ file, text, phone });
       if (res.outcome === "shared") {
         res.share?.catch((e: unknown) => {
           // Closing the share sheet is not an error.
           if (e instanceof DOMException && e.name === "AbortError") return;
-          toast.error("تعذّرت المشاركة. جرّب مرة أخرى.");
+          // The share sheet refused (no longer a fresh tap, or no app took the
+          // file): keep the file and offer the chat in one more tap.
+          if (file) downloadFile(file);
+          toast.error(`تعذّرت مشاركة ${noun}`, {
+            description: file
+              ? `نُزّل الملف. افتح المحادثة ثم أرفقه.`
+              : undefined,
+            action: {
+              label: "فتح واتساب",
+              onClick: () =>
+                window.open(
+                  whatsappChatUrl(phone, text),
+                  "_blank",
+                  "noopener,noreferrer",
+                ),
+            },
+          });
         });
       } else if (res.outcome === "downloaded") {
-        toast.success(`نُزّل ملف ${noun}`, {
+        toast.success(`أُنزل ${noun}، أرفقه في المحادثة`, {
           description: res.url
-            ? "أرفق الملف الذي نُزّل في محادثة واتساب التي فُتحت."
+            ? "فُتحت محادثة واتساب بالنص؛ اضغط على المشبك وأرفق الملف الذي نُزّل (في التنزيلات)."
             : "أرسل الملف الذي نُزّل في واتساب.",
+          duration: 12_000,
         });
       } else {
         toast.info(`فُتح واتساب بنص ${noun}`, {
@@ -113,7 +131,7 @@ export function useDocumentOutput({
       }
       return res;
     },
-    [pdf.file, coarse, noun, shareFn],
+    [pdf.file, noun, shareFn],
   );
 
   const copy =

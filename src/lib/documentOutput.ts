@@ -210,26 +210,34 @@ export const canShareFile = (file: File | null): file is File =>
 
 export type WhatsAppOutcome = "shared" | "downloaded" | "opened";
 
+/** The WhatsApp chat (wa.me carries text only, never a file). */
+export function whatsappChatUrl(phone: string, text: string): string {
+  // No number (a report for the management): WhatsApp asks for the chat.
+  return (
+    (phone && whatsappUrl(phone, text)) ||
+    `https://wa.me/?text=${encodeURIComponent(text)}`
+  );
+}
+
 /**
- * Phone with file sharing: the share sheet with the PDF and the text, at
- * once (it must run inside the tap, so the file is ready beforehand).
- * Otherwise: the PDF is downloaded and wa.me opens with the text ready.
+ * Browser with file sharing (phones, and desktops that have a share sheet):
+ * the share sheet with the PDF and the text, at once (it must run inside
+ * the tap, so the file is ready beforehand). Otherwise: the PDF is
+ * downloaded and wa.me opens with the text ready (a link cannot attach).
  */
 export function shareOnWhatsApp(p: {
   file: File | null;
   text: string;
   phone: string;
-  preferShare: boolean;
+  /** Tests turn it off; the browser's own support decides otherwise. */
+  preferShare?: boolean;
 }): { outcome: WhatsAppOutcome; url: string | null; share?: Promise<void> } {
-  if (p.preferShare && canShareFile(p.file)) {
+  if (p.preferShare !== false && canShareFile(p.file)) {
     const share = navigator.share({ files: [p.file], text: p.text });
     return { outcome: "shared", url: null, share };
   }
   if (p.file) downloadFile(p.file);
-  // No number (a report for the management): WhatsApp asks for the chat.
-  const url = p.phone
-    ? whatsappUrl(p.phone, p.text)
-    : `https://wa.me/?text=${encodeURIComponent(p.text)}`;
-  if (url) window.open(url, "_blank", "noopener,noreferrer");
+  const url = whatsappChatUrl(p.phone, p.text);
+  window.open(url, "_blank", "noopener,noreferrer");
   return { outcome: p.file ? "downloaded" : "opened", url };
 }

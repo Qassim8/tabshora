@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { StrictMode, useState } from "react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useForm } from "react-hook-form";
 import { renderUi } from "@/test/render";
@@ -82,5 +83,70 @@ describe("<SheetPanel> with unsaved edits", () => {
     await user.click(screen.getByRole("button", { name: /إغلاق/ }));
     expect(await screen.findByText("تجاهل التعديلات؟")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("SheetPanel replacing another panel", () => {
+  function Skeleton() {
+    return (
+      <SheetPanel open onOpenChange={() => undefined} title="تحميل">
+        <p>هيكل</p>
+      </SheetPanel>
+    );
+  }
+  function Ready() {
+    return (
+      <SheetPanel open onOpenChange={() => undefined} title="جاهز">
+        <p>محتوى</p>
+      </SheetPanel>
+    );
+  }
+  // Two component types in one place, as «loading» and «loaded» screens do.
+  const Loader = ({ loaded }: { loaded: boolean }) =>
+    loaded ? <Ready /> : <Skeleton />;
+  const slides = () =>
+    document.querySelector('[data-slot="sheet-content"]')?.getAttribute("data-resumed");
+
+  it("slides in once: the replacement appears already in place", async () => {
+    function Host() {
+      const [loaded, setLoaded] = useState(false);
+      return (
+        <>
+          <button onClick={() => setLoaded(true)}>تم التحميل</button>
+          <Loader loaded={loaded} />
+        </>
+      );
+    }
+    renderUi(<Host />);
+    expect(slides()).toBe("false");
+    act(() => screen.getByText("تم التحميل").click());
+    expect(await screen.findByText("محتوى")).toBeInTheDocument();
+    expect(slides()).toBe("true");
+  });
+
+  it("a panel opened on its own slides in, also under StrictMode", () => {
+    renderUi(
+      <StrictMode>
+        <Loader loaded={false} />
+      </StrictMode>,
+    );
+    expect(slides()).toBe("false");
+  });
+
+  it("a panel opened after another one closed slides in", async () => {
+    function Host() {
+      const [on, setOn] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOn((v) => !v)}>تبديل</button>
+          {on ? <Loader loaded={false} /> : null}
+        </>
+      );
+    }
+    renderUi(<Host />);
+    act(() => screen.getByText("تبديل").click());
+    await act(async () => undefined);
+    act(() => screen.getByText("تبديل").click());
+    expect(slides()).toBe("false");
   });
 });

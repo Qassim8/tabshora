@@ -32,7 +32,7 @@ import {
   type ReceiptView,
 } from "@/shared/schemas";
 import { useReceiptOutput } from "../hooks/useReceiptOutput";
-import { receiptDocData } from "../lib/receiptData";
+import { receiptDocData, receiptWhatsAppText } from "../lib/receiptData";
 import { ReceiptButtons, ReceiptPreview } from "./ReceiptPreview";
 
 /**
@@ -154,7 +154,7 @@ function ReceiptPanel({
             pdf={out.pdf}
             onPrint={out.print}
             canWhatsApp={Boolean(text && view.payerPhone)}
-            onWhatsApp={() => text && out.sendWhatsApp(text, view.payerPhone)}
+            onWhatsApp={() => text && out.sendWhatsApp(receiptWhatsAppText(text, p.verificationToken), view.payerPhone)}
           />
         </div>
       }

@@ -27,3 +27,16 @@ export function receiptDocData(
     verifyUrl: verifyUrlOf(payment.verificationToken),
   };
 }
+
+/**
+ * The WhatsApp text of a receipt. The public check link goes in only with
+ * the real server: in the demo (mock) it opens nowhere from another device.
+ */
+export function receiptWhatsAppText(
+  text: string,
+  token: string | null,
+  source: string = import.meta.env.VITE_DATA_SOURCE ?? "mock",
+): string {
+  const url = source === "http" ? verifyUrlOf(token) : null;
+  return url ? `${text}\nللتحقق من الإيصال: ${url}` : text;
+}

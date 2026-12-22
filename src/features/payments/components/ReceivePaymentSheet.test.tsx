@@ -89,7 +89,7 @@ describe("<ReceivePaymentSheet>", () => {
     expect(within(done).getByRole("article", { name: /^إيصال رقم/ })).toBeInTheDocument();
     expect(within(done).getByRole("button", { name: "طباعة" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(within(done).getByRole("button", { name: "إرسال عبر واتساب" })).toBeEnabled(),
+      expect(within(done).getByRole("button", { name: "إرسال الإيصال بواتساب" })).toBeEnabled(),
     );
     expect(within(done).getByRole("button", { name: "تم" })).toBeInTheDocument();
   });
