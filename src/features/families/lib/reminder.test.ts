@@ -22,8 +22,9 @@ describe("WhatsApp reminder", () => {
   it("mentions the overdue amount", () => {
     const text = reminderText("سعد", [summary({ overdueMinor: 15000 })]);
     expect(text).toContain("سعد");
-    expect(text).toContain("150");
-    expect(text).not.toMatch(/[‎‏]/);
+    // The amount isolated, the line right to left (DEC-043).
+    expect(text).toContain("\u2066150.00\u2069");
+    expect(text?.startsWith("\u200f")).toBe(true);
   });
 
   it("is an empty chat with nothing overdue or no payment dates", () => {

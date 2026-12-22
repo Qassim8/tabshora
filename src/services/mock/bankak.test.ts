@@ -11,7 +11,11 @@ import { resetDb } from "@/mocks/db";
 import { SEED_NOW, SEED_TODAY, type Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
 import { summarizeCashDay } from "@/shared/cashDay";
-import { bankakNotes, receiptMessage } from "@/shared/messages";
+import {
+  bankakNotes,
+  receiptMessage,
+  stripDirectionMarks,
+} from "@/shared/messages";
 import { createMockServices } from ".";
 
 let seed: Seed;
@@ -267,7 +271,10 @@ describe("the receipt", () => {
     expect(note).toContain("600");
     expect(note).toMatch(/250/);
     const text = receiptMessage("شكراً {الاسم}", receipt, p);
-    expect(text).toContain(note);
+    // The same line, its numbers isolated and right to left (DEC-043).
+    expect(stripDirectionMarks(text).split("\n")).toContain(note);
+    expect(text).toContain("\u200fتحويل بنكك");
+    expect(text).toContain("\u2066600\u2069");
     expect(bankakNotes([{ ...receipt.lines[0]!, foreign: null }], p.currency)).toEqual([]);
   });
 });

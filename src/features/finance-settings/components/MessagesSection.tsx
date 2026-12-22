@@ -15,6 +15,7 @@ import {
   receiptMessage,
   reminderMessage,
   sampleReceipt,
+  stripDirectionMarks,
   type MessageVariable,
 } from "@/shared/messages";
 import {
@@ -27,12 +28,30 @@ import {
 const RECEIPT_VARS: MessageVariable[] = [
   "الاسم",
   "المبلغ",
+  "رقم_الإيصال",
   "التاريخ",
   "المتبقي",
   "الموعد_القادم",
   "المدرسة",
 ];
 const REMINDER_VARS: MessageVariable[] = ["الاسم", "المبلغ", "المدرسة"];
+
+/**
+ * The message ordered as WhatsApp will order it: each isolated number in its
+ * own <bdi>, without the direction marks themselves.
+ */
+function MessagePreview({ text }: { text: string }) {
+  // The split keeps the isolated runs at the odd positions.
+  return text.split(/\u2066([^\u2069]*)\u2069/).map((part, i) =>
+    i % 2 ? (
+      <bdi key={i} dir="ltr">
+        {part}
+      </bdi>
+    ) : (
+      stripDirectionMarks(part)
+    ),
+  );
+}
 
 /**
  * «رسائل واتساب»: the receipt and reminder texts, with the variables as
@@ -199,7 +218,7 @@ function TemplateField({
                 ref.current = el;
                 field.ref(el);
               }}
-              rows={4}
+              rows={8}
               disabled={!canEdit}
             />
             {canEdit && (
@@ -226,7 +245,7 @@ function TemplateField({
                 كيف ستظهر (بقيم تجريبية)
               </span>
               <p className="text-body whitespace-pre-wrap" data-testid={`preview-${name}`}>
-                {preview}
+                <MessagePreview text={preview} />
               </p>
             </div>
           </div>

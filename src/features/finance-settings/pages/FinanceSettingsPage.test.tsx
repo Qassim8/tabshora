@@ -151,4 +151,20 @@ describe("WhatsApp messages", () => {
       ),
     );
   });
+
+  it("previews the messages without the direction marks, numbers still left to right", async () => {
+    show("/settings/finance?tab=messages");
+    await screen.findByRole("textbox", { name: "رسالة الإيصال" });
+    for (const name of ["receipt", "reminder", "dueSoon"]) {
+      const preview = screen.getByTestId(`preview-${name}`);
+      expect(preview.textContent).not.toMatch(/[\u200e\u200f\u061c\u2066-\u2069]/);
+      expect(preview.querySelector('bdi[dir="ltr"]')).not.toBeNull();
+    }
+    expect(screen.getByTestId("preview-receipt")).toHaveTextContent(
+      "رقم الإيصال: RCPT-RYD-2627-000123",
+    );
+    // The editor holds the template as written.
+    for (const box of screen.getAllByRole<HTMLTextAreaElement>("textbox", { name: /^رسالة/ }))
+      expect(box.value).not.toMatch(/[\u200f\u2066\u2069]/);
+  });
 });

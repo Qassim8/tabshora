@@ -1,3 +1,4 @@
+import { rightToLeftLines } from "@/shared/messages";
 import type { Payment } from "@/shared/schemas";
 import type { ReceiptDocData } from "../components/ReceiptDocument";
 
@@ -38,5 +39,6 @@ export function receiptWhatsAppText(
   source: string = import.meta.env.VITE_DATA_SOURCE ?? "mock",
 ): string {
   const url = source === "http" ? verifyUrlOf(token) : null;
-  return url ? `${text}\nللتحقق من الإيصال: ${url}` : text;
+  // The address is not isolated: a mark stuck to it could break the link.
+  return url ? `${text}\n${rightToLeftLines(`للتحقق من الإيصال: ${url}`)}` : text;
 }
