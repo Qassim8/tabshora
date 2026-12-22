@@ -32,9 +32,9 @@ type Child = FamilyFormInput["children"][number];
 
 /**
  * Step 2 (DEC-042): one card per child, added and removed in place. Each card
- * has the name parts, gender, birth date, class and whether the child is new
- * or transferred in. A card with a filled name collapses to a one-line header
- * only when another is being edited, so a family of five stays short.
+ * has the name parts, gender, birth date and class. A card with a filled name
+ * collapses to a one-line header only when another is being edited, so a
+ * family of five stays short.
  */
 export function FamilyChildrenStep() {
   const { control, getValues } = useFormContext<FamilyFormInput>();
