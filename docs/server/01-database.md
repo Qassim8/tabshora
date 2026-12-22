@@ -143,7 +143,7 @@
 | `student_guardians_one_payer_idx` / `_one_primary_idx` / `_guardian_idx` | دافع واحد؛ جهة اتصال واحدة؛ أبناء ولي الأمر. |
 | `enrollments_one_active_idx` | قيد نشط واحد لكل طالب وعام (DEC-020). |
 | `enrollments_section_idx` / `_year_branch_idx` | عدد طلاب الشعبة؛ قوائم الطلاب بالفرع والعام. |
-| `charges_one_fee_idx` (جزئي) | رسوم حية واحدة لكل طالب وبند وعام. |
+| `charges_one_fee_idx` (جزئي) | رسوم حية واحدة لكل طالب وبند وعام؛ نسخة تغيير الدافع (`moved_from_charge_id`) خارجه. |
 | `charges_family_idx` | كل حساب للأسرة (الرصيد، التوزيع، الحساب النهائي) يبدأ برسومها في عملة. |
 | `charge_adjustments_charge_idx` / `_created_idx` | صافي الرسوم؛ تقرير الخصومات بالفترة. |
 | `payment_schedule_lines_due_idx` (`INCLUDE amount_minor`) | «تحصيل الشهر» والمستحق في التقارير: الخطوط حتى نهاية الشهر دون قراءة الجدول. |

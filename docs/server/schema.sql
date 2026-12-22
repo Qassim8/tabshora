@@ -573,15 +573,18 @@ CREATE TABLE charges (
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now(),
   created_by         uuid NOT NULL REFERENCES users(id),
+  moved_from_charge_id uuid REFERENCES charges(id),  -- payer change
   CONSTRAINT charges_kind_shape CHECK (
     (kind = 'fee' AND student_id IS NOT NULL AND fee_item_id IS NOT NULL)
     OR (kind = 'opening_balance' AND student_id IS NULL AND fee_item_id IS NULL)),
   CONSTRAINT charges_cancel_shape CHECK (
     (lifecycle = 'cancelled') = (cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL AND cancelled_by IS NOT NULL))
 );
--- One live yearly charge per student, fee item and year.
+-- One live yearly charge per student, fee item and year. The copy a payer
+-- change makes (moved_from_charge_id) is the same fee in the new family.
 CREATE UNIQUE INDEX charges_one_fee_idx
-  ON charges (student_id, fee_item_id, academic_year_id) WHERE kind = 'fee' AND lifecycle = 'active';
+  ON charges (student_id, fee_item_id, academic_year_id)
+  WHERE kind = 'fee' AND lifecycle = 'active' AND moved_from_charge_id IS NULL;
 -- Family figures and allocation: all charges of a family in a currency.
 CREATE INDEX charges_family_idx ON charges (family_account_id, currency, academic_year_id);
 CREATE INDEX charges_student_year_idx ON charges (student_id, academic_year_id);
