@@ -27,8 +27,6 @@ describe.each(parityTargets)("transfer, withdrawal and re-enrollment (%s)", (kin
   const seed = () => h.seed;
   const db = () => h.seed.db;
   const year = () => seed().scenarios.currentYear;
-  const later = (task: string, name: string, fn: () => Promise<void>) =>
-    (kind === "http" ? it.skip : it)(`${name} [http after ${task}]`, fn);
   const mockOnly = (name: string, fn: () => Promise<void>) =>
     (kind === "mock" ? it : it.skip)(`${name} [mock only: fault injection]`, fn);
 
