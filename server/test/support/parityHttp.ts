@@ -4,6 +4,9 @@
  * template that holds the mock seed (via seedToSql), a real Fastify app on
  * it, and the client's own `createHttpServices` talking to it in process.
  */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type pg from "pg";
 import { afterAll } from "vitest";
 import { buildSeed, SEED_NOW, type Seed } from "@/mocks/seed";
@@ -28,7 +31,7 @@ import { seedToSql } from "./seedToSql";
 
 const TEST_PASSWORD = randomPassword();
 type Dataset = NonNullable<ParityOptions["dataset"]>;
-type Template = { name: string; dropAdmin: () => Promise<void> };
+type Template = { name: string; filesDir: string; dropAdmin: () => Promise<void> };
 const seeds = new Map<Dataset, Seed>();
 const templates = new Map<Dataset, Promise<Template>>();
 const pendingDrops: Promise<unknown>[] = [];
@@ -52,9 +55,10 @@ function seededTemplate(d: Dataset): Promise<Template> {
   if (!p) {
     p = (async () => {
       const t = await createTestDb();
-      await seedToSql(t.owner, theSeed(d).db, { passwordHash: await hashPassword(TEST_PASSWORD) });
+      const filesDir = mkdtempSync(path.join(tmpdir(), "tb-files-"));
+      await seedToSql(t.owner, theSeed(d).db, { passwordHash: await hashPassword(TEST_PASSWORD), filesDir });
       await t.release();
-      return { name: t.name, dropAdmin: t.drop };
+      return { name: t.name, filesDir, dropAdmin: t.drop };
     })();
     templates.set(d, p);
   }
@@ -130,6 +134,7 @@ const makeHttp: ParityFactory = async (options) => {
   const template = await seededTemplate(dataset);
   const f = await startFixture({
     template: template.name,
+    filesDir: template.filesDir,
     seedRoles: false,
     modules: (modules === "all" ? moduleRegistry.map((m) => m.key) : modules).join(","),
   });
@@ -174,8 +179,9 @@ const makeHttp: ParityFactory = async (options) => {
       pendingDrops.push(f.t.drop().catch(() => undefined));
     },
   };
-  // For the server-only tests: raw SQL as the owner, to show what the schema itself refuses.
-  return Object.assign(parity, { rawPool: f.t.owner });
+  // For the server-only tests: raw SQL as the owner (to show what the schema itself
+  // refuses), and the app with its clock and files directory.
+  return Object.assign(parity, { rawPool: f.t.owner, fixture: f });
 };
 
 export const parityTargets: ReadonlyArray<readonly [ParityKind, ParityFactory]> = [
@@ -187,5 +193,9 @@ afterAll(async () => {
   await Promise.all(pendingDrops.splice(0));
   const all = [...templates.values()];
   templates.clear();
-  for (const p of all) await (await p).dropAdmin();
+  for (const p of all) {
+    const t = await p;
+    await t.dropAdmin();
+    rmSync(t.filesDir, { recursive: true, force: true });
+  }
 });

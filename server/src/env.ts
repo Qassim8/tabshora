@@ -49,6 +49,10 @@ const Env = z.object({
   APP_ORIGIN: z.url().refine((v) => !v.endsWith("/"), "بلا شرطة أخيرة"),
   DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, "رابط postgres"),
   JWT_SECRET: secret,
+  /** Signs the short-lived links to stored files. */
+  FILE_URL_SECRET: secret,
+  /** Where the attachment files are kept (outside the database; backed up apart). */
+  FILES_DIR: z.string().min(1, "مطلوب"),
   COMMIT_SHA: z.string().default("dev"),
   ENABLED_MODULES: Modules,
 });

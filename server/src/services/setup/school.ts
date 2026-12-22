@@ -34,7 +34,6 @@ import {
   decimalText,
   lockSetup,
   parse,
-  tableExists,
   tsN,
   ts,
   whenTables,
@@ -280,10 +279,8 @@ export async function updateSettings(ctx: Ctx, raw: UpdateSchoolInput): Promise<
     if (input.referenceCurrency !== before.referenceCurrency && (await schoolCurrencyLocked(tx)))
       throw conflict("لا تتغير عملة المدرسة بعد تسجيل أقساط أو سندات");
     if (input.logoAttachmentId !== null) {
-      const ok =
-        (await tableExists(tx, "attachments")) &&
-        (await sql<{ e: boolean }>`select exists(select 1 from attachments where id = ${input.logoAttachmentId}) as e`.execute(tx)).rows[0]?.e;
-      if (!ok) throw notFound("الشعار");
+      const known = await tx.selectFrom("attachments").select("id").where("id", "=", input.logoAttachmentId).executeTakeFirst();
+      if (!known) throw notFound("الشعار");
     }
     const next = {
       name: input.name.trim(),

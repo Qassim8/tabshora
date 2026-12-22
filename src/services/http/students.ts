@@ -1,11 +1,8 @@
 /**
  * Students, guardians and the family registration over HTTP (docs/server/
- * 02-api.md §7.4). Every answer is parsed with the shared schema. What the
- * server has not built yet (import, export, identity report: B2-3c) answers
- * "not available yet" like the other repositories.
+ * 02-api.md §7.4). Every answer is parsed with the shared schema.
  */
 import { z } from "zod";
-import { AppError } from "@/shared/errors";
 import {
   DuplicateStudentCheck,
   Guardian,
@@ -13,9 +10,14 @@ import {
   GuardianListItem,
   GuardianLookup,
   GuardianPhoneCheck,
+  IdentityExportRow,
+  IdentityReport,
+  ImportResult,
+  ImportRowResult,
   RegisterFamilyResult,
   Student,
   StudentDetail,
+  StudentExport,
   StudentGuardian,
   StudentIdentity,
   StudentListItem,
@@ -32,8 +34,6 @@ const page = <T extends z.ZodType>(item: T) =>
     pageSize: z.int().min(1),
   });
 
-const later = (name: string) => () =>
-  Promise.reject(new AppError("network", `«students.${name}» غير متاحة بعد عبر الخادم`));
 
 export function httpStudents(request: Requester): StudentsRepository {
   const send = <T,>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown, headers?: Record<string, string>) =>
@@ -68,11 +68,17 @@ export function httpStudents(request: Requester): StudentsRepository {
       StudentIdentity.parse(await send("PUT", `/v1/students/${id}/identity`, input)),
     checkDocumentDuplicate: async (input) =>
       DuplicateStudentCheck.parse(await send("POST", "/v1/students/document-check", input)),
-    identityReport: later("identityReport"),
-    exportIdentity: later("exportIdentity"),
-    exportAll: later("exportAll"),
-    importPreview: later("importPreview"),
-    importBatch: later("importBatch"),
+    identityReport: async (p) =>
+      IdentityReport.parse(await request("/v1/identity-report", { query: { ...p, branchId: p.branchId ?? undefined } })),
+    exportIdentity: async (p) =>
+      z.array(IdentityExportRow).parse(await send("POST", "/v1/identity-report/export", p)),
+    exportAll: async (p) => StudentExport.parse(await send("POST", "/v1/students/export", p)),
+    importPreview: async (input) =>
+      z.array(ImportRowResult).parse(await send("POST", "/v1/students/import/preview", input)),
+    importBatch: async (input) =>
+      ImportResult.parse(
+        await send("POST", "/v1/students/import", input, { "Idempotency-Key": crypto.randomUUID() }),
+      ),
     registerFamily: async (input) =>
       RegisterFamilyResult.parse(
         await send("POST", "/v1/registrations/family", input, { "Idempotency-Key": input.idempotencyKey }),

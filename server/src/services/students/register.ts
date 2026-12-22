@@ -26,6 +26,7 @@ import { sql } from "kysely";
 import type { Tx } from "../../db";
 import type { Json } from "../../db/types";
 import { requireModule, requirePermission } from "../access";
+import { requireOwnPhoto } from "../attachments";
 import { writeAudit } from "../audit";
 import { runIdempotent } from "../idempotency";
 import { blankToNull, parse, type Ctx } from "../setup/common";
@@ -35,6 +36,7 @@ import {
   formatStudentNumber,
   guardianOf,
   lockGuardianPhone,
+  sectionInfos,
   storedPhone,
   studentOf,
 } from "./common";
@@ -45,28 +47,6 @@ import { requireGuardianIdentityWrite } from "./write";
 
 type Parsed = ReturnType<typeof parseFamily>;
 const parseFamily = (raw: unknown) => parse(RegisterFamilyInput, raw);
-
-type SectionInfo = {
-  id: Id;
-  branchId: Id;
-  academicYearId: Id;
-  gender: "mixed" | "boys" | "girls";
-  archivedAt: Date | string | null;
-  genderPolicy: "mixed" | "boys" | "girls" | "separated";
-  branchActive: boolean;
-  yearArchived: boolean;
-};
-
-async function sectionInfos(tx: Tx | Ctx["db"], ids: Id[], lock: boolean): Promise<Map<Id, SectionInfo>> {
-  const r = await sql<SectionInfo>`
-    select sec.id, sec.branch_id as "branchId", sec.academic_year_id as "academicYearId", sec.gender,
-      sec.archived_at as "archivedAt", b.gender_policy as "genderPolicy",
-      (b.archived_at is null and b.status = 'active') as "branchActive",
-      (y.archived_at is not null) as "yearArchived"
-    from sections sec join branches b on b.id = sec.branch_id join academic_years y on y.id = sec.academic_year_id
-    where sec.id = any(${ids}::uuid[]) ${lock ? sql`for share of sec` : sql``}`.execute(tx);
-  return new Map(r.rows.map((x) => [x.id, x]));
-}
 
 /**
  * Permission and shape checks that need no lock: every child in one branch
@@ -198,7 +178,7 @@ async function registerInTransaction(
     if (!section.branchActive) throw conflict("الفرع غير متاح للتسجيل");
     const problem = genderPlacementProblem(child.student.gender, section, section.genderPolicy);
     if (problem) throw validation(problem);
-    if (child.student.photoAttachmentId) throw notFound("الملف");
+    if (child.student.photoAttachmentId) await requireOwnPhoto(tx, ctx, child.student.photoAttachmentId, null);
 
     const fullName = deriveFullName(child.student);
     if (!child.confirmDuplicateStudent) {
@@ -233,7 +213,7 @@ async function registerInTransaction(
         gender: child.student.gender,
         birthDate: child.student.birthDate,
         phone,
-        photoAttachmentId: null,
+        photoAttachmentId: child.student.photoAttachmentId,
         notes: child.student.notes,
         createdBy: actorId,
         createdAt: ctx.now,

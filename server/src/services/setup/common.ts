@@ -10,6 +10,7 @@ import { sql } from "kysely";
 import { validation } from "@/shared/errors";
 import type { ModuleKey } from "@/shared/modules";
 import type { Db, Tx } from "../../db";
+import type { MoneySource } from "../fees/money";
 import type { Actor } from "../grants";
 
 export type Ctx = {
@@ -18,6 +19,8 @@ export type Ctx = {
   modules: readonly ModuleKey[];
   now: Date;
   requestId: string | null;
+  /** Where the families' paid money comes from; default: nothing is paid yet (B3). */
+  money?: MoneySource;
 };
 
 /** `Date` (timestamptz) or a string → ISO string with offset. */

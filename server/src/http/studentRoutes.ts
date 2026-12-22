@@ -9,8 +9,10 @@ import { z } from "zod";
 import { AppError } from "@/shared/errors";
 import {
   AddGuardianLinkInput,
+  ExportGroup,
   Gender,
   Id,
+  IDENTITY_FIELDS,
   IsoDate,
   RegisterFamilyInput,
   StudentStatus,
@@ -23,6 +25,9 @@ import type { Db } from "../db";
 import { idempotencyKeyOf } from "../services/idempotency";
 import type { Ctx } from "../services/setup/common";
 import * as read from "../services/students/read";
+import { exportStudents } from "../services/students/export";
+import { exportIdentity, identityReport } from "../services/students/identityReport";
+import { importStudents, previewImport } from "../services/students/import";
 import { registerFamily } from "../services/students/register";
 import * as write from "../services/students/write";
 
@@ -57,6 +62,38 @@ const Document = z.object({
   excludeStudentId: Id.optional(),
 });
 
+const IdentityScope = {
+  academicYearId: Id,
+  branchId: Id.nullable().optional().transform((v) => v ?? undefined),
+  stageId: Id.optional(),
+  gradeId: Id.optional(),
+  sectionId: Id.optional(),
+  missing: z.enum(IDENTITY_FIELDS).optional(),
+  alerts: z.enum(["expired", "expiring", "any"]).optional(),
+};
+const IdentityQuery = z.object({
+  ...IdentityScope,
+  ...paging,
+  sortBy: z.enum(["fullName", "studentNumber", "grade", "completeness"]).optional(),
+});
+const IdentityExport = z.object(IdentityScope);
+const ExportBody = z.object({
+  academicYearId: Id,
+  branchId: Id.nullable(),
+  search: z.string().optional(),
+  stageId: Id.optional(),
+  gradeId: Id.optional(),
+  sectionId: Id.optional(),
+  gender: Gender.optional(),
+  status: StudentStatus.optional(),
+  standing: z.string().optional(),
+  scope: z.enum(["filtered", "all"]),
+  groups: z.array(ExportGroup),
+});
+
+/** A file of 2000 rows does not fit the 100 KB of other requests. */
+const IMPORT_BODY_LIMIT = 3 * 1024 * 1024;
+
 export function registerStudentRoutes(app: FastifyInstance, db: Db, clock: () => Date): void {
   const api = app.withTypeProvider<ZodTypeProvider>();
   const ctxOf = (req: FastifyRequest): Ctx => {
@@ -70,6 +107,24 @@ export function registerStudentRoutes(app: FastifyInstance, db: Db, clock: () =>
     "/api/v1/students",
     { config: { branchScoped: true }, schema: { querystring: StudentsQuery } },
     async (req) => read.listStudents(ctxOf(req), req.query),
+  );
+  api.post("/api/v1/students/export", { schema: { body: ExportBody } }, async (req) =>
+    exportStudents(ctxOf(req), req.body),
+  );
+  // The service validates the file, so its own message reaches the user.
+  api.post("/api/v1/students/import/preview", { bodyLimit: IMPORT_BODY_LIMIT }, async (req) =>
+    previewImport(ctxOf(req), req.body),
+  );
+  api.post("/api/v1/students/import", { bodyLimit: IMPORT_BODY_LIMIT }, async (req, reply) =>
+    reply.code(201).send(await importStudents(ctxOf(req), idempotencyKeyOf(req.headers["idempotency-key"]), req.body)),
+  );
+  api.get(
+    "/api/v1/identity-report",
+    { config: { branchScoped: true }, schema: { querystring: IdentityQuery } },
+    async (req) => identityReport(ctxOf(req), req.query),
+  );
+  api.post("/api/v1/identity-report/export", { schema: { body: IdentityExport } }, async (req) =>
+    exportIdentity(ctxOf(req), req.body),
   );
   api.get("/api/v1/students/:id", { schema: { params: IdParam } }, async (req) =>
     read.getStudent(ctxOf(req), req.params.id),

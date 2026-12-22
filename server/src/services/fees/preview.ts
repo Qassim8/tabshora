@@ -101,7 +101,7 @@ export async function previewFamilyFees(ctx: Ctx, raw: unknown): Promise<FamilyF
 
   // Earlier children who now qualify for a preset they lack (a new eldest child can move them
   // down the age order): shown, never applied here.
-  const ledger = family ? await familyLedger(db, family.id) : null;
+  const ledger = family ? await familyLedger(ctx, db, family.id) : null;
   const earlierWithFees = all.map((r) => {
     const charges = ledger
       ? ledger.charges.filter((c) => c.studentId === r.studentId && c.academicYearId === academicYearId && c.kind === "fee" && c.lifecycle === "active")

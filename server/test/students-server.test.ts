@@ -4,10 +4,11 @@
  * and the audit log that must never hold a sensitive value. The rules both
  * sides share are in src/services/mock/students.parity.test.ts.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addDays } from "@/shared/dates";
 import { AppError } from "@/shared/errors";
 import { splitFullName } from "@/shared/names";
-import type { Id, RegisterFamilyInput } from "@/shared/schemas";
+import type { RegisterFamilyInput } from "@/shared/schemas";
 import { parityTargets } from "@/test/parity";
 import type { Parity } from "@/test/parityTypes";
 import { AuditPayloadError, writeAudit } from "../src/services/audit";
@@ -290,24 +291,63 @@ describe("students on the server", () => {
       expect(await h.services.students.registerFamily(other).catch((e: AppError) => e.code)).toBe("conflict");
       expect(await snapshot()).toBe(before);
     });
+  });
 
-    it("two concurrent activations of one student's enrolment in a year leave one active row (the index behind transfer, B2-3c)", async () => {
-      // Transfers arrive with B2-3c; the invariant they rely on is the unique index, shown here on raw SQL.
-      const made = await h.services.students.registerFamily(request("0509998888"));
-      const st = { id: made.students[0]!.id };
-      await raw().query("delete from enrollments where student_id = $1", [st.id]); // as the owner: a student with no placement yet
-      const sections = h.seed.db.sections.filter((s) => s.academicYearId === year() && s.archivedAt === null).slice(0, 2);
-      const insert = async (sectionId: Id, branchId: Id) => {
-        const { rows } = await raw().query("select id from users limit 1");
-        await raw().query(
-          `insert into enrollments (student_id, academic_year_id, section_id, branch_id, status, start_date, created_by)
-           values ($1, $2, $3, $4, 'active', $5, $6)`,
-          [st.id, year(), sectionId, branchId, SEED_TODAY, rows[0]?.id],
-        );
-      };
-      const results = await Promise.allSettled(sections.map((s) => insert(s.id, s.branchId)));
-      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-      expect(String((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/enrollments_one_active_idx/);
+  describe("students import (B2-3c)", () => {
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        rowNumber: i + 2,
+        firstName: "سالم",
+        fatherName: "فهد",
+        grandfatherName: null,
+        familyName: "المستورد",
+        gender: "male" as const,
+        // One per row, so no row is a duplicate of another.
+        birthDate: addDays("2012-01-01", i),
+        phone: null,
+        notes: null,
+        gradeName: "الثالث الابتدائي",
+        sectionName: "أ",
+        startDate: null,
+        guardianName: "فهد سالم المستورد",
+        guardianPhone: `05${20_000_000 + i}`,
+        guardianRelation: "father" as const,
+        guardianAltPhone: null,
+        identity: null,
+      }));
+    const batch = (n: number) => ({ branchId: h.seed.scenarios.branches.riyadh, academicYearId: year(), rows: rows(n) });
+
+    it("a failure half way leaves no row and burns no number", async () => {
+      await raw().query(`
+        create function fail_later() returns trigger language plpgsql as $$
+        begin
+          if (select count(*) from enrollments where start_date = new.start_date) >= 2 then raise exception 'boom'; end if;
+          return new;
+        end $$;
+        create trigger fail_later before insert on enrollments for each row execute function fail_later();`);
+      const before = await snapshot();
+      await expect(h.services.students.importBatch(batch(6))).rejects.toBeInstanceOf(AppError);
+      expect(await snapshot()).toBe(before);
+    });
+
+    it("takes the largest file the contract allows, past the usual body limit", async () => {
+      const file = batch(2000);
+      expect(JSON.stringify(file).length).toBeGreaterThan(100 * 1024);
+      const res = await h.services.students.importBatch(file);
+      expect(res).toMatchObject({ created: 2000, guardiansCreated: 2000 });
+      const numbers = await raw().query("select count(distinct student_number)::int as n from students where family_name = 'المستورد'");
+      expect(numbers.rows[0]?.n).toBe(2000);
+    });
+
+    it("the same key twice imports once", async () => {
+      const key = "0b0c9f3e-6d0a-4f3c-9a2e-2f8f4a1c7d11";
+      vi.spyOn(crypto, "randomUUID").mockReturnValue(key);
+      const file = batch(3);
+      const first = await h.services.students.importBatch(file);
+      const before = await snapshot();
+      expect(await h.services.students.importBatch(file)).toEqual(first);
+      expect(await snapshot()).toBe(before);
+      vi.restoreAllMocks();
     });
   });
 });

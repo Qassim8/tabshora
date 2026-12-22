@@ -68,7 +68,7 @@ async function pushDiscount(tx: Tx, ctx: Ctx, charge: Charge, spec: DiscountSpec
     if (!p) throw notFound("الخصم الجاهز");
   }
   const amountMinor = discountAmount(charge, spec);
-  const ledger = await familyLedger(tx, charge.familyAccountId);
+  const ledger = await familyLedger(ctx, tx, charge.familyAccountId);
   const family = familyNetPaidOf(ledger, charge.currency);
   try {
     validateAdjustment({
@@ -141,13 +141,13 @@ async function writeSchedule(
   });
 }
 
-export async function yearNetPaid(tx: Tx, familyId: Id, academicYearId: Id, currency: CurrencyCode, asOf?: IsoDate) {
-  return yearNetPaidOf(await familyLedger(tx, familyId), academicYearId, currency, asOf);
+export async function yearNetPaid(ctx: Ctx, tx: Tx, familyId: Id, academicYearId: Id, currency: CurrencyCode, asOf?: IsoDate) {
+  return yearNetPaidOf(await familyLedger(ctx, tx, familyId), academicYearId, currency, asOf);
 }
 
 /** Lines never add up to more than the year's net; empty = no schedule. */
 async function saveSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYearId: Id, currency: CurrencyCode, lines: ScheduleLine[]) {
-  const { netMinor } = await yearNetPaid(tx, familyId, academicYearId, currency);
+  const { netMinor } = await yearNetPaid(ctx, tx, familyId, academicYearId, currency);
   const sum = lines.reduce((s, l) => s + l.amountMinor, 0);
   if (sum > netMinor) throw validation("مجموع مواعيد الدفع أكبر من المطلوب لهذا العام؛ خفّض مبلغ إحدى الدفعات");
   await writeSchedule(tx, ctx, familyId, academicYearId, currency, lines);
@@ -162,7 +162,7 @@ export async function scheduleStartOf(tx: Tx | Ctx["db"], academicYearId: Id, to
 
 /** The policy's default schedule over the year's net (from today). */
 async function applyDefaultSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYearId: Id, currency: CurrencyCode, today: IsoDate) {
-  const { netMinor } = await yearNetPaid(tx, familyId, academicYearId, currency);
+  const { netMinor } = await yearNetPaid(ctx, tx, familyId, academicYearId, currency);
   const d = (await financePolicyOf(tx)).defaultSchedule;
   const lines = suggestSchedule(netMinor, d.mode, d.count, d.intervalMonths, await scheduleStartOf(tx, academicYearId, today));
   if (lines.length > 0) await writeSchedule(tx, ctx, familyId, academicYearId, currency, lines);
@@ -172,7 +172,7 @@ async function applyDefaultSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYear
 async function redistributeSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYearId: Id, currency: CurrencyCode, today: IsoDate) {
   const schedule = await scheduleOf(tx, familyId, academicYearId, currency);
   if (!schedule || schedule.lines.length === 0) return applyDefaultSchedule(tx, ctx, familyId, academicYearId, currency, today);
-  const { netMinor, paidMinor } = await yearNetPaid(tx, familyId, academicYearId, currency, today);
+  const { netMinor, paidMinor } = await yearNetPaid(ctx, tx, familyId, academicYearId, currency, today);
   const dates = comingDates(schedule.lines, netMinor, paidMinor, today);
   await writeSchedule(tx, ctx, familyId, academicYearId, currency, rescheduleRemaining(schedule.lines, netMinor, paidMinor, dates));
 }

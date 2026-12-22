@@ -11,8 +11,11 @@ export function useAttachment(id: Id | null | undefined) {
     queryKey: queryKeys.attachments.one(s, id ?? ""),
     queryFn: () => services.attachments.get(id ?? ""),
     enabled: s.userId !== null && !!id,
-    // Content never changes for an id.
-    staleTime: Infinity,
+    // The file never changes, but the server's link to it lives five minutes:
+    // ask for a new one before it expires.
+    staleTime: 4 * 60_000,
+    gcTime: 4 * 60_000,
+    refetchInterval: 4 * 60_000,
     retry: false,
   });
 }

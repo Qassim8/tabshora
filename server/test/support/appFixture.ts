@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Writable } from "node:stream";
 import type { LightMyRequestResponse } from "fastify";
 import { buildApp, type App } from "../../src/app";
@@ -21,6 +24,8 @@ export type Fixture = {
   clock: { now: Date };
   logs: string[];
   jwtSecret: string;
+  /** FILES_DIR of the app. */
+  filesDir: string;
   close: () => Promise<void>;
 };
 
@@ -31,6 +36,8 @@ export type FixtureOptions = {
   seedRoles?: boolean;
   /** Clone this database instead of the migrated template. */
   template?: string;
+  /** FILES_DIR to use (the parity harness keeps the seed's files there); else a temporary one. */
+  filesDir?: string;
 };
 
 export async function startFixture(opts: FixtureOptions = {}): Promise<Fixture> {
@@ -49,10 +56,13 @@ export async function startFixture(opts: FixtureOptions = {}): Promise<Fixture> 
       cb();
     },
   });
+  const filesDir = opts.filesDir ?? mkdtempSync(path.join(tmpdir(), "tb-files-"));
   const env = loadEnv({
     APP_ORIGIN: ORIGIN,
     DATABASE_URL: "postgres://unused@127.0.0.1:1/unused",
     JWT_SECRET: jwtSecret,
+    FILE_URL_SECRET: crypto.randomBytes(48).toString("base64url"),
+    FILES_DIR: filesDir,
     LOG_LEVEL: "info",
     NODE_ENV: "test",
     ...(opts.modules !== undefined ? { ENABLED_MODULES: opts.modules } : {}),
@@ -65,9 +75,11 @@ export async function startFixture(opts: FixtureOptions = {}): Promise<Fixture> 
     clock,
     logs,
     jwtSecret,
+    filesDir,
     close: async () => {
       await app.close();
       await t.drop();
+      if (!opts.filesDir) rmSync(filesDir, { recursive: true, force: true });
     },
   };
 }

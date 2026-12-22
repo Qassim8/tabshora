@@ -2,6 +2,8 @@ import { AppError } from "@/shared/errors";
 import { CurrentUser, LoginResult } from "@/shared/schemas";
 import type { Services, SessionRepository } from "../contracts";
 import { createRequester, type RequesterDeps } from "./request";
+import { httpAttachments } from "./attachments";
+import { httpEnrollments } from "./enrollments";
 import { httpFinance } from "./finance";
 import { httpAcademic, httpSchool } from "./setup";
 import { httpGuardians, httpStudents } from "./students";
@@ -56,6 +58,8 @@ export function createHttpServices(
       academic: httpAcademic(request),
       students: httpStudents(request),
       guardians: httpGuardians(request),
+      enrollments: httpEnrollments(request),
+      attachments: httpAttachments(request),
       finance: partly("finance", httpFinance(request)),
     } as unknown as Services, {
     get: (target, key) =>

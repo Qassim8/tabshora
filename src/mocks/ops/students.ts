@@ -28,7 +28,7 @@ import { genderPlacementProblem } from "@/shared/placement";
 import { normalizeArabic } from "@/shared/text";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
-import { requireAttachment } from "./attachments";
+import { requireOwnPhoto } from "./attachments";
 import { cleanGuardianIdentity, cleanIdentityInput } from "./identity";
 import { activeEnrollment, isEnrolledOn } from "./queries";
 import { ensureFamilyAccount, unpaidChargesOf } from "./family";
@@ -117,7 +117,7 @@ export function registerStudent(
   );
   if (genderProblem) throw validation(genderProblem);
   if (input.student.photoAttachmentId)
-    requireAttachment(db, input.student.photoAttachmentId);
+    requireOwnPhoto(db, input.student.photoAttachmentId, ctx.actorId, null);
 
   if (!input.confirmDuplicateStudent) {
     const dup = findDuplicateStudents(db, {
@@ -308,7 +308,7 @@ export function updateStudent(
     throw conflict("يوجد طالب آخر بالاسم وتاريخ الميلاد نفسيهما");
   }
   if (parsed.data.photoAttachmentId)
-    requireAttachment(ctx.db, parsed.data.photoAttachmentId);
+    requireOwnPhoto(ctx.db, parsed.data.photoAttachmentId, ctx.actorId, id);
   const before = { ...student };
   const { phone: rawPhone, ...rest } = parsed.data;
   const patch: Partial<Student> = { ...rest };
