@@ -106,12 +106,73 @@ export interface Cashboxes {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface ChargeAdjustments {
+  amountMinor: Int8;
+  approvedBy: string | null;
+  chargeId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  id: Generated<string>;
+  inputMode: Generated<string>;
+  kind: string;
+  percent: Numeric | null;
+  presetId: string | null;
+  reason: string;
+}
+
+export interface Charges {
+  academicYearId: string;
+  amountMinor: Int8;
+  branchId: string;
+  cancelledAt: Timestamp | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  chargedOn: Timestamp;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  description: string;
+  enrollmentId: string | null;
+  familyAccountId: string;
+  feeItemId: string | null;
+  id: Generated<string>;
+  kind: string;
+  lifecycle: Generated<string>;
+  studentId: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Currencies {
   code: string;
   decimals: number;
   isActive: Generated<boolean>;
   nameAr: string;
   symbol: string;
+}
+
+export interface DiscountPresets {
+  archivedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string | null;
+  id: Generated<string>;
+  kind: string;
+  name: string;
+  siblingOrderAtLeast: number | null;
+  type: string;
+  updatedAt: Generated<Timestamp>;
+  value: Numeric;
+}
+
+export interface DiscountSuggestionDismissals {
+  academicYearId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  familyAccountId: string;
+  id: Generated<string>;
+  presetId: string;
+  studentId: string;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface Enrollments {
@@ -145,6 +206,16 @@ export interface FamilyAccounts {
   guardianId: string;
   id: Generated<string>;
   notes: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface FeeItems {
+  archivedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  id: Generated<string>;
+  kind: string;
+  name: string;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -187,11 +258,43 @@ export interface IdempotencyKeys {
   userId: string;
 }
 
+export interface PaymentScheduleLines {
+  amountMinor: Int8;
+  dueDate: Timestamp;
+  id: Generated<string>;
+  label: string;
+  position: number;
+  scheduleId: string;
+}
+
+export interface PaymentSchedules {
+  academicYearId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  familyAccountId: string;
+  id: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Permissions {
   action: string;
   id: Generated<string>;
   resource: string;
   roleId: string;
+}
+
+export interface PriceListEntries {
+  academicYearId: string;
+  amountMinor: Int8;
+  branchId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  feeItemId: string;
+  gradeId: string;
+  id: Generated<string>;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface Roles {
@@ -386,14 +489,22 @@ export interface DB {
   branchCurrencySettings: BranchCurrencySettings;
   branches: Branches;
   cashboxes: Cashboxes;
+  chargeAdjustments: ChargeAdjustments;
+  charges: Charges;
   currencies: Currencies;
+  discountPresets: DiscountPresets;
+  discountSuggestionDismissals: DiscountSuggestionDismissals;
   enrollments: Enrollments;
   exchangeRates: ExchangeRates;
   familyAccounts: FamilyAccounts;
+  feeItems: FeeItems;
   grades: Grades;
   guardians: Guardians;
   idempotencyKeys: IdempotencyKeys;
+  paymentScheduleLines: PaymentScheduleLines;
+  paymentSchedules: PaymentSchedules;
   permissions: Permissions;
+  priceListEntries: PriceListEntries;
   roles: Roles;
   schemaMigrations: SchemaMigrations;
   schoolCounters: SchoolCounters;

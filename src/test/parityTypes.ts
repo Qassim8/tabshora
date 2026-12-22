@@ -8,7 +8,7 @@
 import type { Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
 import type { ModuleKey } from "@/shared/modules";
-import type { Id } from "@/shared/schemas";
+import type { FinancePolicy, Id } from "@/shared/schemas";
 import type { Services } from "@/services/contracts";
 
 export type ParityKind = "mock" | "http";
@@ -39,6 +39,15 @@ export type Probe = {
   ): Promise<T[]>;
 };
 
+/**
+ * Setting the scene without the screen that does it in the product (the
+ * finance settings are B2-4): the test states a policy, both sides apply it.
+ */
+export type Arrange = {
+  /** Merges these fields into the school's finance policy. */
+  financePolicy(patch: Partial<FinancePolicy>): Promise<void>;
+};
+
 export type Parity = {
   kind: ParityKind;
   /** The scenario: users, ids and the rows both sides were loaded from. Read only. */
@@ -49,6 +58,7 @@ export type Parity = {
   /** The id of the user the calls are made as, or null. */
   actorId(): Id | null;
   probe: Probe;
+  arrange: Arrange;
   close(): Promise<void>;
 };
 

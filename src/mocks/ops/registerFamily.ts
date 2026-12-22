@@ -16,6 +16,7 @@ import {
 } from "@/shared/schemas";
 import { AppError, notFound, validation } from "@/shared/errors";
 import {
+  discountTarget,
   siblingDiscountAlerts,
   siblingOrder,
   suggestDiscounts,
@@ -37,16 +38,6 @@ import { siblingRanks } from "./discountAlerts";
 import { priceListOf } from "./financeSettings";
 import { branchCurrency } from "./queries";
 import { registerStudent, type RegisterOptions } from "./students";
-
-/** The item a sibling preset applies to: tuition, else the largest one. */
-export function discountTarget<T extends { kind: string; amountMinor: number }>(
-  items: readonly T[],
-): T | undefined {
-  return (
-    items.find((i) => i.kind === "tuition") ??
-    [...items].sort((a, b) => b.amountMinor - a.amountMinor)[0]
-  );
-}
 
 const VIRTUAL = (i: number) => `new-child-${i}`;
 

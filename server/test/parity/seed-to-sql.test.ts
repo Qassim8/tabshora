@@ -31,7 +31,7 @@ describe("seedToSql", () => {
     for (const spec of SPECS) {
       const raw = seed.db[spec.mock] as unknown;
       const rows = (spec.single ? [raw] : raw) as { id?: string; code?: string }[];
-      const key = rows[0] && "id" in rows[0] ? "id" : "code";
+      const key = rows[0] && !("id" in rows[0]) ? "code" : "id";
       const got = await t.owner.query(`select ${key} as k from ${spec.table}`);
       const want = rows.map((r) => String(r[key as "id"]));
       const have = got.rows.map((r: { k: string }) => String(r.k).trim());
@@ -68,6 +68,21 @@ describe("seedToSql", () => {
       ).rejects.toThrow(/currencies\.surprise has no column/);
     } finally {
       await t2.drop();
+    }
+  });
+
+  it("loads each payment schedule's dates as child rows, in order", async () => {
+    const want = seed.db.paymentSchedules.reduce((n, p) => n + p.lines.length, 0);
+    const got = await t.owner.query("select count(*)::int n from payment_schedule_lines");
+    expect(got.rows[0].n).toBe(want);
+    const one = seed.db.paymentSchedules.find((p) => p.lines.length > 1);
+    if (one) {
+      const r = await t.owner.query(
+        "select due_date::text d, amount_minor::int a, position p from payment_schedule_lines where schedule_id = $1 order by position",
+        [one.id],
+      );
+      expect(r.rows.map((x: { d: string; a: number }) => [x.d, x.a])).toEqual(one.lines.map((l) => [l.dueDate, l.amountMinor]));
+      expect(r.rows.map((x: { p: number }) => x.p)).toEqual(one.lines.map((_, i) => i + 1));
     }
   });
 });

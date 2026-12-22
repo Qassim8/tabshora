@@ -163,6 +163,11 @@ const makeHttp: ParityFactory = async (options) => {
     },
     actorId: () => actor,
     probe: probeOf(f.t.owner),
+    arrange: {
+      financePolicy: async (patch) => {
+        await f.t.owner.query("update school_settings set finance_policy = finance_policy || $1::jsonb", [JSON.stringify(patch)]);
+      },
+    },
     close: async () => {
       // The app stops now; dropping the database waits until the file is done (it is the slow part).
       await f.app.close();

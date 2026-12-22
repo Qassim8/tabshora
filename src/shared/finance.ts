@@ -923,3 +923,13 @@ export function presetAmount(
       : Math.round(preset.value);
   return -Math.min(raw, grossMinor);
 }
+
+/** The item a sibling preset applies to: tuition, else the largest one. */
+export function discountTarget<T extends { kind: string; amountMinor: number }>(
+  items: readonly T[],
+): T | undefined {
+  return (
+    items.find((i) => i.kind === "tuition") ??
+    [...items].sort((a, b) => b.amountMinor - a.amountMinor)[0]
+  );
+}

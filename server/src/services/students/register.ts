@@ -8,7 +8,9 @@
  * lock (new guardian) or row lock (existing), then the student-number counter
  * (gap-free, so it serializes registrations), then the family account.
  */
-import { conflict, forbidden, notFound, validation } from "@/shared/errors";
+import { AppError, conflict, forbidden, notFound, validation } from "@/shared/errors";
+import { discountTarget, siblingOrder, suggestDiscounts } from "@/shared/finance";
+import { siblingPositionText } from "@/shared/labels";
 import { withoutGuardianIdentity } from "@/shared/identity";
 import { deriveFullName } from "@/shared/names";
 import { can } from "@/shared/permissions";
@@ -36,6 +38,8 @@ import {
   storedPhone,
   studentOf,
 } from "./common";
+import { assertMayGrantDiscount, branchCurrencyOf, financePolicyOf, presetOf, siblingRanksOf } from "../fees/common";
+import { setStudentFees } from "../fees/family";
 import { guardiansWithPhone } from "./read";
 import { requireGuardianIdentityWrite } from "./write";
 
@@ -85,6 +89,10 @@ async function checkAccess(ctx: Ctx, data: Parsed): Promise<{ branchId: Id; acad
       await requireGuardianIdentityWrite(ctx, null, data.guardian.data, first.branchId);
     }
   }
+  if (data.fees) {
+    requireModule(ctx.modules, "fees");
+    requirePermission(ctx.actor, "update", "fees", { branchId: first.branchId });
+  }
   return { branchId: first.branchId, academicYearId: first.academicYearId };
 }
 
@@ -101,8 +109,7 @@ async function nextStudentNumber(tx: Tx): Promise<string> {
 
 export async function registerFamily(ctx: Ctx, raw: unknown): Promise<RegisterFamilyResult> {
   const data = parseFamily(raw);
-  const { branchId } = await checkAccess(ctx, data);
-  if (data.fees) throw validation("الرسوم مع التسجيل غير متاحة بعد");
+  const { branchId, academicYearId } = await checkAccess(ctx, data);
 
   const out = await runIdempotent(
     ctx.db,
@@ -113,13 +120,19 @@ export async function registerFamily(ctx: Ctx, raw: unknown): Promise<RegisterFa
       body: data,
       now: ctx.now,
     },
-    async (tx) => ({ status: 201, body: await registerInTransaction(tx, ctx, data, branchId) }),
+    async (tx) => ({ status: 201, body: await registerInTransaction(tx, ctx, data, branchId, academicYearId) }),
   );
   const body = out.body as RegisterFamilyResult;
   return out.replayed ? { ...body, replayed: true } : body;
 }
 
-async function registerInTransaction(tx: Tx, ctx: Ctx, data: Parsed, branchId: Id): Promise<RegisterFamilyResult> {
+async function registerInTransaction(
+  tx: Tx,
+  ctx: Ctx,
+  data: Parsed,
+  branchId: Id,
+  academicYearId: Id,
+): Promise<RegisterFamilyResult> {
   const actorId = ctx.actor.userId;
   const sections = await sectionInfos(tx, [...new Set(data.children.map((c) => c.placement.sectionId))], true);
 
@@ -175,6 +188,7 @@ async function registerInTransaction(tx: Tx, ctx: Ctx, data: Parsed, branchId: I
 
   /* the children, in the order sent (that is the order of registration) */
   const students: Student[] = [];
+  const enrollmentIds: Id[] = [];
   for (const child of data.children) {
     const section = sections.get(child.placement.sectionId);
     if (!section || section.archivedAt) throw notFound("الشعبة");
@@ -240,7 +254,7 @@ async function registerInTransaction(tx: Tx, ctx: Ctx, data: Parsed, branchId: I
         updatedAt: ctx.now,
       })
       .execute();
-    await tx
+    const enrollment = await tx
       .insertInto("enrollments")
       .values({
         studentId: row.id,
@@ -253,7 +267,9 @@ async function registerInTransaction(tx: Tx, ctx: Ctx, data: Parsed, branchId: I
         createdAt: ctx.now,
         updatedAt: ctx.now,
       })
-      .execute();
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    enrollmentIds.push(enrollment.id);
     if (hasSensitiveContent(child.sensitive) && child.sensitive) {
       const s = child.sensitive;
       await tx
@@ -292,15 +308,71 @@ async function registerInTransaction(tx: Tx, ctx: Ctx, data: Parsed, branchId: I
   /* the payer's family account exists from the first child (DEC-024) */
   const familyAccountId = await ensureFamilyAccount(tx, ctx, guardianId);
 
+  /* the fees, the sibling discount over the whole family and the dates */
+  let feesFamilyId: Id | null = null;
+  if (data.fees) {
+    const fees = data.fees;
+    try {
+      // Ranks over every child of the guardian enrolled this year, the new ones included: the
+      // discount follows the real order after the insert, not the order typed.
+      const ranks = await siblingRanksOf(tx, guardianId, academicYearId);
+      const policy = await financePolicyOf(tx);
+      const presets = (await tx.selectFrom("discountPresets").selectAll().orderBy("createdAt").orderBy("id").execute()).map(presetOf);
+      const feeKinds = new Map(
+        (await tx.selectFrom("feeItems").select(["id", "kind"]).execute()).map((f) => [f.id, f.kind] as const),
+      );
+      for (const [i, student] of students.entries()) {
+        const mine = fees.children[i];
+        const enrollmentId = enrollmentIds[i];
+        if (!mine || !enrollmentId) throw validation("رسوم كل ابن مطلوبة");
+        const currency = await branchCurrencyOf(tx, branchId);
+        const discounts = [];
+        if (mine.applySiblingDiscount) {
+          await assertMayGrantDiscount(tx, ctx);
+          const target = discountTarget(mine.items.map((it) => ({ ...it, kind: feeKinds.get(it.feeItemId) ?? "" })));
+          const order = siblingOrder(ranks, student.id, policy.siblingOrderBy);
+          if (target)
+            for (const presetId of suggestDiscounts({ children: ranks }, { studentId: student.id, currency }, presets, policy.siblingOrderBy)) {
+              const p = presets.find((x) => x.id === presetId);
+              if (!p) continue;
+              discounts.push({
+                feeItemId: target.feeItemId,
+                kind: p.kind,
+                inputMode: p.type,
+                amountMinor: p.type === "amount" ? Math.round(p.value) : null,
+                percent: p.type === "percent" ? p.value : null,
+                presetId: p.id,
+                reason: `${p.name} (${siblingPositionText(order, policy.siblingOrderBy)})`,
+              });
+            }
+        }
+        const last = i === students.length - 1;
+        // The dates belong to the whole family: set once, after every charge.
+        const res = await setStudentFees(tx, ctx, {
+          studentId: student.id,
+          enrollmentId,
+          items: mine.items,
+          discounts,
+          schedule: last ? fees.schedule : "keep",
+          scheduleLines: last ? fees.scheduleLines : null,
+        });
+        feesFamilyId = res.familyAccountId;
+      }
+    } catch (e) {
+      // Nothing is saved; the form shows this on the fees step.
+      if (e instanceof AppError) throw new AppError(e.code, e.message, { step: "fees", details: e.details });
+      throw e;
+    }
+  }
+
   await writeAudit(tx, {
     actorId,
     action: "family.register",
     entityType: "guardian",
     entityId: guardianId,
     branchId,
-    after: { idempotencyKey: data.idempotencyKey, studentIds: students.map((s) => s.id), withFees: false },
+    after: { idempotencyKey: data.idempotencyKey, studentIds: students.map((s) => s.id), withFees: data.fees !== null },
     requestId: ctx.requestId,
   });
-  void familyAccountId;
-  return { guardianId, familyAccountId: null, students, replayed: false };
+  return { guardianId, familyAccountId: data.fees ? (feesFamilyId ?? familyAccountId) : null, students, replayed: false };
 }

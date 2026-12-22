@@ -29,6 +29,8 @@ type Spec = {
   omit?: readonly string[];
   /** Extra columns computed from the whole database. */
   extra?: (row: Row, db: MockDb, o: SeedLoadOptions) => Row;
+  /** A list inside each mock row that is a child table here (its `position` is the index + 1). */
+  child?: { field: string; table: string; fk: string };
 };
 
 /** In insertion order (foreign keys). `users.created_by` is deferred. */
@@ -67,6 +69,20 @@ export const SPECS: readonly Spec[] = [
   { mock: "studentSensitive", table: "student_sensitive" },
   { mock: "studentIdentity", table: "student_identity" },
   { mock: "familyAccounts", table: "family_accounts" },
+  // B2-3b: the fees a registration writes (the screens that edit them are B2-4).
+  { mock: "feeItems", table: "fee_items" },
+  { mock: "priceListEntries", table: "price_list_entries" },
+  { mock: "discountPresets", table: "discount_presets" },
+  { mock: "charges", table: "charges" },
+  { mock: "chargeAdjustments", table: "charge_adjustments" },
+  { mock: "discountSuggestionDismissals", table: "discount_suggestion_dismissals" },
+  // The dates are a child table here, a `lines` array in the mock.
+  {
+    mock: "paymentSchedules",
+    table: "payment_schedules",
+    omit: ["lines"],
+    child: { field: "lines", table: "payment_schedule_lines", fk: "schedule_id" },
+  },
 ];
 
 /** MockDb keys with no server table yet, by the task that adds them. */
@@ -78,15 +94,6 @@ export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
     "externalPlatforms",
     "externalRegistrations",
     "platformAssignments",
-  ],
-  "B2-4": [
-    "feeItems",
-    "charges",
-    "priceListEntries",
-    "paymentSchedules",
-    "discountPresets",
-    "chargeAdjustments",
-    "discountSuggestionDismissals",
   ],
   "B3 (not in B2)": [
     "payments",
@@ -127,6 +134,15 @@ async function columnsOf(c: pg.Pool | pg.PoolClient, table: string) {
   return new Set(r.rows.map((x) => x.column_name));
 }
 
+async function insertRows(c: pg.PoolClient, table: string, rows: Row[]) {
+  // Only the columns the rows carry: the others take their defaults.
+  const list = [...new Set(rows.flatMap((r) => Object.keys(r)))].map((k) => `"${k}"`).join(", ");
+  await c.query(
+    `insert into ${table} (${list}) select ${list} from jsonb_populate_recordset(null::${table}, $1::jsonb)`,
+    [JSON.stringify(rows)],
+  );
+}
+
 /** Loads the seed as the database owner, in one transaction. */
 export async function seedToSql(
   owner: pg.Pool,
@@ -157,11 +173,20 @@ export async function seedToSql(
         return row;
       });
       // Only the columns the rows carry: the others take their defaults.
-      const list = [...new Set(rows.flatMap((r) => Object.keys(r)))].map((c) => `"${c}"`).join(", ");
-      await client.query(
-        `insert into ${spec.table} (${list}) select ${list} from jsonb_populate_recordset(null::${spec.table}, $1::jsonb)`,
-        [JSON.stringify(rows)],
-      );
+      await insertRows(client, spec.table, rows);
+      if (spec.child) {
+        const { field, table, fk } = spec.child;
+        const childCols = await columnsOf(client, table);
+        const children = source.flatMap((r) =>
+          ((r[field] ?? []) as Row[]).map((line, i) => {
+            const row = { ...toSnake(line), [fk]: r.id, position: i + 1 };
+            for (const k of Object.keys(row))
+              if (!childCols.has(k)) throw new Error(`seedToSql: ${table}.${k} has no column (mock field ${spec.mock}.${field}.${k})`);
+            return row;
+          }),
+        );
+        if (children.length > 0) await insertRows(client, table, children);
+      }
     }
     // The student-number counter (a number in the mock, a row here).
     await client.query("update school_counters set last_value = $1 where name = 'student_number'", [

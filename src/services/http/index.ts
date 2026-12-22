@@ -2,6 +2,7 @@ import { AppError } from "@/shared/errors";
 import { CurrentUser, LoginResult } from "@/shared/schemas";
 import type { Services, SessionRepository } from "../contracts";
 import { createRequester, type RequesterDeps } from "./request";
+import { httpFinance } from "./finance";
 import { httpAcademic, httpSchool } from "./setup";
 import { httpGuardians, httpStudents } from "./students";
 
@@ -42,6 +43,12 @@ export function createHttpServices(
       },
     );
 
+  /** The repository's own methods, and "not available yet" for the others. */
+  const partly = (area: string, part: object) =>
+    new Proxy(part, {
+      get: (target, method) => (method in target ? Reflect.get(target, method) : Reflect.get(notYet(area), method)),
+    });
+
   return new Proxy(
     {
       session,
@@ -49,6 +56,7 @@ export function createHttpServices(
       academic: httpAcademic(request),
       students: httpStudents(request),
       guardians: httpGuardians(request),
+      finance: partly("finance", httpFinance(request)),
     } as unknown as Services, {
     get: (target, key) =>
       key in target

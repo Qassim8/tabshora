@@ -67,7 +67,19 @@ describe("students on the server", () => {
   const snapshot = async () =>
     (
       await Promise.all(
-        ["students", "guardians", "student_guardians", "enrollments", "family_accounts", "audit_logs", "idempotency_keys"].map(count),
+        [
+          "students",
+          "guardians",
+          "student_guardians",
+          "enrollments",
+          "family_accounts",
+          "audit_logs",
+          "idempotency_keys",
+          "charges",
+          "charge_adjustments",
+          "payment_schedules",
+          "payment_schedule_lines",
+        ].map(count),
       )
     ).join("/") + "/" + String((await raw().query("select last_value from school_counters where name = 'student_number'")).rows[0]?.last_value);
 
@@ -143,6 +155,100 @@ describe("students on the server", () => {
       const bad = child("نورة محمد الحربي", { placement: { academicYearId: year(), sectionId: boys.id, startDate: SEED_TODAY } });
       await expect(h.services.students.registerFamily(request("0509993333", [child(), bad]))).rejects.toBeInstanceOf(AppError);
       expect(await snapshot()).toBe(before);
+    });
+  });
+
+  describe("registering with fees (B2-3b)", () => {
+    /** Every priced item of the section's grade for each child, discount asked for. */
+    const withFees = async (kids: ReturnType<typeof child>[], phone: string, over = {}): Promise<RegisterFamilyInput> => {
+      const draft = await h.services.finance.previewFamilyFees({
+        academicYearId: year(),
+        guardianId: null,
+        children: kids.map((c) => ({ sectionId: c.placement.sectionId, birthDate: c.student.birthDate })),
+      });
+      return {
+        ...request(phone, kids),
+        fees: {
+          children: draft.children.map((c) => ({
+            items: c.items.filter((i) => i.priceMinor !== null).map((i) => ({ feeItemId: i.feeItemId, amountMinor: i.priceMinor ?? 0 })),
+            applySiblingDiscount: true,
+          })),
+          schedule: "default",
+          scheduleLines: null,
+          ...over,
+        },
+      };
+    };
+    const two = () => [child("ليان محمد الحربي"), child("نورة محمد الحربي")];
+
+    it("a failure while writing the second child's fees undoes the first child's too (guardian, numbers, charges, dates, audit)", async () => {
+      await raw().query(`
+        create function fail_second_fee() returns trigger language plpgsql as $$
+        begin
+          if (select full_name from students where id = new.student_id) like 'نورة%' then raise exception 'boom'; end if;
+          return new;
+        end $$;
+        create trigger fail_second_fee before insert on charges for each row execute function fail_second_fee();`);
+      const input = await withFees(two(), "0509990001");
+      const before = await snapshot();
+      const err = await h.services.students.registerFamily(input).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AppError);
+      expect(await snapshot()).toBe(before);
+      await raw().query("drop trigger fail_second_fee on charges");
+      expect((await h.services.students.registerFamily(input)).replayed).toBe(false);
+    });
+
+    it("the audit rows of a registration with fees hold amounts and ids, no identity or health values", async () => {
+      await h.services.students.registerFamily(await withFees(two(), "0509990002"));
+      const actions = (await raw().query("select action from audit_logs order by at, ctid")).rows.map((r) => r.action);
+      expect(actions).toContain("student.fees");
+      expect(actions.at(-1)).toBe("family.register");
+    });
+
+    it("a charge is never deleted or rewritten, and an adjustment is append-only (the schema says so, not the service)", async () => {
+      await h.services.students.registerFamily(await withFees(two(), "0509990003"));
+      const charge = (await raw().query("select id, student_id from charges limit 1")).rows[0]!;
+      await expect(raw().query("delete from charges where id = $1", [charge.id])).rejects.toThrow();
+      await expect(raw().query("update charges set student_id = family_account_id where id = $1", [charge.id])).rejects.toThrow();
+      await expect(raw().query("truncate charges")).rejects.toThrow();
+      const adj = (await raw().query("select id from charge_adjustments limit 1")).rows[0]!;
+      await expect(raw().query("update charge_adjustments set amount_minor = 0 where id = $1", [adj.id])).rejects.toThrow();
+      await expect(raw().query("delete from charge_adjustments where id = $1", [adj.id])).rejects.toThrow();
+    });
+
+    it("one active fee charge per student, item and year: the index refuses a second", async () => {
+      await h.services.students.registerFamily(await withFees([child()], "0509990004"));
+      await expect(
+        raw().query(`insert into charges (family_account_id, student_id, enrollment_id, academic_year_id, branch_id, fee_item_id, kind, description, amount_minor, currency, charged_on, lifecycle, created_by)
+          select family_account_id, student_id, enrollment_id, academic_year_id, branch_id, fee_item_id, kind, description, amount_minor, currency, charged_on, lifecycle, created_by from charges limit 1`),
+      ).rejects.toThrow(/charges_one_fee_idx/);
+    });
+
+    it("the same key asked twice at once with fees: one set of charges", async () => {
+      await raw().query(`
+        create function slow_charge() returns trigger language plpgsql as $$ begin perform pg_sleep(0.2); return new; end $$;
+        create trigger slow_charge before insert on charges for each row execute function slow_charge();`);
+      const body = await withFees(two(), "0509990005");
+      const results = await Promise.all([h.services.students.registerFamily(body), h.services.students.registerFamily(body)]);
+      expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+      expect((await raw().query("select count(*)::int as n from (select student_id, fee_item_id from charges group by 1, 2 having count(*) > 1) t")).rows[0]?.n).toBe(0);
+    });
+  });
+
+  describe("changing the payer (B2-3a, with fees from B2-3b)", () => {
+    it("a student who owes is refused with payer_has_charges; one without fees moves at once", async () => {
+      const mother = h.seed.db.studentGuardians.find((l) => l.relation === "mother")!;
+      const err = await h.services.students.setPayer(mother.studentId, mother.guardianId).catch((e: AppError) => e);
+      expect(err).toMatchObject({ code: "conflict", details: { code: "payer_has_charges" } });
+      // Registered without fees: nothing owed, so the role simply moves.
+      const made = await h.services.students.registerFamily(request("0509990101"));
+      const id = made.students[0]!.id;
+      const other = await h.services.students.linkGuardian(id, {
+        guardian: { mode: "new", confirmDuplicatePhone: false, data: { fullName: "ليلى علي الحربي", phone: "0509990102", altPhone: null, email: null, address: null, preferredContact: "whatsapp" } },
+        relation: "mother",
+      });
+      await h.services.students.setPayer(id, other.guardianId);
+      expect((await h.probe.rows("studentGuardians", { studentId: id, isPayer: true }))).toHaveLength(1);
     });
   });
 

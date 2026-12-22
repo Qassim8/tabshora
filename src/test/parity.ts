@@ -53,6 +53,11 @@ const makeMock: ParityFactory = async (options) => {
     },
     actorId: () => actor,
     probe,
+    arrange: {
+      financePolicy: async (patch) => {
+        Object.assign(db.school.financePolicy, patch);
+      },
+    },
     close: async () => undefined,
   };
   return parity;
