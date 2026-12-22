@@ -78,10 +78,20 @@ export async function startStack(): Promise<Stack> {
     const tsx = path.join(server, "node_modules/tsx/dist/cli.mjs");
     const password = secret(15);
     const filesDir = path.join(dir, "files");
+    const receiptKeys = `v1:${secret()}`;
     const loaded = execFileSync(
       process.execPath,
       [tsx, "--tsconfig", "tsconfig.parity.json", "scripts/load-seed.ts"],
-      { cwd: server, env: { ...process.env, FILES_DIR: filesDir, SEED_DATABASE_URL: ownerUrl, SEED_PASSWORD: password } },
+      {
+        cwd: server,
+        env: {
+          ...process.env,
+          FILES_DIR: filesDir,
+          SEED_DATABASE_URL: ownerUrl,
+          SEED_PASSWORD: password,
+          RECEIPT_TOKEN_KEYS: receiptKeys,
+        },
+      },
     ).toString();
     const email = /sign in as (\S+)/.exec(loaded)?.[1];
     if (!email) throw new Error(`load-seed named no user: ${loaded}`);
@@ -104,6 +114,7 @@ export async function startStack(): Promise<Stack> {
       DATABASE_URL: ownerUrl.replace("postgres@", `tabshora_app:${appPassword}@`),
       JWT_SECRET: secret(),
       FILE_URL_SECRET: secret(),
+      RECEIPT_TOKEN_KEYS: receiptKeys,
       FILES_DIR: filesDir,
       ENABLED_MODULES: "",
     });

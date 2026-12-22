@@ -1,11 +1,11 @@
 /**
  * Loads the demo school (`buildDemoSeed`, «النيلين الأهلية») into an empty,
  * migrated database, to try the server with the real screens. Only the tables
- * the server has are loaded: payments and cash arrive with B3, so everything
- * shows as unpaid. For development only.
+ * the server has are loaded: expenses arrive with B3-2. For development only.
  *
  *   SEED_DATABASE_URL  the database owner's connection (not tabshora_app)
  *   FILES_DIR          the server's files directory
+ *   RECEIPT_TOKEN_KEYS the server's own value, so the demo receipts' codes work
  *   SEED_PASSWORD      the password of every demo user; made up and printed
  *                      once when not set
  *
@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import pg from "pg";
 import { buildDemoSeed } from "@/mocks/seedDemo";
 import { hashPassword } from "../src/auth/passwordHash";
+import { parseReceiptKeys } from "../src/env";
 import { SYSTEM_USER_ID } from "../src/db/systemRoles";
 import { seedToSql } from "../test/support/seedToSql";
 
@@ -28,6 +29,7 @@ async function main() {
   if (process.env.NODE_ENV === "production") throw new Error("load-seed is for development databases only");
   const url = required("SEED_DATABASE_URL");
   const filesDir = required("FILES_DIR");
+  const receiptKeys = parseReceiptKeys(required("RECEIPT_TOKEN_KEYS"));
   const given = process.env.SEED_PASSWORD;
   const password = given || crypto.randomBytes(12).toString("base64url");
 
@@ -42,10 +44,10 @@ async function main() {
       throw new Error("the database is not empty: load-seed writes only into a freshly migrated one");
 
     const seed = buildDemoSeed();
-    await seedToSql(owner, seed.db, { passwordHash: await hashPassword(password), filesDir });
+    await seedToSql(owner, seed.db, { passwordHash: await hashPassword(password), filesDir, receiptKeys });
 
     const email = seed.db.users.find((u) => u.id === seed.users.owner)?.email;
-    console.log(`loaded: ${seed.db.students.length} students, ${seed.db.familyAccounts.length} families`);
+    console.log(`loaded: ${seed.db.students.length} students, ${seed.db.familyAccounts.length} families, ${seed.db.payments.length} receipts`);
     console.log(`sign in as ${email}${given ? " with SEED_PASSWORD" : ` / ${password}`}`);
   } finally {
     await owner.end();

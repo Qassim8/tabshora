@@ -16,6 +16,9 @@ export const ORIGIN = "http://localhost:5173";
 /** A password made for this run only; nothing in the repo is a real password. */
 export const randomPassword = (): string => crypto.randomBytes(15).toString("base64url");
 
+/** The receipt keys of this run (the seed's receipts get their codes from them too). */
+export const RECEIPT_KEYS = `v1:${crypto.randomBytes(48).toString("base64url")}`;
+
 export type Fixture = {
   t: TestDb;
   db: Db;
@@ -63,6 +66,7 @@ export async function startFixture(opts: FixtureOptions = {}): Promise<Fixture> 
     JWT_SECRET: jwtSecret,
     FILE_URL_SECRET: crypto.randomBytes(48).toString("base64url"),
     FILES_DIR: filesDir,
+    RECEIPT_TOKEN_KEYS: RECEIPT_KEYS,
     LOG_LEVEL: "info",
     NODE_ENV: "test",
     ...(opts.modules !== undefined ? { ENABLED_MODULES: opts.modules } : {}),

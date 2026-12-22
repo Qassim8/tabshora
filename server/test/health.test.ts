@@ -10,6 +10,7 @@ const env = loadEnv({
   JWT_SECRET: "x".repeat(40),
   FILE_URL_SECRET: "y".repeat(40),
   FILES_DIR: "./data/files",
+  RECEIPT_TOKEN_KEYS: `v1:${"r".repeat(40)}`,
   LOG_LEVEL: "silent",
   COMMIT_SHA: "abc1234",
 });

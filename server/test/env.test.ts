@@ -7,6 +7,7 @@ const good = {
   JWT_SECRET: "x".repeat(40),
   FILE_URL_SECRET: "y".repeat(40),
   FILES_DIR: "./data/files",
+  RECEIPT_TOKEN_KEYS: `v1:${"r".repeat(40)}`,
 };
 
 describe("loadEnv", () => {
@@ -39,6 +40,17 @@ describe("loadEnv", () => {
 
   it("rejects an origin with a trailing slash (the CSRF check compares exactly)", () => {
     expect(() => loadEnv({ ...good, APP_ORIGIN: "http://localhost:5173/" })).toThrow(EnvError);
+  });
+
+  it("RECEIPT_TOKEN_KEYS: versioned keys, each strong; never named by value", () => {
+    const [a, b] = ["a".repeat(40), "b".repeat(40)];
+    const keys = loadEnv({ ...good, RECEIPT_TOKEN_KEYS: ` v1:${a}, v2:${b}` }).RECEIPT_TOKEN_KEYS;
+    expect([...keys]).toEqual([[1, a], [2, b]]);
+    for (const bad of [undefined, "", a, `v0:${a}`, `v10:${a}`, `v1:${a},v1:${b}`, "v1:short-secret"]) {
+      const start = () => loadEnv({ ...good, RECEIPT_TOKEN_KEYS: bad });
+      expect(start).toThrow(/RECEIPT_TOKEN_KEYS/);
+      expect(start).not.toThrow(/short-secret|aaaa/);
+    }
   });
 
   it("ENABLED_MODULES: the first release when empty, else the listed keys (DEC-040)", () => {

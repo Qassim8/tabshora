@@ -118,6 +118,44 @@ export interface Cashboxes {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface CashDayClosings {
+  branchId: string;
+  carriedMinor: Int8;
+  cashboxId: string;
+  closedAt: Generated<Timestamp>;
+  closedBy: string;
+  countedMinor: Int8;
+  currency: string;
+  date: Timestamp;
+  differenceMinor: Int8;
+  expectedMinor: Int8;
+  handedOverMinor: Generated<Int8>;
+  id: Generated<string>;
+  notes: string | null;
+  openingMinor: Int8;
+  reopenedAt: Timestamp | null;
+  reopenedBy: string | null;
+  reopenReason: string | null;
+  summary: Json;
+}
+
+export interface CashMovements {
+  amountMinor: Int8;
+  branchId: string;
+  cashboxId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  direction: string;
+  id: Generated<string>;
+  kind: string;
+  method: string;
+  occurredOn: Timestamp;
+  reversesMovementId: string | null;
+  sourceId: string | null;
+  sourceType: string;
+}
+
 export interface ChargeAdjustments {
   amountMinor: Int8;
   approvedBy: string | null;
@@ -271,6 +309,73 @@ export interface IdempotencyKeys {
   userId: string;
 }
 
+export interface PaymentAllocations {
+  amountMinor: Int8;
+  chargeId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  id: Generated<string>;
+  paymentId: string;
+  reversesAllocationId: string | null;
+}
+
+export interface PaymentLines {
+  amountMinor: Int8;
+  attachmentId: string | null;
+  convertedAmountMinor: Int8 | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  foreignAmountMinor: Int8 | null;
+  foreignCurrency: string | null;
+  foreignRate: Numeric | null;
+  id: Generated<string>;
+  method: string;
+  paymentId: string;
+  rateToChargeCurrency: Numeric | null;
+  reference: string | null;
+}
+
+export interface PaymentRefunds {
+  amountMinor: Int8;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  id: Generated<string>;
+  method: string;
+  paymentId: string;
+  reason: string;
+  refundedOn: Timestamp;
+}
+
+export interface Payments {
+  academicYearId: string;
+  approvedAt: Timestamp | null;
+  approvedBy: string | null;
+  bankakReference: string | null;
+  branchId: string;
+  cancelledAt: Timestamp | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  cashboxId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  exchangeRate: Json | null;
+  familyAccountId: string;
+  id: Generated<string>;
+  idempotencyKey: string;
+  notes: string | null;
+  number: string | null;
+  receipt: Json | null;
+  receivedOn: Timestamp;
+  sequenceNo: number | null;
+  status: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+  verificationKeyVersion: number | null;
+  verificationTokenHash: Buffer | null;
+}
+
 export interface PaymentScheduleLines {
   amountMinor: Int8;
   dueDate: Timestamp;
@@ -308,6 +413,12 @@ export interface PriceListEntries {
   gradeId: string;
   id: Generated<string>;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ReceiptCounters {
+  academicYearId: string;
+  branchId: string;
+  lastValue: Generated<number>;
 }
 
 export interface Roles {
@@ -503,6 +614,8 @@ export interface DB {
   branchCurrencySettings: BranchCurrencySettings;
   branches: Branches;
   cashboxes: Cashboxes;
+  cashDayClosings: CashDayClosings;
+  cashMovements: CashMovements;
   chargeAdjustments: ChargeAdjustments;
   charges: Charges;
   currencies: Currencies;
@@ -515,10 +628,15 @@ export interface DB {
   grades: Grades;
   guardians: Guardians;
   idempotencyKeys: IdempotencyKeys;
+  paymentAllocations: PaymentAllocations;
+  paymentLines: PaymentLines;
+  paymentRefunds: PaymentRefunds;
+  payments: Payments;
   paymentScheduleLines: PaymentScheduleLines;
   paymentSchedules: PaymentSchedules;
   permissions: Permissions;
   priceListEntries: PriceListEntries;
+  receiptCounters: ReceiptCounters;
   roles: Roles;
   schemaMigrations: SchemaMigrations;
   schoolCounters: SchoolCounters;

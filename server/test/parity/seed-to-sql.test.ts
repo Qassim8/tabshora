@@ -4,19 +4,23 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSeed, type Seed } from "@/mocks/seed";
+import { buildDemoSeed } from "@/mocks/seedDemo";
 import { buildEmptySeed } from "@/mocks/seedEmpty";
 import { hashPassword } from "../../src/auth/passwordHash";
+import { parseReceiptKeys } from "../../src/env";
+import { receiptToken, receiptTokenHash } from "../../src/services/payments/token";
 import { createFileStore } from "../../src/files/store";
 import { PENDING, SPECS, pendingKeys, seedToSql } from "../support/seedToSql";
 import { createTestDb, type TestDb } from "../support/testDb";
 
+const receiptKeys = parseReceiptKeys(`v1:${"k".repeat(40)}`);
 let seed: Seed;
 let t: TestDb;
 const filesDir = mkdtempSync(path.join(tmpdir(), "tb-files-"));
 beforeAll(async () => {
   seed = buildSeed();
   t = await createTestDb();
-  await seedToSql(t.owner, seed.db, { passwordHash: await hashPassword("x".repeat(20)), filesDir });
+  await seedToSql(t.owner, seed.db, { passwordHash: await hashPassword("x".repeat(20)), filesDir, receiptKeys });
 });
 afterAll(async () => {
   await t.drop();
@@ -44,6 +48,8 @@ describe("seedToSql", () => {
       const have = got.rows.map((r: { k: string }) => String(r.k).trim());
       // The system user is created by the base migration, not the seed.
       const extra = spec.table === "users" ? have.filter((x) => x !== "00000000-0000-0000-0000-000000000000") : have;
+      // The pound comes with the migration: a Bankak line refers to it.
+      if (spec.table === "currencies" && !want.includes("SDG")) want.push("SDG");
       expect(extra.sort(), spec.table).toEqual(want.sort());
     }
   });
@@ -71,8 +77,20 @@ describe("seedToSql", () => {
     try {
       (bad.currencies[0] as unknown as Record<string, unknown>).surprise = 1;
       await expect(
-        seedToSql(t2.owner, bad, { passwordHash: "x", filesDir }),
+        seedToSql(t2.owner, bad, { passwordHash: "x", filesDir, receiptKeys }),
       ).rejects.toThrow(/currencies\.surprise has no column/);
+    } finally {
+      await t2.drop();
+    }
+  });
+
+  it("the demo school loads too (npm run load-seed)", async () => {
+    const demo = buildDemoSeed().db;
+    const t2 = await createTestDb();
+    try {
+      await seedToSql(t2.owner, demo, { passwordHash: "x", filesDir, receiptKeys });
+      const r = await t2.owner.query("select count(*)::int n from payments");
+      expect(r.rows[0].n).toBe(demo.payments.length);
     } finally {
       await t2.drop();
     }
@@ -87,6 +105,21 @@ describe("seedToSql", () => {
       const bytes = await files.read(r.storage_key);
       expect(bytes.length).toBe(r.size_bytes);
       expect(crypto.createHash("sha256").update(bytes).digest("hex")).toBe(r.digest);
+    }
+  });
+
+  it("receipts: the counters, the number's parts and a code the server can give again", async () => {
+    const approved = seed.db.payments.filter((p) => p.approvedAt !== null);
+    expect(approved.length).toBeGreaterThan(5);
+    const rows = await t.owner.query(
+      "select p.id, p.number, p.sequence_no, c.last_value, p.verification_token_hash h from payments p left join receipt_counters c using (branch_id, academic_year_id)",
+    );
+    const byId = new Map(rows.rows.map((r: { id: string }) => [r.id, r as never]));
+    for (const p of approved) {
+      const r = byId.get(p.id) as unknown as { number: string; sequence_no: number; last_value: number; h: Buffer };
+      expect(r.number.endsWith(String(r.sequence_no).padStart(6, "0"))).toBe(true);
+      expect(r.last_value).toBeGreaterThanOrEqual(r.sequence_no);
+      expect(r.h.equals(receiptTokenHash(receiptToken(receiptKeys, p.id)))).toBe(true);
     }
   });
 

@@ -13,15 +13,20 @@
 import crypto from "node:crypto";
 import type pg from "pg";
 import type { MockDb } from "@/mocks/types";
-import type { Attachment } from "@/shared/schemas";
+import { BANKAK_CURRENCY, normalizeBankakRef } from "@/shared/bankak";
+import { receiptYearOf } from "@/shared/receiptNumber";
+import type { Attachment, ForeignAmount } from "@/shared/schemas";
 import { createFileStore } from "../../src/files/store";
 import { storageKeyOf } from "../../src/services/attachments";
+import { currentKeyVersion, receiptToken, receiptTokenHash, type ReceiptKeys } from "../../src/services/payments/token";
 
 export type SeedLoadOptions = {
   /** Argon2id hash given to every user (the tests know the password). */
   passwordHash: string;
   /** Where the seed's files are written (the mock keeps them as data URLs). */
   filesDir: string;
+  /** The server's receipt keys: the seed's receipts get codes it can give again. */
+  receiptKeys: ReceiptKeys;
 };
 
 type Row = Record<string, unknown>;
@@ -112,6 +117,48 @@ export const SPECS: readonly Spec[] = [
     omit: ["lines"],
     child: { field: "lines", table: "payment_schedule_lines", fk: "schedule_id" },
   },
+  // B3-1. The number's year and counter value are columns; the mock's code is
+  // replaced by the server's own, of which only the digest is kept.
+  {
+    mock: "payments",
+    table: "payments",
+    omit: ["verificationToken"],
+    extra: (row, db, o) => {
+      const approved = row.approved_at !== null;
+      const year = receiptYearOf(db.academicYears, row.received_on as string);
+      const bankak = db.paymentLines.find((l) => l.paymentId === row.id && l.method === "bankak_sdg");
+      return {
+        academic_year_id: year?.id,
+        sequence_no: approved ? Number((row.number as string).split("-").at(-1)) : null,
+        bankak_reference: bankak ? normalizeBankakRef(bankak.reference ?? "") : null,
+        verification_key_version: approved ? currentKeyVersion(o.receiptKeys) : null,
+        verification_token_hash: approved
+          ? `\\x${receiptTokenHash(receiptToken(o.receiptKeys, row.id as string)).toString("hex")}`
+          : null,
+      };
+    },
+  },
+  {
+    mock: "paymentLines",
+    table: "payment_lines",
+    omit: ["foreign"],
+    extra: (row, db) => {
+      const p = db.payments.find((x) => x.id === row.payment_id);
+      const f = (row.foreign ?? null) as ForeignAmount | null;
+      return {
+        created_at: p?.createdAt,
+        created_by: p?.createdBy,
+        foreign_currency: f?.currency ?? null,
+        foreign_amount_minor: f?.amountMinor ?? null,
+        foreign_rate: f?.rate ?? null,
+      };
+    },
+  },
+  { mock: "paymentAllocations", table: "payment_allocations" },
+  { mock: "paymentRefunds", table: "payment_refunds" },
+  // The closings after the movements: no cash is written on a closed day.
+  { mock: "cashMovements", table: "cash_movements" },
+  { mock: "cashDayClosings", table: "cash_day_closings" },
 ];
 
 /** MockDb keys with no server table yet, by the task that adds them. */
@@ -123,17 +170,7 @@ export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
     "externalRegistrations",
     "platformAssignments",
   ],
-  "B3 (not in B2)": [
-    "payments",
-    "paymentLines",
-    "paymentAllocations",
-    "paymentRefunds",
-    "paymentSequences",
-    "cashMovements",
-    "expenseCategories",
-    "expenses",
-    "cashDayClosings",
-  ],
+  "B3-2 (expenses)": ["expenseCategories", "expenses"],
   "deferred modules": [
     "attendanceSessions",
     "attendanceRecords",
@@ -143,7 +180,7 @@ export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
     "employees",
     "teacherAssignments",
   ],
-  "folded into other tables": ["mustChangePassword", "studentSequence"],
+  "folded into other tables": ["mustChangePassword", "studentSequence", "paymentSequences"],
 };
 
 export const pendingKeys = (): Set<string> =>
@@ -183,8 +220,13 @@ export async function seedToSql(
     // The base migration may have added system roles; the seed brings its own.
     await client.query("delete from permissions");
     await client.query("delete from roles");
-    // Reference currencies come with the migration too; the seed brings its own list.
-    await client.query("delete from currencies");
+    // Reference currencies come with the migration too; the seed brings its own
+    // list. The pound stays when the seed has none: the mock's Bankak lines name
+    // it without a currency row, here it is a foreign key.
+    await client.query("delete from currencies where code <> $1 or $2", [
+      BANKAK_CURRENCY,
+      db.currencies.some((c) => c.code === BANKAK_CURRENCY),
+    ]);
     for (const spec of SPECS) {
       const raw = db[spec.mock] as unknown;
       const source = (spec.single ? [raw] : raw) as Row[];
@@ -220,6 +262,15 @@ export async function seedToSql(
     await client.query("update school_counters set last_value = $1 where name = 'student_number'", [
       db.studentSequence,
     ]);
+    // The receipt counters (`branch/year` -> last number; a row per pair here).
+    for (const [key, last] of Object.entries(db.paymentSequences)) {
+      const [branch, year] = key.split("/");
+      await client.query("insert into receipt_counters (branch_id, academic_year_id, last_value) values ($1, $2, $3)", [
+        branch,
+        year,
+        last,
+      ]);
+    }
     const files = createFileStore(o.filesDir);
     for (const a of db.attachments)
       await files.write(storageKeyOf(a.id, a.mimeType), dataUrlToBytes(a.dataUrl));

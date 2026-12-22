@@ -17,13 +17,13 @@ import { randomUUID } from "node:crypto";
 let f: Fixture;
 beforeAll(async () => {
   f = await startFixture();
-  // Stand-ins for tables that arrive later (counters: B3), with the names the design uses.
+  // `demo`: an index named like the receipts' one, to read its message without a whole receipt.
   await f.t.owner.query(`
     create table lockdemo (id int primary key);
     insert into lockdemo values (1), (2);
-    create table receipt_counters (branch_id uuid, academic_year_id uuid, primary key (branch_id, academic_year_id));
-    create table bankak_demo (ref text);
-    create unique index payments_bankak_reference_idx on bankak_demo (ref);
+    create schema demo;
+    create table demo.bankak (ref text);
+    create unique index payments_bankak_reference_idx on demo.bankak (ref);
   `);
   f.app.post("/api/v1/_dup", async (req) => {
     const body = req.body as { email: string };
@@ -55,6 +55,26 @@ async function makeFamilies(ids: string[]): Promise<void> {
       SYSTEM_USER_ID,
     ]);
   }
+}
+
+/** A branch with one receipt counter per year; the years' ids come sorted. */
+async function makeCounters(code: string, years: number): Promise<{ branch: string; years: string[] }> {
+  const b = await f.t.owner.query<{ id: string }>(
+    "insert into branches (code, name, gender_policy, created_by) values ($1, 'ف', 'mixed', $2) returning id",
+    [code, SYSTEM_USER_ID],
+  );
+  const branch = b.rows[0]?.id ?? "";
+  const made: string[] = [];
+  for (let i = 0; i < years; i++) {
+    const start = 2000 + Math.floor(Math.random() * 1000);
+    const y = await f.t.owner.query<{ id: string }>(
+      "insert into academic_years (name, start_date, end_date, created_by) values ($1, $2, $3, $4) returning id",
+      [`${code} ${i}`, `${start}-09-01`, `${start + 1}-06-30`, SYSTEM_USER_ID],
+    );
+    made.push(y.rows[0]?.id ?? "");
+    await f.t.owner.query("insert into receipt_counters (branch_id, academic_year_id) values ($1, $2)", [branch, made.at(-1)]);
+  }
+  return { branch, years: made.sort() };
 }
 
 const pgError = async (run: () => Promise<unknown>) => {
@@ -100,9 +120,9 @@ describe("database errors become the API's errors (02-api §4)", () => {
   });
 
   it("the bankak reference index gives its own message", async () => {
-    await f.t.owner.query("insert into bankak_demo values ('REF-1')");
+    await f.t.owner.query("insert into demo.bankak values ('REF-1')");
     const e = await pgError(() =>
-      f.t.owner.query("insert into bankak_demo values ('REF-1')"),
+      f.t.owner.query("insert into demo.bankak values ('REF-1')"),
     );
     const t = translateDbError(e);
     expect(t?.code).toBe("conflict");
@@ -242,12 +262,8 @@ describe("lock order helpers (04 §0.2)", () => {
   });
 
   it("receipt counters (locked one by one) are taken in key order whatever order the caller names them", async () => {
-    const branch = randomUUID();
-    const [y1, y2] = [randomUUID(), randomUUID()].sort() as [string, string];
-    await f.t.owner.query(
-      "insert into receipt_counters values ($1,$2), ($1,$3)",
-      [branch, y1, y2],
-    );
+    const { branch, years } = await makeCounters("CNT", 2);
+    const [y1, y2] = years as [string, string];
     const k1 = { branchId: branch, academicYearId: y1 };
     const k2 = { branchId: branch, academicYearId: y2 };
     let gate!: () => void;
@@ -294,23 +310,14 @@ describe("lock order helpers (04 §0.2)", () => {
   it("takes families, then cashboxes, then the counter, and counts what it locked", async () => {
     const [fam1, fam2] = ids() as [string, string];
     const [box] = ids() as [string];
-    const branch = randomUUID();
-    const year = randomUUID();
     await makeFamilies([fam1, fam2]);
     // A real cashbox (B2-2): it needs a branch, which needs a user.
-    const code = "TLK";
-    const b = await f.t.owner.query(
-      "insert into branches (code, name, gender_policy, created_by) values ($1, 'ف', 'mixed', $2) returning id",
-      [code, SYSTEM_USER_ID],
-    );
+    const { branch, years } = await makeCounters("TLK", 1);
+    const [year] = years as [string];
     await f.t.owner.query(
       "insert into cashboxes (id, branch_id, name, currency, methods, created_by) values ($1, $2, 'ص', 'SAR', array['cash'], $3)",
-      [box, b.rows[0].id, SYSTEM_USER_ID],
+      [box, branch, SYSTEM_USER_ID],
     );
-    await f.t.owner.query("insert into receipt_counters values ($1, $2)", [
-      branch,
-      year,
-    ]);
     const locked = await f.db.transaction().execute((tx) =>
       lockInOrder(tx, {
         receiptCounters: [

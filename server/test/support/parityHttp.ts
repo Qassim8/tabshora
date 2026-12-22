@@ -18,8 +18,10 @@ import type { Parity, ParityFactory, ParityKind, ParityOptions, Probe } from "@/
 
 export type { Parity, ParityFactory, ParityKind, ParityOptions, Probe } from "@/test/parityTypes";
 import { hashPassword } from "../../src/auth/passwordHash";
+import { parseReceiptKeys } from "../../src/env";
 import {
   ORIGIN,
+  RECEIPT_KEYS,
   absorb,
   cookieHeader,
   freshIp,
@@ -58,7 +60,11 @@ function seededTemplate(d: Dataset): Promise<Template> {
     p = (async () => {
       const t = await createTestDb();
       const filesDir = mkdtempSync(path.join(tmpdir(), "tb-files-"));
-      await seedToSql(t.owner, theSeed(d).db, { passwordHash: await hashPassword(TEST_PASSWORD), filesDir });
+      await seedToSql(t.owner, theSeed(d).db, {
+        passwordHash: await hashPassword(TEST_PASSWORD),
+        filesDir,
+        receiptKeys: parseReceiptKeys(RECEIPT_KEYS),
+      });
       await t.release();
       return { name: t.name, filesDir, dropAdmin: t.drop };
     })();
@@ -86,19 +92,33 @@ const types = {
 /** MockDb keys whose table has another name. */
 const TABLE_OF: Record<string, string> = { school: "school_settings" };
 
+/** Rows as the contract gives them, where the columns are spread out. */
+const SHAPE_OF: Record<string, (row: Record<string, unknown>) => Record<string, unknown>> = {
+  payment_lines: ({ foreignCurrency, foreignAmountMinor, foreignRate, ...row }) => ({
+    ...row,
+    foreign:
+      foreignCurrency === null
+        ? null
+        : { currency: foreignCurrency, amountMinor: foreignAmountMinor, rate: String(Number(foreignRate)) },
+  }),
+};
+
 function probeOf(owner: pg.Pool): Probe {
   return {
     rows: async (table, where = {}) => {
       const keys = Object.keys(where);
       const name = TABLE_OF[String(table)] ?? snake(String(table));
       // Insertion order, like the mock's arrays; the audit log by time first.
-      const order = name === "audit_logs" ? " order by at, ctid" : " order by ctid";
+      // An approval moves the payment's row, so receipts go by when they were made.
+      const order =
+        name === "audit_logs" ? " order by at, ctid" : name === "payments" ? " order by created_at, ctid" : " order by ctid";
       const text = `select * from ${name}${
         keys.length ? ` where ${keys.map((k, i) => `${snake(k)} = $${i + 1}`).join(" and ")}` : ""
       }${order}`;
       const r = await owner.query({ text, values: keys.map((k) => where[k]), types });
+      const shape = SHAPE_OF[name] ?? ((row) => row);
       return r.rows.map((row: Record<string, unknown>) =>
-        Object.fromEntries(Object.entries(row).map(([k, v]) => [camel(k), v])),
+        shape(Object.fromEntries(Object.entries(row).map(([k, v]) => [camel(k), v]))),
       ) as never;
     },
   };
