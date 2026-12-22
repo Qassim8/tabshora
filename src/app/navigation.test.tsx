@@ -1,18 +1,26 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { createQueryClient } from "@/lib/queryClient";
 import { setActorProvider } from "@/services";
-import { resetDb } from "@/mocks/db";
+import { resetDb, setDevModule } from "@/mocks/db";
 import type { Seed } from "@/mocks/seed";
 import type { Grant } from "@/shared/schemas";
 import { useAppContext } from "@/stores/appContext";
+import { useUiStore } from "@/stores/ui";
 import { useMe } from "@/hooks/queries";
 import { UiProviders } from "@/test/render";
 import { defaultEnabledModules } from "@/shared/modules";
 import { grantsFor } from "@/shared/permissions";
-import { navBlocks, navSections } from "./navigation";
+import {
+  activeChildId,
+  navBlocks,
+  navChildren,
+  navSections,
+} from "./navigation";
+import { appRoutes } from "./routes";
 import { SidebarNav } from "./shell/SidebarNav";
 
 const grant = (resource: Grant["resource"]): Grant => ({
@@ -106,13 +114,14 @@ describe("<SidebarNav> per user", () => {
   beforeEach(() => {
     seed = resetDb("all");
     setActorProvider(() => useAppContext.getState().currentUserId);
+    useUiStore.setState({ foldedNav: [] });
   });
 
   function Ready() {
     return useMe().isSuccess ? <span>ready</span> : null;
   }
 
-  const renderAs = (userId: string) => {
+  const renderAs = (userId: string, path = "/", collapsed = false) => {
     useAppContext.setState({
       currentUserId: userId,
       branch: "all",
@@ -121,9 +130,9 @@ describe("<SidebarNav> per user", () => {
     return render(
       <QueryClientProvider client={createQueryClient()}>
         <UiProviders>
-          <MemoryRouter>
+          <MemoryRouter initialEntries={[path]}>
             <Ready />
-            <SidebarNav />
+            <SidebarNav collapsed={collapsed} />
           </MemoryRouter>
         </UiProviders>
       </QueryClientProvider>,
@@ -134,9 +143,14 @@ describe("<SidebarNav> per user", () => {
     renderAs(seed.users.teacher);
     await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
     const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
+    // Without the fees there is nothing to group: one plain link.
     expect(
       within(nav).getByRole("link", { name: /^الطلاب$/ }),
-    ).toBeInTheDocument();
+    ).toHaveAttribute("href", "/students");
+    expect(within(nav).queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      within(nav).queryByRole("link", { name: "أولياء الأمور" }),
+    ).not.toBeInTheDocument();
     expect(
       within(nav).getByRole("link", { name: /الحضور/ }),
     ).toBeInTheDocument();
@@ -161,7 +175,7 @@ describe("<SidebarNav> per user", () => {
     ).toBeInTheDocument();
   });
 
-  it("gives المسؤول المالي وشؤون الطلاب six plain links, no group titles", async () => {
+  it("gives المسؤول المالي وشؤون الطلاب six items, «الطلاب» folding over two, no group titles", async () => {
     renderAs(seed.users.financeAffairs);
     await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
     const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
@@ -174,10 +188,118 @@ describe("<SidebarNav> per user", () => {
       "تحصيل الرسوم",
       "تحصيل الشهر",
       "الصندوق",
-      "الطلاب",
+      "قائمة الطلاب",
+      "أولياء الأمور",
       "التقارير",
     ]);
+    expect(
+      within(nav).getByRole("button", { name: "الطلاب" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(nav).getByRole("link", { name: "أولياء الأمور" }),
+    ).toHaveAttribute("href", "/students?tab=guardians");
     expect(within(nav).queryByRole("heading")).not.toBeInTheDocument();
+  });
+
+  const current = (nav: HTMLElement) =>
+    within(nav)
+      .queryAllByRole("link")
+      .filter((a) => a.getAttribute("aria-current") === "page")
+      .map((a) => a.textContent);
+
+  const menuAt = async (path: string, collapsed = false) => {
+    renderAs(seed.users.financeAffairs, path, collapsed);
+    await screen.findByRole("link", { name: "أولياء الأمور" });
+    return screen.getByRole("navigation", { name: "القائمة الرئيسية" });
+  };
+
+  it.each([
+    ["/students", ["قائمة الطلاب"]],
+    ["/students?tab=guardians", ["أولياء الأمور"]],
+    ["/students?tab=other", ["قائمة الطلاب"]],
+    ["/students/abc", ["قائمة الطلاب"]],
+    ["/families", ["تحصيل الرسوم"]],
+  ])("marks only the current link at %s", async (path, expected) => {
+    expect(current(await menuAt(path))).toEqual(expected);
+  });
+
+  it("follows the tab when a link is pressed, and folds and unfolds", async () => {
+    const user = userEvent.setup();
+    const nav = await menuAt("/students");
+    await user.click(within(nav).getByRole("link", { name: "أولياء الأمور" }));
+    expect(current(nav)).toEqual(["أولياء الأمور"]);
+    const toggle = within(nav).getByRole("button", { name: "الطلاب" });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(nav).queryByRole("link", { name: "أولياء الأمور" }),
+    ).not.toBeInTheDocument();
+    // Folded over the current page, the item itself looks current.
+    expect(toggle).toHaveClass("bg-sidebar-accent");
+    await user.click(toggle);
+    expect(
+      within(nav).getByRole("link", { name: "أولياء الأمور" }),
+    ).toBeInTheDocument();
+    expect(toggle).not.toHaveClass("bg-sidebar-accent");
+  });
+
+  it("keeps both views reachable as icons when the sidebar is collapsed", async () => {
+    const nav = await menuAt("/students?tab=guardians", true);
+    expect(
+      within(nav).getByRole("link", { name: "قائمة الطلاب" }),
+    ).toHaveAttribute("href", "/students");
+    expect(current(nav)).toEqual(["أولياء الأمور"]);
+    expect(within(nav).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("has no «أولياء الأمور» with the fees module off", async () => {
+    setDevModule("fees", false);
+    renderAs(seed.users.financeAffairs);
+    await waitFor(() => expect(screen.getByText("ready")).toBeInTheDocument());
+    const nav = screen.getByRole("navigation", { name: "القائمة الرئيسية" });
+    await waitFor(() =>
+      expect(
+        within(nav).queryByRole("link", { name: "أولياء الأمور" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      within(nav).getByRole("link", { name: "الطلاب" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the links under «الطلاب» (DEC-043)", () => {
+  const students = appRoutes.find((r) => r.id === "students")!;
+  const titles = (grants: Grant[], modules?: ("core" | "fees")[]) =>
+    navChildren(students, grants, modules).map((c) => c.title);
+
+  it("need the fees permission and module for «أولياء الأمور»", () => {
+    const both = [grant("students"), grant("fees")];
+    expect(titles(both, ["core", "fees"])).toEqual([
+      "قائمة الطلاب",
+      "أولياء الأمور",
+    ]);
+    // A group of one is no group: the item stays a plain link.
+    expect(titles([grant("students")], ["core", "fees"])).toEqual([]);
+    expect(titles(both, ["core"])).toEqual([]);
+  });
+
+  it("do not count «الطلاب» as more than one item of the menu", () => {
+    expect(
+      ids(navSections([grant("students"), grant("fees")])).filter((id) =>
+        id.startsWith("students"),
+      ),
+    ).toEqual(["students"]);
+  });
+
+  it("are current nowhere outside the students pages", () => {
+    const children = students.children ?? [];
+    const at = (pathname: string, search = "") =>
+      activeChildId(students, children, { pathname, search });
+    expect(at("/students-report")).toBeNull();
+    expect(at("/", "?tab=guardians")).toBeNull();
+    // A detail page's own «?tab=» is not the list's tab.
+    expect(at("/students/abc", "?tab=guardians")).toBe("students-list");
   });
 });
 

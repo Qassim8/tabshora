@@ -70,6 +70,20 @@ export type RoutePermission = { resource: Resource; action: PermissionAction };
 
 type LazyPage = () => Promise<{ default: ComponentType }>;
 
+/**
+ * A link under a sidebar item that opens one view of its page (DEC-043).
+ * It needs its page's permission and module, and its own on top.
+ */
+export type NavChild = {
+  id: string;
+  title: string;
+  icon: LucideIcon;
+  /** The `?tab=` of the view; none = the page as it opens. */
+  tab?: string;
+  permission?: RoutePermission;
+  module?: ModuleKey;
+};
+
 export type AppRoute = {
   id: string;
   /** Absolute path, no trailing slash. */
@@ -105,6 +119,11 @@ export type AppRoute = {
   status: "ready" | "planned";
   /** false for detail pages reached from a list (/students/:id). */
   inNav?: boolean;
+  /**
+   * The sidebar shows the item as a foldable group of these, when the user
+   * may open at least two; otherwise it stays one plain link.
+   */
+  children?: readonly NavChild[];
   /** The product module this page belongs to (default: core). Off = hidden everywhere. */
   module?: ModuleKey;
   /**
@@ -144,6 +163,17 @@ export const appRoutes: readonly AppRoute[] = [
     group: "students",
     permission: view("students"),
     status: "ready",
+    children: [
+      { id: "students-list", title: "قائمة الطلاب", icon: GraduationCapIcon },
+      {
+        id: "students-guardians",
+        title: "أولياء الأمور",
+        icon: UsersIcon,
+        tab: "guardians",
+        permission: view("fees"),
+        module: "fees",
+      },
+    ],
     page: () => import("@/features/students/pages/StudentsListPage"),
   },
   {

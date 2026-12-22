@@ -6,6 +6,9 @@ type UiState = {
   /** Desktop sidebar shows icons only. */
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
+  /** Sidebar items with links under them that the user folded (they open). */
+  foldedNav: string[];
+  toggleNavItem: (id: string) => void;
   /** Users who dismissed the finished setup card (per browser). */
   setupHiddenFor: string[];
   hideSetup: (userId: string) => void;
@@ -20,6 +23,13 @@ export const useUiStore = create<UiState>()(
       sidebarCollapsed: false,
       toggleSidebar: () =>
         set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+      foldedNav: [],
+      toggleNavItem: (id) =>
+        set((s) => ({
+          foldedNav: s.foldedNav.includes(id)
+            ? s.foldedNav.filter((x) => x !== id)
+            : [...s.foldedNav, id],
+        })),
       setupHiddenFor: [],
       hideSetup: (userId) =>
         set((s) => ({

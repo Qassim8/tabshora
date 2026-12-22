@@ -1,7 +1,13 @@
 import { isModuleEnabled, type ModuleKey } from "@/shared/modules";
 import { can } from "@/shared/permissions";
 import type { Grant } from "@/shared/schemas";
-import { appRoutes, navGroups, type AppRoute, type NavGroupId } from "./routes";
+import {
+  appRoutes,
+  navGroups,
+  type AppRoute,
+  type NavChild,
+  type NavGroupId,
+} from "./routes";
 
 /** Planned pages exist only in development builds. */
 export const showPlanned: boolean = import.meta.env.DEV;
@@ -25,6 +31,42 @@ export const routeEnabled = (route: AppRoute, modules?: ModuleSet): boolean =>
 export const canOpen = (route: AppRoute, grants: readonly Grant[]): boolean =>
   route.permission === null ||
   can(grants, route.permission.action, route.permission.resource);
+
+/**
+ * The links under a sidebar item for this user; empty when fewer than two,
+ * since a group of one is just the item itself.
+ */
+export function navChildren(
+  route: AppRoute,
+  grants: readonly Grant[],
+  modules?: ModuleSet,
+): NavChild[] {
+  const open = (route.children ?? []).filter(
+    (c) =>
+      (modules === undefined || isModuleEnabled(modules, c.module ?? "core")) &&
+      (c.permission === undefined ||
+        can(grants, c.permission.action, c.permission.resource)),
+  );
+  return open.length > 1 ? open : [];
+}
+
+/**
+ * Which child is the current page: the one of the `?tab=`, else the plain
+ * one (also on the item's own detail pages); null elsewhere.
+ */
+export function activeChildId(
+  route: AppRoute,
+  children: readonly NavChild[],
+  location: { pathname: string; search: string },
+): string | null {
+  const own = location.pathname === route.path;
+  if (!own && !location.pathname.startsWith(`${route.path}/`)) return null;
+  const tab = own ? new URLSearchParams(location.search).get("tab") : null;
+  const match =
+    children.find((c) => c.tab !== undefined && c.tab === tab) ??
+    children.find((c) => c.tab === undefined);
+  return match?.id ?? null;
+}
 
 export type NavSection = {
   id: NavGroupId;
