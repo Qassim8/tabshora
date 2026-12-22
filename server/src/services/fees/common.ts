@@ -17,10 +17,11 @@ import type {
   ScheduleLine,
 } from "@/shared/schemas";
 import { forbidden } from "@/shared/errors";
-import type { AllocationLike, SiblingRank } from "@/shared/finance";
+import type { SiblingRank } from "@/shared/finance";
 import type { Db, Tx } from "../../db";
 import type { DB } from "../../db/types";
 import { day, ts, tsN, type Ctx } from "../setup/common";
+import { moneyOf } from "./money";
 
 export type Q = Db | Tx;
 
@@ -121,17 +122,17 @@ export async function familyOfGuardian(q: Q, guardianId: Id): Promise<{ id: Id }
 }
 
 /**
- * The family's charges, their adjustments and their allocations. Payments and
- * allocations do not exist on the server yet (B3), so nothing is paid here:
- * `allocations` is empty until that task fills it in.
+ * The family's charges, their adjustments and their allocations. The money
+ * comes from `ctx.money`: nothing is paid until payments exist on the server
+ * (B3), so by default `allocations` is empty.
  */
-export async function familyLedger(q: Q, familyId: Id) {
+export async function familyLedger(ctx: Pick<Ctx, "money">, q: Q, familyId: Id) {
   const charges = (await q.selectFrom("charges").selectAll().where("familyAccountId", "=", familyId).orderBy("createdAt").orderBy("id").execute()).map(chargeOf);
   const ids = charges.map((c) => c.id);
   const adjustments = ids.length
     ? (await q.selectFrom("chargeAdjustments").selectAll().where("chargeId", "in", ids).orderBy("createdAt").orderBy("id").execute()).map(adjustmentOf)
     : [];
-  const allocations: AllocationLike[] = [];
+  const { allocations } = await moneyOf(ctx).of(q, familyId);
   return { charges, adjustments, allocations };
 }
 

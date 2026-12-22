@@ -237,6 +237,30 @@ export async function shapeGuardians(ctx: Ctx, list: Guardian[]): Promise<Guardi
   return out;
 }
 
+/* ---------- sections ---------- */
+
+export type SectionInfo = {
+  id: Id;
+  branchId: Id;
+  academicYearId: Id;
+  gender: "mixed" | "boys" | "girls";
+  archivedAt: Date | string | null;
+  genderPolicy: "mixed" | "boys" | "girls" | "separated";
+  branchActive: boolean;
+  yearArchived: boolean;
+};
+
+export async function sectionInfos(tx: Tx | Ctx["db"], ids: Id[], lock: boolean): Promise<Map<Id, SectionInfo>> {
+  const r = await sql<SectionInfo>`
+    select sec.id, sec.branch_id as "branchId", sec.academic_year_id as "academicYearId", sec.gender,
+      sec.archived_at as "archivedAt", b.gender_policy as "genderPolicy",
+      (b.archived_at is null and b.status = 'active') as "branchActive",
+      (y.archived_at is not null) as "yearArchived"
+    from sections sec join branches b on b.id = sec.branch_id join academic_years y on y.id = sec.academic_year_id
+    where sec.id = any(${ids}::uuid[]) ${lock ? sql`for share of sec` : sql``}`.execute(tx);
+  return new Map(r.rows.map((x) => [x.id, x]));
+}
+
 /* ---------- misc ---------- */
 
 export const formatStudentNumber = (n: number) => `S-${String(n).padStart(5, "0")}`;

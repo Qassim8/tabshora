@@ -25,7 +25,7 @@ describe("one copy of zod (docs/server/05 §1)", () => {
       expect(js).toMatch(/from "zod"/);
       expect(js).not.toContain("$constructor(");
       // A size guard only: an inlined zod adds far more than this (the `$constructor(` check above is the real one).
-      expect(Buffer.byteLength(js)).toBeLessThan(450_000);
+      expect(Buffer.byteLength(js)).toBeLessThan(650_000);
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
     }

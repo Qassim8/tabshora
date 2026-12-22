@@ -21,6 +21,7 @@ import type {
   ScheduleMode,
   SiblingOrderBy,
 } from "./schemas";
+import { validation } from "./errors";
 
 /* ---------- inputs ---------- */
 
@@ -114,6 +115,22 @@ export function yearNetPaid(
 /* ---------- one charge ---------- */
 
 /** Gross + adjustments (discounts negative, late fees positive); 0 when cancelled. */
+/**
+ * The charge the fees step edits, among the active ones of one student, fee
+ * type, year and currency: the newest one of the current payer's family, else
+ * the newest of any (after a payer change the former family keeps its paid part).
+ */
+export function currentFeeCharge<T extends { familyAccountId: string; createdAt: string }>(
+  matches: readonly T[],
+  familyId: string | null,
+): T | undefined {
+  return [...matches].sort(
+    (a, b) =>
+      Number(b.familyAccountId === familyId) - Number(a.familyAccountId === familyId) ||
+      b.createdAt.localeCompare(a.createdAt),
+  )[0];
+}
+
 export function netOfCharge(
   charge: ChargeLike,
   adjustments: readonly AdjustmentLike[],
@@ -444,6 +461,43 @@ export function planRebalance(input: RebalanceInput): RebalancePlan {
   const placed = allocations.reduce((s, a) => s + a.amountMinor, 0);
   const excessMinor = Math.max(0, freedTotal - placed);
   return { reversals, allocations, excessMinor };
+}
+
+/**
+ * What `settleFamily` writes: the re-allocation plan, refused when money
+ * freed by a discount or a cancellation finds no place and the policy
+ * forbids an excess (the required would fall below what was paid).
+ */
+export const SETTLEMENT_EXCESS_MESSAGE =
+  "يصير المطلوب من ولي الأمر أقل مما دفعه؛ ألغِ إيصالاً أولاً";
+
+export function planFamilySettlement(
+  input: Omit<RebalanceInput, "consumeCredit"> & { refundPolicy: RefundPolicy },
+): RebalancePlan {
+  const { refundPolicy, ...rest } = input;
+  const plan = planRebalance({
+    ...rest,
+    consumeCredit: refundPolicy === "family_credit",
+  });
+  if (plan.excessMinor > 0 && !allowsExcess(refundPolicy))
+    throw validation(SETTLEMENT_EXCESS_MESSAGE);
+  return plan;
+}
+
+/** Money of approved payments not allocated to any charge, per currency. */
+export function unallocatedCredit(
+  payments: readonly { id: Id; currency: CurrencyCode; heldMinor: number }[],
+  allocations: readonly { paymentId: Id; amountMinor: number }[],
+): Map<CurrencyCode, number> {
+  const out = new Map<CurrencyCode, number>();
+  for (const p of payments) {
+    const used = allocations
+      .filter((a) => a.paymentId === p.id)
+      .reduce((s, a) => s + a.amountMinor, 0);
+    const left = p.heldMinor - used;
+    if (left > 0) out.set(p.currency, (out.get(p.currency) ?? 0) + left);
+  }
+  return out;
 }
 
 /* ---------- cumulative schedule (DEC-026) ---------- */

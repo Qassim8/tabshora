@@ -46,3 +46,14 @@ export function requireAttachment(db: MockDb, id: Id): Attachment {
   if (!row) throw notFound("الملف");
   return row;
 }
+
+/**
+ * A photo a student may carry: a file this user uploaded, or the one the
+ * student already has; otherwise anyone who can edit a student could attach
+ * somebody else's file to them and read it.
+ */
+export function requireOwnPhoto(db: MockDb, id: Id, actorId: Id, studentId: Id | null): void {
+  const row = requireAttachment(db, id);
+  if (row.createdBy === actorId) return;
+  if (db.students.find((s) => s.id === studentId)?.photoAttachmentId !== id) throw notFound("الملف");
+}

@@ -8,6 +8,8 @@ const env = loadEnv({
   APP_ORIGIN: "http://localhost:5173",
   DATABASE_URL: "postgres://u:p@127.0.0.1:5432/db",
   JWT_SECRET: "x".repeat(40),
+  FILE_URL_SECRET: "y".repeat(40),
+  FILES_DIR: "./data/files",
   LOG_LEVEL: "silent",
   COMMIT_SHA: "abc1234",
 });

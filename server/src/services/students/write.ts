@@ -27,6 +27,7 @@ import {
 import type { Db, Tx } from "../../db";
 import type { Json } from "../../db/types";
 import { listAccess, requireModule, requirePermission } from "../access";
+import { requireOwnPhoto } from "../attachments";
 import { writeAudit } from "../audit";
 import { inTransaction } from "../../db/transaction";
 import { blankToNull, parse, whenTables, type Ctx } from "../setup/common";
@@ -65,7 +66,7 @@ export async function updateStudent(ctx: Ctx, id: Id, raw: unknown): Promise<Stu
     const before = studentOf(await lockedStudent(tx, id));
     const next = { ...before, ...input };
     const fullName = deriveFullName(next);
-    if (input.photoAttachmentId) throw notFound("الملف");
+    if (input.photoAttachmentId) await requireOwnPhoto(tx, ctx, input.photoAttachmentId, id);
     if (fullName !== before.fullName || next.birthDate !== before.birthDate) {
       const dup = await sql<{ id: Id }>`
         select id from students where id <> ${id} and birth_date = ${next.birthDate}::date

@@ -1,19 +1,26 @@
+import crypto from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSeed, type Seed } from "@/mocks/seed";
 import { buildEmptySeed } from "@/mocks/seedEmpty";
 import { hashPassword } from "../../src/auth/passwordHash";
+import { createFileStore } from "../../src/files/store";
 import { PENDING, SPECS, pendingKeys, seedToSql } from "../support/seedToSql";
 import { createTestDb, type TestDb } from "../support/testDb";
 
 let seed: Seed;
 let t: TestDb;
+const filesDir = mkdtempSync(path.join(tmpdir(), "tb-files-"));
 beforeAll(async () => {
   seed = buildSeed();
   t = await createTestDb();
-  await seedToSql(t.owner, seed.db, { passwordHash: await hashPassword("x".repeat(20)) });
+  await seedToSql(t.owner, seed.db, { passwordHash: await hashPassword("x".repeat(20)), filesDir });
 });
 afterAll(async () => {
   await t.drop();
+  rmSync(filesDir, { recursive: true, force: true });
 });
 
 describe("seedToSql", () => {
@@ -64,10 +71,22 @@ describe("seedToSql", () => {
     try {
       (bad.currencies[0] as unknown as Record<string, unknown>).surprise = 1;
       await expect(
-        seedToSql(t2.owner, bad, { passwordHash: "x" }),
+        seedToSql(t2.owner, bad, { passwordHash: "x", filesDir }),
       ).rejects.toThrow(/currencies\.surprise has no column/);
     } finally {
       await t2.drop();
+    }
+  });
+
+  it("writes each attachment to disk, with its size and digest in the row", async () => {
+    expect(seed.db.attachments.length).toBeGreaterThan(0);
+    const files = createFileStore(filesDir);
+    const rows = await t.owner.query("select storage_key, size_bytes, encode(sha256, 'hex') as digest from attachments");
+    expect(rows.rows).toHaveLength(seed.db.attachments.length);
+    for (const r of rows.rows as { storage_key: string; size_bytes: number; digest: string }[]) {
+      const bytes = await files.read(r.storage_key);
+      expect(bytes.length).toBe(r.size_bytes);
+      expect(crypto.createHash("sha256").update(bytes).digest("hex")).toBe(r.digest);
     }
   });
 

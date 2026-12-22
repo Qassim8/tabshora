@@ -39,6 +39,18 @@ export interface AcademicYears {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface Attachments {
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  fileName: string;
+  id: Generated<string>;
+  mimeType: string;
+  sha256: Buffer;
+  sizeBytes: number;
+  storageKey: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface AuditLogs {
   action: string;
   actorId: string;
@@ -138,6 +150,7 @@ export interface Charges {
   id: Generated<string>;
   kind: string;
   lifecycle: Generated<string>;
+  movedFromChargeId: string | null;
   studentId: string | null;
   updatedAt: Generated<Timestamp>;
 }
@@ -484,6 +497,7 @@ export interface Users {
 
 export interface DB {
   academicYears: AcademicYears;
+  attachments: Attachments;
   auditLogs: AuditLogs;
   authEvents: AuthEvents;
   branchCurrencySettings: BranchCurrencySettings;

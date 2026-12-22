@@ -1,13 +1,8 @@
 /**
- * Writing a student's fees and the family's payment dates (DEC-024..027) for
- * the registration flow: the same rules as the mock's `mocks/ops/family.ts`,
- * inside the caller's transaction. Each function takes the transaction, so a
- * failure anywhere undoes the whole registration.
- *
- * Out of scope here (B2-4): the screens that edit items, prices and presets;
- * out of scope for B3: `settleFamily` (moving paid money between siblings
- * after a discount) — with no payments on the server yet there is nothing to
- * move, so it is a deliberate no-op until payments exist.
+ * Writing a student's fees and the family's payment dates (DEC-024..027), for
+ * the registration and the fees step: the same rules as the mock's
+ * `mocks/ops/family.ts`, inside the caller's transaction. Each function takes
+ * the transaction, so a failure anywhere undoes the whole operation.
  */
 import { sql } from "kysely";
 import { conflict, notFound, validation } from "@/shared/errors";
@@ -22,6 +17,7 @@ import {
 import type { Charge } from "@/shared/schemas";
 import {
   comingDates,
+  currentFeeCharge,
   familyNetPaid as familyNetPaidOf,
   netOfCharge,
   percentOf,
@@ -43,6 +39,7 @@ import {
   financePolicyOf,
   scheduleOf,
 } from "./common";
+import { settleFamily } from "./settle";
 
 export type DiscountSpec = {
   kind: ChargeAdjustment["kind"];
@@ -68,7 +65,7 @@ async function pushDiscount(tx: Tx, ctx: Ctx, charge: Charge, spec: DiscountSpec
     if (!p) throw notFound("الخصم الجاهز");
   }
   const amountMinor = discountAmount(charge, spec);
-  const ledger = await familyLedger(tx, charge.familyAccountId);
+  const ledger = await familyLedger(ctx, tx, charge.familyAccountId);
   const family = familyNetPaidOf(ledger, charge.currency);
   try {
     validateAdjustment({
@@ -141,13 +138,13 @@ async function writeSchedule(
   });
 }
 
-export async function yearNetPaid(tx: Tx, familyId: Id, academicYearId: Id, currency: CurrencyCode, asOf?: IsoDate) {
-  return yearNetPaidOf(await familyLedger(tx, familyId), academicYearId, currency, asOf);
+export async function yearNetPaid(ctx: Ctx, tx: Tx, familyId: Id, academicYearId: Id, currency: CurrencyCode, asOf?: IsoDate) {
+  return yearNetPaidOf(await familyLedger(ctx, tx, familyId), academicYearId, currency, asOf);
 }
 
 /** Lines never add up to more than the year's net; empty = no schedule. */
-async function saveSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYearId: Id, currency: CurrencyCode, lines: ScheduleLine[]) {
-  const { netMinor } = await yearNetPaid(tx, familyId, academicYearId, currency);
+export async function saveSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYearId: Id, currency: CurrencyCode, lines: ScheduleLine[]) {
+  const { netMinor } = await yearNetPaid(ctx, tx, familyId, academicYearId, currency);
   const sum = lines.reduce((s, l) => s + l.amountMinor, 0);
   if (sum > netMinor) throw validation("مجموع مواعيد الدفع أكبر من المطلوب لهذا العام؛ خفّض مبلغ إحدى الدفعات");
   await writeSchedule(tx, ctx, familyId, academicYearId, currency, lines);
@@ -162,7 +159,7 @@ export async function scheduleStartOf(tx: Tx | Ctx["db"], academicYearId: Id, to
 
 /** The policy's default schedule over the year's net (from today). */
 async function applyDefaultSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYearId: Id, currency: CurrencyCode, today: IsoDate) {
-  const { netMinor } = await yearNetPaid(tx, familyId, academicYearId, currency);
+  const { netMinor } = await yearNetPaid(ctx, tx, familyId, academicYearId, currency);
   const d = (await financePolicyOf(tx)).defaultSchedule;
   const lines = suggestSchedule(netMinor, d.mode, d.count, d.intervalMonths, await scheduleStartOf(tx, academicYearId, today));
   if (lines.length > 0) await writeSchedule(tx, ctx, familyId, academicYearId, currency, lines);
@@ -172,15 +169,15 @@ async function applyDefaultSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYear
 async function redistributeSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYearId: Id, currency: CurrencyCode, today: IsoDate) {
   const schedule = await scheduleOf(tx, familyId, academicYearId, currency);
   if (!schedule || schedule.lines.length === 0) return applyDefaultSchedule(tx, ctx, familyId, academicYearId, currency, today);
-  const { netMinor, paidMinor } = await yearNetPaid(tx, familyId, academicYearId, currency, today);
+  const { netMinor, paidMinor } = await yearNetPaid(ctx, tx, familyId, academicYearId, currency, today);
   const dates = comingDates(schedule.lines, netMinor, paidMinor, today);
   await writeSchedule(tx, ctx, familyId, academicYearId, currency, rescheduleRemaining(schedule.lines, netMinor, paidMinor, dates));
 }
 
 /* ---------- a student's fees ---------- */
 
-const activeFeeCharge = async (tx: Tx, studentId: Id, feeItemId: Id, academicYearId: Id, currency: CurrencyCode) => {
-  const r = await tx
+const activeFeeCharge = async (tx: Tx, studentId: Id, feeItemId: Id, academicYearId: Id, currency: CurrencyCode, familyId: Id) => {
+  const rows = await tx
     .selectFrom("charges")
     .selectAll()
     .where("studentId", "=", studentId)
@@ -189,8 +186,8 @@ const activeFeeCharge = async (tx: Tx, studentId: Id, feeItemId: Id, academicYea
     .where("currency", "=", currency)
     .where("kind", "=", "fee")
     .where("lifecycle", "=", "active")
-    .executeTakeFirst();
-  return r ? chargeOf(r) : undefined;
+    .execute();
+  return currentFeeCharge(rows.map(chargeOf), familyId);
 };
 
 export type FeesResult = { familyAccountId: Id; chargeIds: Id[] };
@@ -200,7 +197,12 @@ export type FeesResult = { familyAccountId: Id; chargeIds: Id[] };
  * changed amounts are updated (audited); discounts and the schedule follow.
  * Items left out are untouched (removing one is a cancellation).
  */
-export async function setStudentFees(tx: Tx, ctx: Ctx, raw: unknown): Promise<FeesResult> {
+export async function setStudentFees(
+  tx: Tx,
+  ctx: Ctx,
+  raw: unknown,
+  options: { audit?: boolean } = {},
+): Promise<FeesResult> {
   const input = parse(StudentFeesInput, raw);
   const enr = await tx.selectFrom("enrollments").selectAll().where("id", "=", input.enrollmentId).executeTakeFirst();
   if (!enr || enr.studentId !== input.studentId) throw notFound("تسجيل الطالب");
@@ -221,7 +223,7 @@ export async function setStudentFees(tx: Tx, ctx: Ctx, raw: unknown): Promise<Fe
   for (const item of input.items) {
     const fee = await tx.selectFrom("feeItems").selectAll().where("id", "=", item.feeItemId).executeTakeFirst();
     if (!fee) throw notFound("نوع الرسوم");
-    const existing = await activeFeeCharge(tx, input.studentId, fee.id, enr.academicYearId, currency);
+    const existing = await activeFeeCharge(tx, input.studentId, fee.id, enr.academicYearId, currency, familyId);
     if (existing) {
       touched.push(existing.id);
       if (existing.amountMinor === item.amountMinor) continue;
@@ -260,18 +262,18 @@ export async function setStudentFees(tx: Tx, ctx: Ctx, raw: unknown): Promise<Fe
   if (input.discounts.length > 0) await assertMayGrantDiscount(tx, ctx);
   const discounts: ChargeAdjustment[] = [];
   for (const d of input.discounts) {
-    const charge = await activeFeeCharge(tx, input.studentId, d.feeItemId, enr.academicYearId, currency);
+    const charge = await activeFeeCharge(tx, input.studentId, d.feeItemId, enr.academicYearId, currency, familyId);
     if (!charge) throw validation("الخصم على رسوم غير موجودة للطالب");
     discounts.push(await pushDiscount(tx, ctx, charge, d));
   }
 
-  // settleFamily (moving paid money after a discount) waits for B3's payments.
+  await settleFamily(tx, ctx, familyId, currency);
   const hasSchedule = ((await scheduleOf(tx, familyId, enr.academicYearId, currency))?.lines.length ?? 0) > 0;
   if (input.scheduleLines !== null) await saveSchedule(tx, ctx, familyId, enr.academicYearId, currency, input.scheduleLines);
   else if (input.schedule === "redistribute" && hasSchedule) await redistributeSchedule(tx, ctx, familyId, enr.academicYearId, currency, today);
   else if (input.schedule !== "keep" && !hasSchedule) await applyDefaultSchedule(tx, ctx, familyId, enr.academicYearId, currency, today);
 
-  if (changes.length > 0 || discounts.length > 0)
+  if (options.audit !== false && (changes.length > 0 || discounts.length > 0))
     await writeAudit(tx, {
       actorId: ctx.actor.userId,
       action: "student.fees",

@@ -197,7 +197,7 @@
 
 | الدالة | المسار | ملاحظة |
 | --- | --- | --- |
-| `attachments.upload` | `POST /attachments` (`UploadAttachmentInput`، dataUrl) → `{ id }` | حد الجسم 1.5 MB. الخادم يفك الترميز ويتحقق من النوع بالبايتات (لا بالامتداد) ويحفظ الملف. |
+| `attachments.upload` | `POST /attachments` (`UploadAttachmentInput`، dataUrl) → `{ id }` | حد الجسم 1.5 MB. الخادم يفك الترميز ويتحقق من النوع بالبايتات (لا بالامتداد) ويحفظ الملف. صورة الطالب المقبولة: ملف رفعه المستخدم نفسه، أو صورة الطالب الحالية (وإلا `not_found`)؛ فلا يُلحق أحد ملف غيره بطالب ليقرأه. |
 | `attachments.get` | `GET /attachments/:id` → `AttachmentContent` | `url` رابط موقَّع قصير العمر `/api/v1/files/:id?exp&sig` (HMAC، 5 دقائق)، بفحص أن المستخدم يرى الكيان المالك. |
 | `platforms.*` | `GET /platforms`، `POST /platforms`، `PUT /platforms/:id`، `GET /platforms/:id/queue?…`، `GET /platforms/:id/students/:studentId?academicYearId`، `POST`/`DELETE …/lock`، `PUT …/registration` (`MarkRegistrationInput`)، `PUT /platforms/:id/assignments`، `GET /platforms/assignees`، `GET /students/:id/platforms?academicYearId` | وحدة `platforms` و`external_platform:*` 🔒 لتغيير الحالة |
 

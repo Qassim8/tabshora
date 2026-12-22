@@ -9,6 +9,11 @@ export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "src") },
   },
+  server: {
+    // With VITE_DATA_SOURCE=http the API is reached on the app's own origin, as
+    // in production (session cookies and the CSRF origin check).
+    proxy: { "/api": { target: process.env.API_PROXY_TARGET ?? "http://127.0.0.1:3000" } },
+  },
   test: {
     environment: "jsdom",
     globals: false,

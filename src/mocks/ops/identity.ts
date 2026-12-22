@@ -3,15 +3,11 @@ import {
   type DocumentType,
   type CountryCode,
   type Id,
-  type IdentityReportRow,
   type IsoDate,
-  type SectionCompleteness,
   type StudentIdentity,
 } from "@/shared/schemas";
 import {
   checkDocument,
-  expiryState,
-  identityCompleteness,
   normalizeDocumentNumber,
 } from "@/shared/identity";
 import { notFound, validation } from "@/shared/errors";
@@ -19,6 +15,7 @@ import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
 import { countryFor } from "./students";
 import { activeEnrollment, latestEnrollment } from "./queries";
+import { identityReportRow, type IdentityRow } from "@/shared/identityReport";
 
 const FIELDS = [
   "nationality",
@@ -145,78 +142,37 @@ export function cleanGuardianIdentity<
 /* ---------- completeness report ---------- */
 
 /**
- * One row per student actively enrolled in the year, with which counted
- * fields are filled and the state of the document's expiry (judged on the
- * date of the student's own branch). No filtering by the caller here.
+ * One row per student actively enrolled in the year (the date of the
+ * student's own branch judges the expiry). No filtering by the caller here.
  */
 export function identityReportRows(
   db: MockDb,
   academicYearId: Id,
   asOf: (branchId: Id) => IsoDate,
-): IdentityReportRow[] {
-  const rows: IdentityReportRow[] = [];
+): IdentityRow[] {
+  const rows: IdentityRow[] = [];
   for (const st of db.students) {
     const enr = latestEnrollment(db, st.id, academicYearId);
     if (!enr || enr.status !== "active" || st.status !== "active") continue;
     const section = db.sections.find((s) => s.id === enr.sectionId);
     const grade = db.grades.find((g) => g.id === section?.gradeId);
-    const row = db.studentIdentity.find((r) => r.studentId === st.id) ?? null;
-    const c = identityCompleteness(row, st.photoAttachmentId !== null);
-    const expiry = expiryState(row?.expiryDate ?? null, asOf(enr.branchId));
-    rows.push({
-      studentId: st.id,
-      studentNumber: st.studentNumber,
-      fullName: st.fullName,
-      photoAttachmentId: st.photoAttachmentId,
-      branchId: enr.branchId,
-      sectionId: enr.sectionId,
-      sectionName: section?.name ?? null,
-      gradeName: grade?.name ?? null,
-      fields: c.fields,
-      filled: c.filled,
-      total: c.total,
-      expiryDate: row?.expiryDate ?? null,
-      expiry: expiry.state,
-      daysLeft: expiry.daysLeft,
-    });
+    rows.push(
+      identityReportRow(
+        {
+          studentId: st.id,
+          studentNumber: st.studentNumber,
+          fullName: st.fullName,
+          photoAttachmentId: st.photoAttachmentId,
+          branchId: enr.branchId,
+          sectionId: enr.sectionId,
+          sectionName: section?.name ?? null,
+          gradeName: grade?.name ?? null,
+          gradeOrder: grade?.order ?? 0,
+          identity: db.studentIdentity.find((r) => r.studentId === st.id) ?? null,
+        },
+        asOf(enr.branchId),
+      ),
+    );
   }
   return rows;
-}
-
-/** Percentage of counted fields filled, per section, by grade order. */
-export function sectionCompleteness(
-  db: MockDb,
-  rows: readonly IdentityReportRow[],
-): SectionCompleteness[] {
-  const bySection = new Map<Id, IdentityReportRow[]>();
-  for (const r of rows) {
-    if (!r.sectionId) continue;
-    bySection.set(r.sectionId, [...(bySection.get(r.sectionId) ?? []), r]);
-  }
-  return [...bySection.entries()]
-    .map(([sectionId, list]) => {
-      const section = db.sections.find((s) => s.id === sectionId);
-      const grade = db.grades.find((g) => g.id === section?.gradeId);
-      const filled = list.reduce((n, r) => n + r.filled, 0);
-      const total = list.reduce((n, r) => n + r.total, 0);
-      return {
-        order: grade?.order ?? 0,
-        value: {
-          sectionId,
-          sectionName: section?.name ?? "",
-          gradeName: grade?.name ?? "",
-          branchId: section?.branchId ?? "",
-          students: list.length,
-          filled,
-          total,
-          percent: total === 0 ? 0 : Math.round((filled / total) * 100),
-        },
-      };
-    })
-    .sort(
-      (a, b) =>
-        a.order - b.order ||
-        a.value.sectionName.localeCompare(b.value.sectionName, "ar"),
-    )
-    .map((x) => x.value);
 }

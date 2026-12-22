@@ -1,4 +1,5 @@
-import { RegisterFamilyInput } from "@/shared/schemas";
+import {
+  ListParams, RegisterFamilyInput } from "@/shared/schemas";
 import { registerFamily } from "@/mocks/ops/registerFamily";
 import type {
   ChildRef,
@@ -49,10 +50,10 @@ import { importStudents, previewImport } from "@/mocks/ops/studentImport";
 import {
   findDocumentDuplicates,
   identityReportRows,
-  sectionCompleteness,
   updateStudentIdentity,
 } from "@/mocks/ops/identity";
 import { writeAudit } from "@/mocks/ops/audit";
+import { buildIdentityReport, byGradeThenName, passesIdentityFilters } from "@/shared/identityReport";
 import { activeEnrollment, latestEnrollment } from "@/mocks/ops/queries";
 import type { MockDb } from "@/mocks/types";
 import type {
@@ -200,23 +201,6 @@ function inIdentityScope(
       (!gradeIds || (section ? gradeIds.has(section.gradeId) : false))
     );
   };
-}
-
-/** The report's own filters: a missing field, an expiry alert. */
-function passesIdentityFilters(
-  r: IdentityReportRow,
-  params: IdentityExportParams,
-): boolean {
-  if (params.missing && r.fields[params.missing]) return false;
-  if (params.alerts === "expired" && r.expiry !== "expired") return false;
-  if (params.alerts === "expiring" && r.expiry !== "expiring") return false;
-  if (
-    params.alerts === "any" &&
-    r.expiry !== "expired" &&
-    r.expiry !== "expiring"
-  )
-    return false;
-  return true;
 }
 
 /**
@@ -474,40 +458,15 @@ export function mockStudents(k: Kernel): StudentsRepository {
         const f = k.access("view", "student_identity");
         const db = k.db();
         const scope = inIdentityScope(db, params, f);
-        const all = identityReportRows(db, params.academicYearId, (b) =>
-          k.today(b),
-        ).filter(scope);
-        const matching = all.filter((r) => passesIdentityFilters(r, params));
-        const search = params.search ?? "";
-        const rows = matching.filter(
-          (r) =>
-            !search || matchesNameSearch(search, r.fullName, r.studentNumber),
-        );
-        const byGrade = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
-          (a.gradeName ?? "").localeCompare(b.gradeName ?? "", "ar") ||
-          (a.sectionName ?? "").localeCompare(b.sectionName ?? "", "ar") ||
-          a.fullName.localeCompare(b.fullName, "ar");
-        const sorted = [...rows].sort(byGrade);
-        return {
-          rows: page(
-            sorted,
-            { sortBy: "grade", ...params },
-            {
-              fullName: byText((r) => r.fullName),
-              studentNumber: byText((r) => r.studentNumber),
-              grade: byGrade,
-              completeness: byNumber((r) => r.filled),
-            },
-          ),
-          sections: sectionCompleteness(db, all),
-          alerts: {
-            expired: all.filter((r) => r.expiry === "expired").length,
-            expiring: all.filter((r) => r.expiry === "expiring").length,
-          },
-          incompleteIds: sorted
-            .filter((r) => r.filled < r.total)
-            .map((r) => r.studentId),
-        };
+        const all = identityReportRows(db, params.academicYearId, (b) => k.today(b)).filter(scope);
+        const p = ListParams.parse(params);
+        return buildIdentityReport(all, {
+          ...params,
+          page: p.page,
+          pageSize: p.pageSize,
+          sortBy: params.sortBy ?? "grade",
+          sortDir: p.sortDir,
+        });
       }),
 
     exportAll: (params) => k.run(() => buildStudentExport(k, params)),
@@ -540,12 +499,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
         )
           .filter(scope)
           .filter((r) => passesIdentityFilters(r, params))
-          .sort(
-            (a, b) =>
-              (a.gradeName ?? "").localeCompare(b.gradeName ?? "", "ar") ||
-              (a.sectionName ?? "").localeCompare(b.sectionName ?? "", "ar") ||
-              a.fullName.localeCompare(b.fullName, "ar"),
-          );
+          .sort(byGradeThenName);
         const out = rows.flatMap((r): IdentityExportRow[] => {
           const s = db.students.find((x) => x.id === r.studentId);
           if (!s) return [];
@@ -1007,13 +961,14 @@ export function mockAttachments(k: Kernel): AttachmentsRepository {
             return p !== undefined && allows(f, { branchId: p.branchId });
           });
           if (!ok && db.attachments.find((a) => a.id === id)?.createdBy !== f.actor.user.id)
-            throw forbidden();
+            throw notFound("الملف");
         } else if (owners.length === 0) {
           // Not attached yet: only the uploader sees it.
-          if (row.createdBy !== k.actor().user.id) throw forbidden();
+          if (row.createdBy !== k.actor().user.id) throw notFound("الملف");
         } else {
           const f = k.access("view", "students");
-          if (!owners.some((s) => visible(s.id, f))) throw forbidden();
+          // Not visible reads as absent (02-api §4).
+          if (!owners.some((s) => visible(s.id, f))) throw notFound("الملف");
         }
         return { id: row.id, mimeType: row.mimeType, url: row.dataUrl };
       }),

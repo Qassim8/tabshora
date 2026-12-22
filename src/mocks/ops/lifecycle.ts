@@ -12,14 +12,11 @@ import {
   type Enrollment,
   type Id,
   type IsoDate,
-  type CurrencyCode,
-  type SettlementCharge,
   type SettlementPreview,
 } from "@/shared/schemas";
 import { conflict, notFound, validation } from "@/shared/errors";
-import { balanceOfCharge, netOfCharge, paidOnCharge } from "@/shared/finance";
+import { buildSettlement, withdrawalReasonText } from "@/shared/lifecycle";
 import { genderPlacementProblem } from "@/shared/placement";
-import { withdrawalReasonLabels } from "@/shared/labels";
 import { addDays } from "@/shared/dates";
 import { faultPoint } from "../faults";
 import type { MockDb, OpContext } from "../types";
@@ -87,67 +84,26 @@ export function settlementOf(
     enrollment.studentId,
     enrollment.academicYearId,
   );
-  const rows: SettlementCharge[] = charges.map((charge) => {
-    const { adjustments, allocations } = ledgerOf(db, charge.familyAccountId);
-    return {
-      chargeId: charge.id,
-      description: charge.description,
-      currency: charge.currency,
-      netMinor: netOfCharge(charge, adjustments),
-      paidMinor: paidOnCharge(charge, allocations),
-      remainingMinor: balanceOfCharge(charge, adjustments, allocations),
-    };
-  });
-  const shares = new Map<CurrencyCode, SettlementPreview["shares"][number]>();
-  for (const r of rows) {
-    const s = shares.get(r.currency) ?? {
-      currency: r.currency,
-      netMinor: 0,
-      paidMinor: 0,
-      remainingMinor: 0,
-    };
-    s.netMinor += r.netMinor;
-    s.paidMinor += r.paidMinor;
-    s.remainingMinor += r.remainingMinor;
-    shares.set(r.currency, s);
-  }
-  const policy = db.school.financePolicy;
-  const family = familyOfStudent(db, enrollment.studentId) ?? null;
-  const sourceCurrency = branchCurrency(db, enrollment.branchId);
-  const target = options.targetBranchId
-    ? branchCurrency(db, options.targetBranchId)
-    : null;
-  const shareList = [...shares.values()].sort((a, b) =>
-    a.currency.localeCompare(b.currency),
+  const ledgers = [...new Set(charges.map((c) => c.familyAccountId))].map((id) =>
+    ledgerOf(db, id),
   );
-  return {
+  const family = familyOfStudent(db, enrollment.studentId) ?? null;
+  return buildSettlement({
     enrollmentId: enrollment.id,
-    familyAccountId: family?.id ?? null,
     endDate,
-    charges: rows,
-    shares: shareList,
-    withdrawalPolicy: policy.withdrawalPolicy,
-    refundPolicy: policy.refundPolicy,
-    waiver:
-      policy.withdrawalPolicy === "waive_unpaid"
-        ? shareList
-            .filter((s) => s.remainingMinor > 0)
-            .map((s) => ({
-              currency: s.currency,
-              amountMinor: s.remainingMinor,
-            }))
-        : [],
+    charges,
+    adjustments: ledgers.flatMap((l) => l.adjustments),
+    allocations: ledgers.flatMap((l) => l.allocations),
+    familyAccountId: family?.id ?? null,
+    withdrawalPolicy: db.school.financePolicy.withdrawalPolicy,
+    refundPolicy: db.school.financePolicy.refundPolicy,
     canWaive: options.canWaive,
-    familyExcess: family
-      ? [...creditOf(db, family.id)].map(([currency, amountMinor]) => ({
-          currency,
-          amountMinor,
-        }))
-      : [],
-    targetCurrency:
-      target !== null && target !== sourceCurrency ? target : null,
-    sourceCurrency,
-  };
+    credit: family ? creditOf(db, family.id) : new Map(),
+    sourceCurrency: branchCurrency(db, enrollment.branchId),
+    targetCurrency: options.targetBranchId
+      ? branchCurrency(db, options.targetBranchId)
+      : null,
+  });
 }
 
 function closeEnrollment(
@@ -245,16 +201,6 @@ export function transferStudent(
   });
   return { closed: old, opened };
 }
-
-export const withdrawalReasonText = (
-  code: keyof typeof withdrawalReasonLabels,
-  text: string,
-) =>
-  code === "other"
-    ? text
-    : text
-      ? `${withdrawalReasonLabels[code]}: ${text}`
-      : withdrawalReasonLabels[code];
 
 /** Closes the enrollment (withdrawn, last day = date) and marks the student. */
 export function withdrawStudent(

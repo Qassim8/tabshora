@@ -1,33 +1,35 @@
+/**
+ * Students import (§5.4, §18.1): the checks of the preview and the batch.
+ * Runs on the mock and on the real server.
+ */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Id, ImportRowInput } from "@/shared/schemas";
+import type { Guardian, Id, ImportRowInput, StudentIdentity } from "@/shared/schemas";
 import { addDays } from "@/shared/dates";
 import { AppError } from "@/shared/errors";
-import { resetDb } from "@/mocks/db";
 import { armFault } from "@/mocks/faults";
-import { SEED_NOW, type Seed } from "@/mocks/seed";
-import type { MockDb } from "@/mocks/types";
-import type { ModuleKey } from "@/shared/modules";
-import { createMockServices } from ".";
+import { parityTargets, type Parity, type ParityOptions } from "@/test/parity";
 
-let seed: Seed;
-let db: MockDb;
-let actor: Id | null;
-let svc: ReturnType<typeof createMockServices>;
+describe.each(parityTargets)("students import (%s)", (kind, make) => {
+  let h: Parity;
+  const svc = () => h.services;
+  const seed = () => h.seed;
+  const db = () => h.seed.db;
+  const mockOnly = (name: string, fn: () => Promise<void>) =>
+    (kind === "mock" ? it : it.skip)(`${name} [mock only: fault injection]`, fn);
 
-function setup(modules: ModuleKey[] | "all" = "all") {
-  seed = resetDb(modules);
-  db = seed.db;
-  svc = createMockServices({
-    getDb: () => db,
-    getActorId: () => actor,
-    minDelay: 0,
-    maxDelay: 0,
-    now: () => new Date(SEED_NOW),
+  const start = async (options?: ParityOptions) => {
+    h = await make(options);
+    await h.as("owner");
+  };
+  afterEach(async () => {
+    armFault(null);
+    await h.close();
   });
-  actor = seed.users.owner;
-}
-beforeEach(() => setup());
-afterEach(() => armFault(null));
+
+  const rowsOf = async (table: "students" | "guardians" | "enrollments" | "studentGuardians" | "auditLogs" | "charges") =>
+    h.probe.rows(table);
+  const identityOfStudent = async (studentId: Id | undefined) =>
+    (await h.probe.rows<StudentIdentity>("studentIdentity", { studentId }))[0]?.documentNumber ?? null;
 
 let n = 0;
 /** A valid row for Riyadh (boys' section "الثالث الابتدائي - أ"). */
@@ -56,13 +58,13 @@ const row = (over: Partial<ImportRowInput> = {}): ImportRowInput => {
   };
 };
 const scope = () => ({
-  branchId: seed.scenarios.branches.riyadh,
-  academicYearId: seed.scenarios.currentYear,
+  branchId: seed().scenarios.branches.riyadh,
+  academicYearId: seed().scenarios.currentYear,
 });
 const preview = (rows: ImportRowInput[]) =>
-  svc.students.importPreview({ ...scope(), rows });
+  svc().students.importPreview({ ...scope(), rows });
 const importBatch = (rows: ImportRowInput[]) =>
-  svc.students.importBatch({ ...scope(), rows });
+  svc().students.importBatch({ ...scope(), rows });
 const errorsOf = (r: { issues: { level: string; message: string }[] }) =>
   r.issues.filter((i) => i.level === "error").map((i) => i.message);
 const codeOf = async (p: Promise<unknown>) => {
@@ -82,6 +84,8 @@ const identity = (documentNumber: string) => ({
 });
 
 describe("import preview", () => {
+  beforeEach(() => start());
+
   it("flags the same student twice in the file", async () => {
     const a = row();
     const b = { ...a, rowNumber: a.rowNumber + 100 };
@@ -91,7 +95,7 @@ describe("import preview", () => {
   });
 
   it("links an existing guardian whose phone is written differently", async () => {
-    const g = db.guardians[0]!;
+    const g = db().guardians[0]!;
     // Stored as +9665…; the file has the local form with spaces.
     const local = `0${g.phone.slice(4, 6)} ${g.phone.slice(6, 9)} ${g.phone.slice(9)}`;
     const [r] = await preview([row({ guardianPhone: local })]);
@@ -132,7 +136,7 @@ describe("import preview", () => {
   });
 
   it("document numbers: duplicate in the file and against existing records", async () => {
-    const existing = db.studentIdentity.find(
+    const existing = db().studentIdentity.find(
       (x) => x.documentNumber && x.documentType === "national_id",
     );
     const a = row({ identity: identity("1012345674") });
@@ -163,106 +167,107 @@ describe("import preview", () => {
   });
 
   it("needs students:create", async () => {
-    actor = seed.users.accountant;
+    await h.as("accountant");
     expect(await codeOf(preview([row()]))).toBe("forbidden");
   });
 });
 
 describe("import batch", () => {
   it("an error in one row does not block the valid rows", async () => {
+    await start();
     const good = [row(), row()];
     const bad = row({ sectionName: "ي" });
     const results = await preview([good[0]!, bad, good[1]!]);
-    const valid = [good[0]!, bad, good[1]!].filter(
-      (_, i) => errorsOf(results[i]!).length === 0,
-    );
+    const valid = [good[0]!, bad, good[1]!].filter((_, i) => errorsOf(results[i]!).length === 0);
     expect(valid).toHaveLength(2);
     const res = await importBatch(valid);
     expect(res.created).toBe(2);
   });
 
   it("refuses a batch that still has an error row (nothing written)", async () => {
-    const before = db.students.length;
-    expect(await codeOf(importBatch([row(), row({ sectionName: "ي" })]))).toBe(
-      "conflict",
-    );
-    expect(db.students).toHaveLength(before);
+    await start();
+    const before = (await rowsOf("students")).length;
+    expect(await codeOf(importBatch([row(), row({ sectionName: "ي" })]))).toBe("conflict");
+    expect(await rowsOf("students")).toHaveLength(before);
   });
 
   it("links existing guardians and creates one guardian for siblings", async () => {
-    const g = db.guardians[0]!;
-    const guardiansBefore = db.guardians.length;
+    await start();
+    const g = db().guardians[0]!;
+    const guardiansBefore = (await rowsOf("guardians")).length;
     const res = await importBatch([
       row({ guardianPhone: `0${g.phone.slice(4)}` }),
       row({ guardianPhone: "0551112233" }),
       row({ guardianPhone: "966551112233", firstName: "نايف" }),
     ]);
-    expect(res).toMatchObject({
-      created: 3,
-      guardiansCreated: 1,
-      linkedToExisting: 1,
-    });
-    expect(db.guardians).toHaveLength(guardiansBefore + 1);
+    expect(res).toMatchObject({ created: 3, guardiansCreated: 1, linkedToExisting: 1 });
+    expect(await rowsOf("guardians")).toHaveLength(guardiansBefore + 1);
     const [first, second, third] = res.studentIds;
-    const guardianOf = (id: Id | undefined) =>
-      db.studentGuardians.find((l) => l.studentId === id)?.guardianId;
-    expect(guardianOf(first)).toBe(g.id);
-    expect(guardianOf(second)).toBe(guardianOf(third));
+    const guardianOf = async (id: Id | undefined) =>
+      (await h.probe.rows<{ guardianId: Id }>("studentGuardians", { studentId: id }))[0]?.guardianId;
+    expect(await guardianOf(first)).toBe(g.id);
+    expect(await guardianOf(second)).toBe(await guardianOf(third));
+    const made = await h.probe.rows<Guardian>("guardians", { id: await guardianOf(second) });
+    expect(made[0]?.phone).toBe("+966551112233");
+    // The payer's family account exists from the first child (DEC-024).
+    expect(await h.probe.rows("familyAccounts", { guardianId: await guardianOf(second) })).toHaveLength(1);
+  });
+
+  it("gives the file consecutive student numbers", async () => {
+    await start();
+    const res = await importBatch([row(), row(), row()]);
+    const numbers = [];
+    for (const id of res.studentIds)
+      numbers.push(Number((await h.probe.rows<{ studentNumber: string }>("students", { id }))[0]?.studentNumber.slice(2)));
+    expect(numbers).toEqual([numbers[0], numbers[0]! + 1, numbers[0]! + 2]);
   });
 
   it("writes one audit entry with the count, applies no fees", async () => {
-    const auditBefore = db.auditLogs.length;
-    const chargesBefore = db.charges.length;
+    await start();
+    const auditBefore = (await rowsOf("auditLogs")).length;
+    const chargesBefore = (await rowsOf("charges")).length;
     const res = await importBatch([row(), row(), row()]);
-    expect(db.auditLogs).toHaveLength(auditBefore + 1);
-    expect(db.auditLogs.at(-1)).toMatchObject({
-      action: "student.import",
-      after: { count: 3 },
-    });
-    expect(db.charges).toHaveLength(chargesBefore);
+    const audit = await h.probe.rows<{ action: string; after: { count: number } }>("auditLogs");
+    expect(audit).toHaveLength(auditBefore + 1);
+    expect(audit.at(-1)).toMatchObject({ action: "student.import", after: { count: 3 } });
+    expect(await rowsOf("charges")).toHaveLength(chargesBefore);
     expect(res.studentIds).toHaveLength(3);
   });
 
-  it("is atomic: a failure half way leaves nothing behind", async () => {
-    const counts = () => [
-      db.students.length,
-      db.guardians.length,
-      db.enrollments.length,
-      db.studentGuardians.length,
-      db.auditLogs.length,
-    ];
-    const before = counts();
+  mockOnly("is atomic: a failure half way leaves nothing behind", async () => {
+    await start();
+    const counts = async () =>
+      Promise.all(
+        (["students", "guardians", "enrollments", "studentGuardians", "auditLogs"] as const).map(
+          async (t) => (await rowsOf(t)).length,
+        ),
+      );
+    const before = await counts();
     armFault("import.midway");
     await expect(importBatch([row(), row(), row(), row()])).rejects.toThrow();
-    expect(counts()).toEqual(before);
+    expect(await counts()).toEqual(before);
   });
 
   it("saves identity when the module is on and the user may write it", async () => {
+    await start();
     const res = await importBatch([row({ identity: identity("1023456786") })]);
-    expect(
-      db.studentIdentity.find((x) => x.studentId === res.studentIds[0])
-        ?.documentNumber,
-    ).toBe("1023456786");
+    expect(await identityOfStudent(res.studentIds[0])).toBe("1023456786");
   });
 
   it("ignores identity when the module is off", async () => {
-    setup(["core"]);
+    await start({ modules: ["core"] });
     const res = await importBatch([row({ identity: identity("1023456786") })]);
-    expect(
-      db.studentIdentity.find((x) => x.studentId === res.studentIds[0])
-        ?.documentNumber ?? null,
-    ).toBeNull();
+    expect(await identityOfStudent(res.studentIds[0])).toBeNull();
   });
 
   it("ignores identity without student_identity:update (branch manager)", async () => {
-    actor = seed.users.branchManager;
+    await start();
+    await h.as("branchManager");
     const [r] = await preview([row({ identity: identity("bad") })]);
     // Not checked at all: the column is ignored, not an error.
     expect(errorsOf(r!)).toEqual([]);
     const res = await importBatch([row({ identity: identity("1023456786") })]);
-    expect(
-      db.studentIdentity.find((x) => x.studentId === res.studentIds[0])
-        ?.documentNumber ?? null,
-    ).toBeNull();
+    expect(await identityOfStudent(res.studentIds[0])).toBeNull();
   });
+});
 });

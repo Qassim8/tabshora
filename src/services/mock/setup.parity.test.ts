@@ -148,7 +148,7 @@ describe.each(parityTargets)("school setup (%s)", (kind, make) => {
       ).toBe("not_found");
     });
 
-    later("B2-3", "a logo that exists is kept; any user may read it afterwards", async () => {
+    it("a logo that exists is kept; any user may read it afterwards", async () => {
       const { id } = await svc().attachments.upload({
         fileName: "logo.png",
         mimeType: "image/png",

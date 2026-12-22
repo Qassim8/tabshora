@@ -25,16 +25,17 @@ import {
 } from "@/shared/schemas";
 import { conflict, forbidden, notFound, validation } from "@/shared/errors";
 import {
-  allowsExcess,
   balanceOfCharge,
   comingDates,
+  currentFeeCharge,
   familyAccountSummary,
   familyNetPaid as familyNetPaidOf,
   netOfCharge,
   percentOf,
-  planRebalance,
+  planFamilySettlement,
   rescheduleRemaining,
   suggestSchedule,
+  unallocatedCredit,
   validateAdjustment,
   validateChargeCancellation,
   yearNetPaid as yearNetPaidOf,
@@ -42,6 +43,7 @@ import {
   type AllocationLike,
   type OpenCharge,
 } from "@/shared/finance";
+import { WITHDRAWAL_WAIVER_REASON } from "@/shared/lifecycle";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
 import { branchCurrency, effectiveAllocations } from "./queries";
@@ -136,17 +138,12 @@ export function ledgerOf(db: MockDb, familyId: Id) {
 
 /** Unallocated money of the family's approved payments, per currency. */
 export function creditOf(db: MockDb, familyId: Id): Map<CurrencyCode, number> {
-  const out = new Map<CurrencyCode, number>();
-  const rows = effectiveAllocations(db);
-  for (const p of db.payments) {
-    if (p.familyAccountId !== familyId || p.status !== "approved") continue;
-    const used = rows
-      .filter((a) => a.paymentId === p.id)
-      .reduce((s, a) => s + a.amountMinor, 0);
-    const left = paymentHeldMinor(db, p.id) - used;
-    if (left > 0) out.set(p.currency, (out.get(p.currency) ?? 0) + left);
-  }
-  return out;
+  return unallocatedCredit(
+    db.payments
+      .filter((p) => p.familyAccountId === familyId && p.status === "approved")
+      .map((p) => ({ id: p.id, currency: p.currency, heldMinor: paymentHeldMinor(db, p.id) })),
+    effectiveAllocations(db),
+  );
 }
 
 export function familySummaries(
@@ -237,8 +234,7 @@ export function settleFamily(
   const rows = db.paymentAllocations.filter(
     (a) => approvedIds.has(a.paymentId) && chargeIds.has(a.chargeId),
   );
-  const refundPolicy = policy(db).refundPolicy;
-  const plan = planRebalance({
+  const plan = planFamilySettlement({
     charges: charges.map((c) => ({
       ...keyOf(db, c),
       netMinor: netOfCharge(c, adjustments),
@@ -249,10 +245,8 @@ export function settleFamily(
       receivedOn: p.receivedOn,
       amountMinor: paymentHeldMinor(db, p.id),
     })),
-    consumeCredit: refundPolicy === "family_credit",
+    refundPolicy: policy(db).refundPolicy,
   });
-  if (plan.excessMinor > 0 && !allowsExcess(refundPolicy))
-    throw validation("يصير المطلوب من ولي الأمر أقل مما دفعه؛ ألغِ إيصالاً أولاً");
   if (plan.reversals.length === 0 && plan.allocations.length === 0) return;
 
   const written: PaymentAllocation[] = [];
@@ -612,14 +606,17 @@ const activeFeeCharge = (
   academicYearId: Id,
   currency: CurrencyCode,
 ) =>
-  db.charges.find(
-    (c) =>
-      c.studentId === studentId &&
-      c.feeItemId === feeItemId &&
-      c.academicYearId === academicYearId &&
-      c.currency === currency &&
-      c.kind === "fee" &&
-      c.lifecycle === "active",
+  currentFeeCharge(
+    db.charges.filter(
+      (c) =>
+        c.studentId === studentId &&
+        c.feeItemId === feeItemId &&
+        c.academicYearId === academicYearId &&
+        c.currency === currency &&
+        c.kind === "fee" &&
+        c.lifecycle === "active",
+    ),
+    familyOfStudent(db, studentId)?.id ?? null,
   );
 
 export type FeesResult = { familyAccountId: Id; chargeIds: Id[] };
@@ -944,7 +941,7 @@ export function applyWithdrawalWaiver(
       inputMode: "amount",
       percent: null,
       presetId: null,
-      reason: "إعفاء عند الانسحاب",
+      reason: WITHDRAWAL_WAIVER_REASON,
       createdBy: ctx.actorId,
       createdAt: ctx.now,
       approvedBy: ctx.actorId,
@@ -965,7 +962,7 @@ export function applyWithdrawalWaiver(
       entityId: enrollment.id,
       branchId: enrollment.branchId,
       after: { kind: "withdrawal_waiver", waived },
-      reason: "إعفاء عند الانسحاب",
+      reason: WITHDRAWAL_WAIVER_REASON,
     });
   return { waived };
 }

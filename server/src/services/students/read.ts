@@ -5,7 +5,7 @@
  * Every read is bounded by the caller's scope, and the sensitive and identity
  * data come only from their own calls (DEC-012, DEC-015).
  */
-import { sql, type Expression, type SqlBool } from "kysely";
+import { sql, type Expression, type RawBuilder, type SqlBool } from "kysely";
 import { notFound, validation } from "@/shared/errors";
 import { normalizeDocumentNumber } from "@/shared/identity";
 import { accessFilter, can, type AccessFilter } from "@/shared/permissions";
@@ -121,11 +121,14 @@ type ListRow = {
  * the ledger read side arrives with the payments (B3) and attendance is a
  * deferred module.
  */
-export async function listStudents(ctx: Ctx, params: StudentListParams): Promise<Paginated<StudentListItem>> {
-  const f = listAccess(ctx.actor, "view", "students");
-  if (params.standing) throw validation("مرشح الحالة المالية غير متاح بعد");
-  const p = readPage(params, STUDENT_PAGE);
-  const feesAnywhere = can(ctx.actor.grants, "view", "fees");
+export type StudentFilterParams = Omit<StudentListParams, "page" | "pageSize" | "sortBy" | "sortDir">;
+
+/**
+ * The students of the caller's scope with their enrollment in the year (`e`),
+ * section (`sec`) and grade (`gr`), filtered like the list: the list pages
+ * it, the export takes all of it.
+ */
+export function studentsInYear(f: AccessFilter, params: StudentFilterParams): RawBuilder<unknown> {
   const search = (params.search ?? "").trim();
 
   const where: Expression<SqlBool>[] = [
@@ -160,6 +163,15 @@ export async function listStudents(ctx: Ctx, params: StudentListParams): Promise
     left join lateral (select fa.id from student_guardians x join family_accounts fa on fa.guardian_id = x.guardian_id
                        where x.student_id = s.id and x.is_payer limit 1) fam on true
     where ${sql.join(where, sql` and `)}`;
+  return from;
+}
+
+export async function listStudents(ctx: Ctx, params: StudentListParams): Promise<Paginated<StudentListItem>> {
+  const f = listAccess(ctx.actor, "view", "students");
+  if (params.standing) throw validation("مرشح الحالة المالية غير متاح بعد");
+  const p = readPage(params, STUDENT_PAGE);
+  const feesAnywhere = can(ctx.actor.grants, "view", "fees");
+  const from = studentsInYear(f, params);
 
   const total = await sql<{ n: string }>`select count(*) as n ${from}`.execute(ctx.db);
   const dir = p.sortDir === "desc" ? sql`desc` : sql`asc`;

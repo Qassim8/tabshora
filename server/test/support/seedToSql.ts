@@ -10,15 +10,30 @@
  * `PENDING`, which shrinks with every task (a test keeps the two lists
  * complete).
  */
+import crypto from "node:crypto";
 import type pg from "pg";
 import type { MockDb } from "@/mocks/types";
+import type { Attachment } from "@/shared/schemas";
+import { createFileStore } from "../../src/files/store";
+import { storageKeyOf } from "../../src/services/attachments";
 
 export type SeedLoadOptions = {
   /** Argon2id hash given to every user (the tests know the password). */
   passwordHash: string;
+  /** Where the seed's files are written (the mock keeps them as data URLs). */
+  filesDir: string;
 };
 
 type Row = Record<string, unknown>;
+
+/** The bytes of a data URL, base64 or percent-encoded (the demo's SVG placeholders). */
+export function dataUrlToBytes(dataUrl: string): Buffer {
+  const comma = dataUrl.indexOf(",");
+  const body = dataUrl.slice(comma + 1);
+  return dataUrl.slice(0, comma).endsWith(";base64")
+    ? Buffer.from(body, "base64")
+    : Buffer.from(decodeURIComponent(body), "utf8");
+}
 
 type Spec = {
   mock: keyof MockDb;
@@ -51,6 +66,20 @@ export const SPECS: readonly Spec[] = [
   { mock: "permissions", table: "permissions" },
   { mock: "branches", table: "branches" },
   { mock: "userRoles", table: "user_roles" },
+  // B2-3c, before the rows that point at a file. The bytes go to disk.
+  {
+    mock: "attachments",
+    table: "attachments",
+    omit: ["dataUrl"],
+    extra: (row) => {
+      const bytes = dataUrlToBytes(row.data_url as string);
+      return {
+        size_bytes: bytes.length,
+        sha256: `\\x${crypto.createHash("sha256").update(bytes).digest("hex")}`,
+        storage_key: storageKeyOf(row.id as string, row.mime_type as Attachment["mimeType"]),
+      };
+    },
+  },
   // B2-2. `enabledModules` is the provider's ENABLED_MODULES, not a column (DEC-040).
   { mock: "school", table: "school_settings", single: true, omit: ["enabledModules"] },
   { mock: "branchCurrencySettings", table: "branch_currency_settings" },
@@ -61,7 +90,7 @@ export const SPECS: readonly Spec[] = [
   { mock: "stages", table: "stages" },
   { mock: "grades", table: "grades" },
   { mock: "sections", table: "sections" },
-  // B2-3a. `fullName` is a generated column (DEC-016); the photo FK waits for attachments (B2-3c).
+  // B2-3a. `fullName` is a generated column (DEC-016).
   { mock: "students", table: "students", omit: ["fullName"] },
   { mock: "guardians", table: "guardians" },
   { mock: "studentGuardians", table: "student_guardians" },
@@ -89,7 +118,6 @@ export const SPECS: readonly Spec[] = [
 export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
   // The audit read side (the AuditRepository) is built with the reports.
   "B3 audit read side": ["auditLogs"],
-  "B2-3c": ["attachments"],
   "platforms module (later)": [
     "externalPlatforms",
     "externalRegistrations",
@@ -192,6 +220,9 @@ export async function seedToSql(
     await client.query("update school_counters set last_value = $1 where name = 'student_number'", [
       db.studentSequence,
     ]);
+    const files = createFileStore(o.filesDir);
+    for (const a of db.attachments)
+      await files.write(storageKeyOf(a.id, a.mimeType), dataUrlToBytes(a.dataUrl));
     await client.query("commit");
   } catch (e) {
     await client.query("rollback");
