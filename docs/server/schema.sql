@@ -315,6 +315,18 @@ CREATE INDEX sections_year_branch_idx ON sections (academic_year_id, branch_id);
 -- 5. Students and guardians
 -- ---------------------------------------------------------------------
 
+-- Arabic search and duplicate checks fold the text like src/shared/text.ts
+-- `normalizeArabic` (alef and hamza forms, ta marbuta, ya, diacritics, tatweel,
+-- case, spaces). One function, so the index and the query agree (B2-3a).
+CREATE FUNCTION arabic_norm(t text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT lower(btrim(regexp_replace(
+    translate(
+      regexp_replace(normalize($1, NFKC), '[\u064B-\u0652\u0640]', '', 'g'),
+      'أإآٱةىؤئ', 'اااهيوي'),
+    '\s+', ' ', 'g')))
+$$;
+
 -- Gap-free counters (no SEQUENCE: a rolled-back transaction gives its
 -- number back). student_number is school-wide (DEC-014).
 CREATE TABLE school_counters (
@@ -345,7 +357,7 @@ CREATE TABLE students (
   created_by           uuid NOT NULL REFERENCES users(id)
 );
 -- Duplicate-student check (same name + birth date) and name search.
-CREATE INDEX students_name_birth_idx ON students (lower(full_name), birth_date);
+CREATE INDEX students_name_birth_idx ON students (arabic_norm(full_name), birth_date);
 
 -- DEC-012: own table, own resource, never in audit values.
 CREATE TABLE student_sensitive (
@@ -401,7 +413,7 @@ CREATE TABLE guardians (
 );
 -- Phone lookup at registration (same phone = probably the same guardian).
 CREATE INDEX guardians_phone_idx ON guardians (phone);
-CREATE INDEX guardians_name_idx ON guardians (lower(full_name) text_pattern_ops);
+CREATE INDEX guardians_name_idx ON guardians (arabic_norm(full_name));
 
 CREATE TABLE student_guardians (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),

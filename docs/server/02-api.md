@@ -157,8 +157,6 @@
 | `identityReport` / `exportIdentity` | `GET /identity-report?…` · `POST /identity-report/export` | → `IdentityReport` / `IdentityExportRow[]` | `student_identity:view/export` 🔒 (العدد والمرشحات) |
 | `exportAll` | `POST /students/export` | `StudentExportParams` → `StudentExport` | `students:export` 🔒 حين يشمل حساساً |
 | `importPreview` / `importBatch` | `POST /students/import/preview` · `/students/import` | `ImportBatchInput` → … | `students:create` 🔁 للدفعة 🔒 |
-| `register` | `POST /students` | `RegisterStudentInput` → `Student` | `students:create` + `enrollments:create` 🔁 🔒 |
-| `registerWithFees` | `POST /registrations` | `{ registration, fees }` → `{ student, familyAccountId }` | كما سبق + `fees:create` 🔁 🔒 |
 | `registerFamily` | `POST /registrations/family` | `RegisterFamilyInput` → `RegisterFamilyResult` | `students:create` + `enrollments:create` (+ `fees:update` وحق المنح إن طُلب خصم) 🔁 🔒 (DEC-042، §7.4.1) |
 | `update` | `PATCH /students/:id` | `UpdateStudentInput` → `Student` | `students:update` 🔒 |
 | `searchGuardians` / `lookupGuardians` | `GET /guardians/search?q=` · `/guardians/lookup?q=` | → `Guardian[]` / `GuardianLookup[]` | `guardians:view` |
@@ -180,9 +178,9 @@
 2. ولي الأمر: `existing` يُقفل صفه `FOR UPDATE`؛ `new` يُنشأ، وهاتف مسجّل لغيره يرفض (`conflict`) ما لم تُرسل `confirmDuplicatePhone`.
 3. الأبناء بالترتيب: `registerStudent` لكل ابن (رقم الطالب من العدّاد، `student_guardians` بالدافع، حساب الأسرة مرة واحدة بقفل `family_accounts`، فحص التكرار بالاسم وتاريخ الميلاد ما لم يؤكد). الترتيب في الطلب هو ترتيب التسجيل.
 4. الرسوم (إن وُجدت): `setStudentFees` لكل ابن؛ الخصم `applySiblingDiscount` يحسبه الخادم من `suggestDiscounts` على الترتيب **الفعلي بعد إدراج الأبناء** (يشمل أبناء الولي السابقين، `siblingOrderBy`)، ويتطلب `assertMayGrantDiscount`؛ الجدول: `keep` لكل ابن إلا الأخير فيطبّق `schedule`/`scheduleLines` على مجموع الأسرة (DEC-026).
-5. سجل واحد `family.register` {`idempotencyKey`، معرّفات الأبناء، حالة كل ابن جديد/منقول، `withFees`} بجانب سجلات `guardian.create` و`student.register` و`fee.set` المعتادة.
+5. سجل واحد `family.register` {`idempotencyKey`، معرّفات الأبناء، `withFees`} بجانب سجلات `guardian.create` و`student.register` و`fee.set` المعتادة.
 
-أي خطأ في أي خطوة يتراجع كل شيء. خطأ الرسوم يحمل `details.step = "fees"`. تكرار المفتاح خلال 24 ساعة يعيد `RegisterFamilyResult` الأول بـ`replayed: true` بلا كتابة (يُخزَّن في `idempotency_keys` §6؛ في الـmock يُبحث عن `family.register` بالمفتاح). الاستجابة: `{ guardianId, familyAccountId | null, students[], replayed }`.
+أي خطأ في أي خطوة يتراجع كل شيء. خطأ الرسوم يحمل `details.step = "fees"`. تكرار المفتاح يعيد `RegisterFamilyResult` الأول بـ`replayed: true` بلا كتابة (يُخزَّن في `idempotency_keys` §6؛ في الـmock يُبحث عن `family.register` بالمفتاح). الاستجابة: `{ guardianId, familyAccountId | null, students[], replayed }`.
 
 `previewFamilyFees` (قراءة): لكل ابن بنود صفه وأسعاره، وترتيبه بين إخوته **افتراضياً بعد المسجّلين** (أبناء وهميون يُرتَّبون بعدهم حسب `siblingOrderBy`)، والإخوة المسجّلون وما استحقوه حديثاً، والجدول الحالي للأسرة، وهل يملك المستدعي حق المنح.
 
