@@ -1,0 +1,99 @@
+/** Row → contract mapping of the receipts, and a family's receipts with their parts. */
+import type { Selectable } from "kysely";
+import type {
+  FamilyDetail,
+  Id,
+  Payment,
+  PaymentAllocation,
+  PaymentLine,
+  RateSnapshot,
+  ReceiptSnapshot,
+} from "@/shared/schemas";
+import type { Db, Tx } from "../../db";
+import type { DB } from "../../db/types";
+import { day, decimalText, ts, tsN } from "../setup/common";
+
+export type Q = Db | Tx;
+
+/**
+ * The receipt as the contract gives it. `token` is the public code: only the
+ * answers that show or send one receipt derive it; the lists give null.
+ */
+export const paymentOf = (r: Selectable<DB["payments"]>, token: string | null = null): Payment => ({
+  id: r.id,
+  number: r.number,
+  branchId: r.branchId,
+  familyAccountId: r.familyAccountId,
+  cashboxId: r.cashboxId,
+  status: r.status as Payment["status"],
+  currency: r.currency.trim(),
+  exchangeRate: r.exchangeRate as RateSnapshot | null,
+  receivedOn: day(r.receivedOn),
+  notes: r.notes,
+  idempotencyKey: r.idempotencyKey,
+  verificationToken: token,
+  receipt: r.receipt as ReceiptSnapshot | null,
+  approvedBy: r.approvedBy,
+  approvedAt: tsN(r.approvedAt),
+  cancelReason: r.cancelReason,
+  cancelledBy: r.cancelledBy,
+  cancelledAt: tsN(r.cancelledAt),
+  createdAt: ts(r.createdAt),
+  updatedAt: ts(r.updatedAt),
+  createdBy: r.createdBy,
+});
+
+export const lineOf = (r: Selectable<DB["paymentLines"]>): PaymentLine => ({
+  id: r.id,
+  paymentId: r.paymentId,
+  method: r.method as PaymentLine["method"],
+  currency: r.currency.trim(),
+  amountMinor: Number(r.amountMinor),
+  rateToChargeCurrency: r.rateToChargeCurrency === null ? null : decimalText(String(r.rateToChargeCurrency)),
+  convertedAmountMinor: r.convertedAmountMinor === null ? null : Number(r.convertedAmountMinor),
+  reference: r.reference,
+  attachmentId: r.attachmentId,
+  foreign:
+    r.foreignCurrency === null
+      ? null
+      : {
+          currency: r.foreignCurrency.trim(),
+          amountMinor: Number(r.foreignAmountMinor),
+          rate: decimalText(String(r.foreignRate)),
+        },
+});
+
+const allocationOf = (r: Selectable<DB["paymentAllocations"]>): PaymentAllocation => ({
+  id: r.id,
+  paymentId: r.paymentId,
+  chargeId: r.chargeId,
+  amountMinor: Number(r.amountMinor),
+  reversesAllocationId: r.reversesAllocationId,
+  createdBy: r.createdBy,
+  createdAt: ts(r.createdAt),
+});
+
+/** Whole amount of a receipt in its own currency. */
+export const amountOfLines = (lines: readonly Pick<PaymentLine, "amountMinor" | "convertedAmountMinor">[]): number =>
+  lines.reduce((s, l) => s + (l.convertedAmountMinor ?? l.amountMinor), 0);
+
+/** Every receipt of the family, whatever its state, newest first. */
+export async function familyPayments(q: Q, familyId: Id): Promise<FamilyDetail["payments"]> {
+  const payments = await q.selectFrom("payments").selectAll().where("familyAccountId", "=", familyId)
+    .orderBy("receivedOn", "desc").orderBy("createdAt").orderBy("id").execute();
+  if (payments.length === 0) return [];
+  const ids = payments.map((p) => p.id);
+  const lines = (await q.selectFrom("paymentLines").selectAll().where("paymentId", "in", ids).orderBy("createdAt").orderBy("id").execute()).map(lineOf);
+  const allocations = (await q.selectFrom("paymentAllocations").selectAll().where("paymentId", "in", ids).orderBy("createdAt").orderBy("id").execute()).map(allocationOf);
+  const refunds = await q.selectFrom("paymentRefunds").select(["paymentId", "amountMinor"]).where("paymentId", "in", ids).execute();
+  return payments.map((p) => {
+    const own = lines.filter((l) => l.paymentId === p.id);
+    return {
+      payment: paymentOf(p),
+      lines: own,
+      allocations: allocations.filter((a) => a.paymentId === p.id),
+      amountMinor: amountOfLines(own),
+      refundedMinor: refunds.filter((r) => r.paymentId === p.id).reduce((s, r) => s + Number(r.amountMinor), 0),
+    };
+  });
+}

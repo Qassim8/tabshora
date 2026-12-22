@@ -43,12 +43,14 @@ import {
   branchCurrencyOf,
   chargeOf,
   familyLedger,
+  familyOfGuardian,
   financePolicyOf,
   presetOf,
   scheduleOf,
 } from "./common";
 import { familyAlerts, childFeeCharges, loadFamilies, sees, type Alert } from "./families";
 import { pushDiscount, saveSchedule, setStudentFees, type DiscountSpec } from "./family";
+import { PAYER_MOVED, lockChildFamilies, lockFamilies, lockStudent } from "./locks";
 import { applyWithdrawalWaiver, settleFamily } from "./settle";
 
 /**
@@ -68,12 +70,6 @@ async function run<T>(ctx: Ctx, key: string, route: string, body: unknown, statu
   return out.body as T;
 }
 
-/** The lock of every money operation (04-transactions §0.2), ids ascending. */
-async function lockFamilies(tx: Tx, ids: readonly Id[]): Promise<void> {
-  for (const id of [...new Set(ids)].sort())
-    await tx.selectFrom("familyAccounts").select("id").where("id", "=", id).forUpdate().execute();
-}
-
 async function chargeRow(q: Db | Tx, id: Id): Promise<Charge> {
   const r = await q.selectFrom("charges").selectAll().where("id", "=", id).executeTakeFirst();
   if (!r) throw notFound("نوع الرسوم");
@@ -83,7 +79,7 @@ async function chargeRow(q: Db | Tx, id: Id): Promise<Charge> {
 /** The family, when the caller may `action` on fees in one of its branches. */
 async function familyFor(ctx: Ctx, q: Db | Tx, id: Id, action: "update" | "view") {
   const f = listAccess(ctx.actor, action, "fees");
-  const [family] = await loadFamilies(ctx, q, [id]);
+  const [family] = await loadFamilies(q, [id]);
   if (!family || !sees(f, family)) throw notFound("ولي الأمر وأبناؤه");
   return family;
 }
@@ -211,7 +207,7 @@ export async function cancelCharge(ctx: Ctx, key: string, chargeId: Id, raw: unk
   return run(ctx, key, "POST /charges/:id/cancel", { chargeId, reason }, 200, async (tx) => {
     await lockFamilies(tx, [found.familyAccountId]);
     const charge = await chargeRow(tx, chargeId);
-    const ledger = await familyLedger(ctx, tx, charge.familyAccountId);
+    const ledger = await familyLedger(tx, charge.familyAccountId);
     const family = familyNetPaid(ledger, charge.currency);
     try {
       validateChargeCancellation({
@@ -337,21 +333,24 @@ export async function changePayer(ctx: Ctx, key: string, studentId: Id, raw: unk
   onRow(ctx, "update", "fees", branchId, "الطالب");
 
   await run(ctx, key, "POST /students/:id/payer-change", { studentId, guardianId, reason }, 200, async (tx) => {
-    const student = await tx.selectFrom("students").select("id").where("id", "=", studentId).forUpdate().executeTakeFirst();
-    if (!student) throw notFound("الطالب");
-    const links = await tx.selectFrom("studentGuardians").select(["id", "guardianId", "isPayer"]).where("studentId", "=", studentId).execute();
+    // Read, lock the two families, then the student, and read again (§0.2).
+    const linksNow = () =>
+      tx.selectFrom("studentGuardians").select(["id", "guardianId", "isPayer"]).where("studentId", "=", studentId).execute();
+    const seen = await linksNow();
+    if (!seen.some((l) => l.guardianId === guardianId)) throw notFound("ربط ولي الأمر");
+    const seenPayer = seen.find((l) => l.isPayer)?.guardianId ?? null;
+    if (seenPayer === guardianId) return;
+    const oldFamily = seenPayer ? await familyOfGuardian(tx, seenPayer) : undefined;
+    const newFamilyId = await ensureFamilyAccount(tx, ctx, guardianId);
+    await lockFamilies(tx, [newFamilyId, ...(oldFamily ? [oldFamily.id] : [])]);
+    await lockStudent(tx, studentId);
+    const links = await linksNow();
     const target = links.find((l) => l.guardianId === guardianId);
     if (!target) throw notFound("ربط ولي الأمر");
     const previous = links.find((l) => l.isPayer);
-    if (previous?.id === target.id) return;
+    if ((previous?.guardianId ?? null) !== seenPayer) throw conflict(PAYER_MOVED);
 
-    const oldFamily = previous
-      ? await tx.selectFrom("familyAccounts").select("id").where("guardianId", "=", previous.guardianId).executeTakeFirst()
-      : undefined;
-    const newFamilyId = await ensureFamilyAccount(tx, ctx, guardianId);
-    await lockFamilies(tx, [newFamilyId, ...(oldFamily ? [oldFamily.id] : [])]);
-
-    const ledger = oldFamily ? await familyLedger(ctx, tx, oldFamily.id) : null;
+    const ledger = oldFamily ? await familyLedger(tx, oldFamily.id) : null;
     const unpaid = (ledger?.charges ?? [])
       .filter((c) => c.studentId === studentId && c.lifecycle === "active")
       .map((c) => ({ charge: c, remaining: balanceOfCharge(c, ledger!.adjustments, ledger!.allocations) }))
@@ -428,11 +427,8 @@ export async function waiveWithdrawn(ctx: Ctx, key: string, enrollmentId: Id): P
   if (!enr) throw notFound("تسجيل الطالب");
   onRow(ctx, "cancel", "fees", enr.branchId, "تسجيل الطالب");
   await run(ctx, key, "POST /enrollments/:id/withdrawal-waiver", { enrollmentId }, 200, async (tx) => {
-    // Every family holding one of the child's charges, ids ascending (§9).
-    const families = await sql<{ id: Id; currency: string }>`
-      select distinct family_account_id as id, currency from charges
-      where student_id = ${enr.studentId} and academic_year_id = ${enr.academicYearId}`.execute(tx);
-    await lockFamilies(tx, families.rows.map((r) => r.id));
+    // Every family holding one of the child's charges, then the child (§9).
+    const { families } = await lockChildFamilies(tx, enr.studentId, enr.academicYearId);
     const row = await tx.selectFrom("enrollments").selectAll().where("id", "=", enrollmentId).forUpdate().executeTakeFirstOrThrow();
     if (row.status !== "withdrawn") throw validation("الطالب ليس منسحباً");
     if ((await financePolicyOf(tx)).withdrawalPolicy !== "waive_unpaid")
@@ -444,6 +440,6 @@ export async function waiveWithdrawn(ctx: Ctx, key: string, enrollmentId: Id): P
       branchId: row.branchId,
     });
     if (waived.length === 0) throw validation("لا متبقي لإعفائه");
-    for (const f of families.rows) await settleFamily(tx, ctx, f.id, f.currency.trim());
+    for (const f of families) await settleFamily(tx, ctx, f.id, f.currency);
   });
 }

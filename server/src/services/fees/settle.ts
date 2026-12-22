@@ -12,7 +12,7 @@ import type { Tx } from "../../db";
 import { writeAudit } from "../audit";
 import type { Ctx } from "../setup/common";
 import { chargeOf, familyLedger, financePolicyOf } from "./common";
-import { moneyOf } from "./money";
+import { familyMoney, writeAllocations } from "./money";
 
 export const REALLOCATION_REASON = "إعادة حساب المدفوع بعد خصم أو إلغاء";
 export const CREDIT_REASON = "استخدام رصيد ولي الأمر على رسوم جديدة";
@@ -27,10 +27,10 @@ async function allocationKeys(tx: Tx, familyId: Id): Promise<Map<Id, { studentNu
 }
 
 export async function settleFamily(tx: Tx, ctx: Ctx, familyId: Id, currency: CurrencyCode): Promise<void> {
-  const { charges: all, adjustments } = await familyLedger(ctx, tx, familyId);
+  const { charges: all, adjustments } = await familyLedger(tx, familyId);
   const charges = all.filter((c) => c.currency === currency);
   const ids = new Set(charges.map((c) => c.id));
-  const money = await moneyOf(ctx).of(tx, familyId);
+  const money = await familyMoney(tx, familyId);
   const payments = money.payments.filter((p) => p.currency === currency);
   const approved = new Set(payments.map((p) => p.id));
   const keys = await allocationKeys(tx, familyId);
@@ -50,7 +50,7 @@ export async function settleFamily(tx: Tx, ctx: Ctx, familyId: Id, currency: Cur
   if (plan.reversals.length === 0 && plan.allocations.length === 0) return;
 
   const stamp = { createdBy: ctx.actor.userId, createdAt: ctx.now };
-  const rowIds = await moneyOf(ctx).writeAllocations(tx, [
+  const rowIds = await writeAllocations(tx, [
     ...plan.reversals.map((r) => ({ paymentId: r.paymentId, chargeId: r.chargeId, amountMinor: -r.amountMinor, reversesAllocationId: r.allocationId, ...stamp })),
     ...plan.allocations.map((a) => ({ paymentId: a.paymentId, chargeId: a.chargeId, amountMinor: a.amountMinor, reversesAllocationId: null, ...stamp })),
   ]);
@@ -67,8 +67,8 @@ export async function settleFamily(tx: Tx, ctx: Ctx, familyId: Id, currency: Cur
 }
 
 /** Unallocated money of the family's approved payments, per currency. */
-export async function creditOf(tx: Tx | Ctx["db"], ctx: Ctx, familyId: Id): Promise<Map<CurrencyCode, number>> {
-  const money = await moneyOf(ctx).of(tx, familyId);
+export async function creditOf(tx: Tx | Ctx["db"], familyId: Id): Promise<Map<CurrencyCode, number>> {
+  const money = await familyMoney(tx, familyId);
   return unallocatedCredit(money.payments, money.allocations);
 }
 
@@ -94,7 +94,7 @@ export async function applyWithdrawalWaiver(
 ) {
   const byCurrency = new Map<CurrencyCode, number>();
   for (const charge of await studentYearCharges(tx, enrollment.studentId, enrollment.academicYearId)) {
-    const { adjustments, allocations } = await familyLedger(ctx, tx, charge.familyAccountId);
+    const { adjustments, allocations } = await familyLedger(tx, charge.familyAccountId);
     const remaining = balanceOfCharge(charge, adjustments, allocations);
     if (remaining <= 0) continue;
     await tx

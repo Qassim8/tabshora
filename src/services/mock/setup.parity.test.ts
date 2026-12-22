@@ -1,9 +1,7 @@
 /**
  * School setup (profile, branches, years, structure, sections, checklist),
  * run on the mock (root `npm test`) and on the real server
- * (`npm run server:test`) through the parity harness. A rule that needs rows
- * of a table the server does not have yet is marked `later(task)`: it runs on
- * the mock now and on both once that task adds the table.
+ * (`npm run server:test`) through the parity harness.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
@@ -54,7 +52,7 @@ const yearInput = (over: Partial<AcademicYearInput> = {}): AcademicYearInput => 
   ...over,
 });
 
-describe.each(parityTargets)("school setup (%s)", (kind, make) => {
+describe.each(parityTargets)("school setup (%s)", (_kind, make) => {
   let h: Parity;
   const svc = () => h.services;
   /** Starts again on another dataset or module set (the old one is closed). */
@@ -68,10 +66,6 @@ describe.each(parityTargets)("school setup (%s)", (kind, make) => {
     await h.as("owner");
   });
   afterEach(() => h.close());
-
-  /** A rule that reads rows of a table the server gets in a later task. */
-  const later = (task: string, name: string, fn: () => Promise<void>) =>
-    (kind === "http" ? it.skip : it)(`${name} [http after ${task}]`, fn);
 
   const lastAudit = async () => (await h.probe.rows<AuditRow>("auditLogs")).at(-1);
   const schoolInput = async (over: Partial<UpdateSchoolInput> = {}): Promise<UpdateSchoolInput> => {
@@ -126,7 +120,7 @@ describe.each(parityTargets)("school setup (%s)", (kind, make) => {
       ]);
     });
 
-    later("B3", "the currency is locked once money exists", async () => {
+    it("the currency is locked once money exists", async () => {
       expect(await svc().school.isCurrencyLocked()).toBe(true);
       expect(
         await codeOf(svc().school.updateSettings(await schoolInput({ referenceCurrency: "USD" }))),
@@ -198,7 +192,7 @@ describe.each(parityTargets)("school setup (%s)", (kind, make) => {
       expect(rows).toHaveLength(1);
     });
 
-    later("B3", "the code is fixed after the first numbered receipt, and says why", async () => {
+    it("the code is fixed after the first numbered receipt, and says why", async () => {
       const all = await svc().school.listAllBranches();
       const ryd = all.find((b) => b.code === "RYD");
       expect(ryd?.codeLocked).toBe(true);
@@ -233,7 +227,7 @@ describe.each(parityTargets)("school setup (%s)", (kind, make) => {
       expect(box?.currency).toBe("USD");
     });
 
-    later("B2-3", "no archiving while the branch has active enrollments in the current year", async () => {
+    it("no archiving while the branch has active enrollments in the current year", async () => {
       const ryd = (await svc().school.listAllBranches()).find((b) => b.code === "RYD");
       expect(ryd?.activeEnrollments ?? 0).toBeGreaterThan(0);
       const msg = await messageOf(svc().school.archiveBranch(ryd?.id ?? ""));
@@ -526,7 +520,7 @@ describe.each(parityTargets)("school setup (%s)", (kind, make) => {
       ).toBe("validation");
     });
 
-    later("B2-3", "a section with enrolled students: no delete, no archive", async () => {
+    it("a section with enrolled students: no delete, no archive", async () => {
       const withStudents = h.seed.db.sections.find(
         (s) =>
           s.academicYearId === ctx().year &&
@@ -543,14 +537,16 @@ describe.each(parityTargets)("school setup (%s)", (kind, make) => {
       expect(await lastAudit()).toMatchObject({ action: "section.delete" });
     });
 
-    later("B2-3", "an empty section with a history is archived, not deleted", async () => {
-      const s = await svc().academic.createSection(section({ name: "قديمة" }));
-      h.seed.db.enrollments.push({
-        ...(h.seed.db.enrollments[0] as (typeof h.seed.db.enrollments)[number]),
-        id: crypto.randomUUID(),
-        sectionId: s.id,
-        status: "withdrawn",
-      });
+    it("an empty section with a history is archived, not deleted", async () => {
+      // A child passed through it: moved in, then back to where they were.
+      const child = h.seed.db.enrollments.find(
+        (e) => e.branchId === ctx().branch && e.academicYearId === ctx().year && e.status === "active" && e.startDate < "2026-12-01",
+      );
+      const home = h.seed.db.sections.find((x) => x.id === child?.sectionId);
+      if (!child || !home) throw new Error("seed: no enrolled child in the branch");
+      const s = await svc().academic.createSection(section({ name: "قديمة", gradeId: home.gradeId, gender: home.gender }));
+      for (const [toSectionId, date] of [[s.id, "2026-12-02"], [home.id, "2026-12-03"]] as const)
+        await svc().enrollments.transfer(child.studentId, ctx().year, { toSectionId, date, reason: "نقل تجريبي" }, crypto.randomUUID());
       expect(await codeOf(svc().academic.deleteSection(s.id))).toBe("conflict");
       await svc().academic.archiveSection(s.id);
       const listed = await svc().academic.listSections({
@@ -588,7 +584,7 @@ describe.each(parityTargets)("school setup (%s)", (kind, make) => {
       expect(res.capacity).toBe(1);
     });
 
-    later("B2-3", "a gender change that contradicts enrolled students is refused", async () => {
+    it("a gender change that contradicts enrolled students is refused", async () => {
       const db = h.seed.db;
       const mixedWithBoth = db.sections.find((s) => {
         if (s.academicYearId !== ctx().year || s.gender !== "mixed") return false;

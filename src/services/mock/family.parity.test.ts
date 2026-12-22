@@ -1,11 +1,11 @@
 /**
  * The family account (DEC-024..028): discounts, cancelling, payment dates,
  * opening balances, the payer change, the price list and the collection list.
- * Runs on the mock and on the real server. The rules that need paid money run
- * on the mock only until payments exist on the server ([http after B3]).
+ * Runs on the mock and on the real server. The tests that receive or cancel a
+ * receipt run on the mock only until the server does ([http after B3]).
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Charge, ChargeAdjustment, Id, Student, StudentGuardian } from "@/shared/schemas";
+import type { CashMovement, Charge, ChargeAdjustment, Id, PaymentAllocation, Student, StudentGuardian } from "@/shared/schemas";
 import { AppError } from "@/shared/errors";
 import {
   ADJUSTMENT_EXCEEDS_FAMILY_PAID,
@@ -20,6 +20,8 @@ import {
   childrenOfFamily,
   familySummaries,
   ledgerOf,
+  paymentAmountMinor,
+  paymentRefundedMinor,
 } from "@/mocks/ops/family";
 import { counterKey, receiptYearOf } from "@/shared/receiptNumber";
 import { SEED_TODAY } from "@/mocks/seed";
@@ -89,39 +91,35 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
     reason: "خصم استثنائي",
   });
 
-  /* ---------- helpers of the mock-only tests (paid money) ---------- */
+  /* ---------- helpers of the tests with paid money ---------- */
 
-  const chargeOf = (id: Id): Charge => {
-    const c = db().charges.find((x) => x.id === id);
+  const chargeOf = async (id: Id): Promise<Charge> => {
+    const [c] = await h.probe.rows<Charge>("charges", { id });
     if (!c) throw new Error("no charge");
     return c;
   };
-  const yearCharges = (familyId: Id) =>
-    db().charges.filter(
-      (c) => c.familyAccountId === familyId && c.academicYearId === year() && c.lifecycle === "active",
-    );
-  /** Live (approved, not reversed) money on a charge. */
-  const paidOn = (chargeId: Id) =>
-    ledgerOf(db(), chargeOf(chargeId).familyAccountId)
-      .allocations.filter((a) => a.chargeId === chargeId)
-      .reduce((s, a) => s + a.amountMinor, 0);
-  const netOf = (c: Charge) =>
-    c.amountMinor +
-    db().chargeAdjustments.filter((a) => a.chargeId === c.id).reduce((s, a) => s + a.amountMinor, 0);
-  const summary = (familyId: Id) => {
-    const s = familySummaries(db(), familyId, SEED_TODAY, year())[0];
-    if (!s) throw new Error("no summary");
-    return s;
+  const allocationRows = () => h.probe.rows<PaymentAllocation>("paymentAllocations");
+  const allocationsOf = (paymentId: Id) => h.probe.rows<PaymentAllocation>("paymentAllocations", { paymentId });
+  /** Rows written since `before` was read. */
+  const newSince = async (before: PaymentAllocation[]) => {
+    const known = new Set(before.map((a) => a.id));
+    return (await allocationRows()).filter((a) => !known.has(a.id));
   };
+  /** Money on a charge, reversals included (a draft holds no rows). */
+  const paidOn = async (chargeId: Id) =>
+    (await h.probe.rows<PaymentAllocation>("paymentAllocations", { chargeId })).reduce((s, a) => s + a.amountMinor, 0);
+  const netOf = async (c: Charge) =>
+    c.amountMinor +
+    (await h.probe.rows<ChargeAdjustment>("chargeAdjustments", { chargeId: c.id })).reduce((s, a) => s + a.amountMinor, 0);
   /** A cashbox of the branch and currency the family is charged in. */
-  const boxFor = (familyId: Id) => {
-    const c = yearCharges(familyId)[0];
-    const box = db().cashboxes.find((b) => b.branchId === c?.branchId && b.currency === c.currency);
-    if (!c || !box) throw new Error("no cashbox");
+  const boxFor = async (familyId: Id) => {
+    const c = await firstCharge(familyId);
+    const box = db().cashboxes.find((b) => b.branchId === c.branchId && b.currency === c.currency);
+    if (!box) throw new Error("no cashbox");
     return { box, currency: c.currency, branchId: c.branchId };
   };
-  const payment = (familyId: Id, amountMinor: number, approve = true) => {
-    const { box, currency } = boxFor(familyId);
+  const payment = async (familyId: Id, amountMinor: number, approve = true) => {
+    const { box, currency } = await boxFor(familyId);
     return {
       idempotencyKey: crypto.randomUUID(),
       familyAccountId: familyId,
@@ -133,13 +131,18 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       approve,
     };
   };
+  /** What the ledger says is in the drawer. */
   const cashBalance = async (cashboxId: Id) =>
-    (await svc().cash.listCashboxes({ branchId: null })).find((c) => c.id === cashboxId)?.balance.amountMinor;
+    (await h.probe.rows<CashMovement>("cashMovements", { cashboxId, method: "cash" })).reduce(
+      (s, m) => s + (m.direction === "in" ? m.amountMinor : -m.amountMinor),
+      0,
+    );
   /** A covered charge in a family whose siblings still owe at least `room`. */
-  const coveredChargeWithRoom = (familyId: Id, room: number) => {
-    const c = yearCharges(familyId).find((x) => x.studentId !== null && paidOn(x.id) >= room);
-    if (!c || summary(familyId).remainingMinor < room) throw new Error("no covered charge with room");
-    return c;
+  const coveredChargeWithRoom = async (familyId: Id, room: number) => {
+    if ((await summaryOf(familyId)).remainingMinor < room) throw new Error("no room in the family");
+    for (const x of await yearChargesOf(familyId))
+      if (x.studentId !== null && (await paidOn(x.id)) >= room) return x;
+    throw new Error("no covered charge with room");
   };
 
   describe("seed", () => {
@@ -150,67 +153,106 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       }
     });
 
-    afterB3("has the finance scenarios", async () => {
+    it("has the finance scenarios", async () => {
+      await as("accountant");
       const must = (id: Id) => db().familyAccounts.find((x) => x.id === id)!;
       expect(childrenOfFamily(db(), must(fam().threeKids))).toHaveLength(3);
       expect(childrenOfFamily(db(), must(fam().fourKids))).toHaveLength(4);
-      expect(summary(fam().overdue).overdueMinor).toBeGreaterThan(0);
-      expect(summary(fam().paid).remainingMinor).toBe(0);
-      expect(summary(fam().noSchedule).hasSchedule).toBe(false);
+      expect((await summaryOf(fam().overdue)).overdueMinor).toBeGreaterThan(0);
+      expect((await summaryOf(fam().paid)).remainingMinor).toBe(0);
+      expect((await summaryOf(fam().noSchedule)).hasSchedule).toBe(false);
       expect(
         db().charges.some((c) => c.familyAccountId === fam().openingBalance && c.kind === "opening_balance"),
       ).toBe(true);
     });
   });
 
+  describe("what was paid", () => {
+    it("every family shows the reference's figures: required, paid, left, late, credit and last payment", async () => {
+      // On a copy of the seed as it was loaded, the shared reference functions.
+      const reference = structuredClone(db());
+      await as("accountant");
+      const { items } = await svc().finance.listFamilies({ branchId: null, academicYearId: year(), pageSize: 200 });
+      expect(items.length).toBeGreaterThan(20);
+      expect(items.some((x) => x.summaries.some((s) => s.paidMinor > 0))).toBe(true);
+      for (const x of items) {
+        expect(x.summaries, x.guardianName).toEqual(familySummaries(reference, x.familyAccountId, SEED_TODAY, year()));
+        const last = reference.payments
+          .filter((p) => p.familyAccountId === x.familyAccountId && p.status === "approved")
+          .map((p) => p.receivedOn).sort().at(-1) ?? null;
+        expect(x.lastPaymentOn).toBe(last);
+      }
+    });
+
+    it("the family page lists its receipts with their lines, allocations, amount and refunds, and logs them", async () => {
+      await as("accountant");
+      const ids = [...new Set(db().payments.filter((p) => p.status !== "approved" || db().paymentRefunds.some((r) => r.paymentId === p.id)).map((p) => p.familyAccountId))];
+      expect(ids.length).toBeGreaterThan(1);
+      for (const id of [...ids, fam().threeKids]) {
+        const page = await svc().finance.getFamily(id, year());
+        const own = db().payments.filter((p) => p.familyAccountId === id);
+        expect(page.payments.map((p) => p.payment.id).sort()).toEqual(own.map((p) => p.id).sort());
+        for (const x of page.payments) {
+          const p = own.find((o) => o.id === x.payment.id)!;
+          expect(x.payment).toMatchObject({ number: p.number, status: p.status, receivedOn: p.receivedOn, receipt: p.receipt, cancelReason: p.cancelReason });
+          const lines = db().paymentLines.filter((l) => l.paymentId === p.id);
+          expect(new Set(x.lines)).toEqual(new Set(lines));
+          // The time is the same instant, written with another offset.
+          const timed = (rows: PaymentAllocation[]) => new Set(rows.map((a) => ({ ...a, createdAt: Date.parse(a.createdAt) })));
+          expect(timed(x.allocations)).toEqual(timed(db().paymentAllocations.filter((a) => a.paymentId === p.id)));
+          expect(x.amountMinor).toBe(paymentAmountMinor(db(), p.id));
+          expect(x.refundedMinor).toBe(paymentRefundedMinor(db(), p.id));
+        }
+        for (const p of own.filter((o) => o.status !== "draft"))
+          expect(page.log.some((l) => l.kind === "payment" && l.reference === p.number)).toBe(true);
+      }
+    });
+  });
+
   describe("family payments", () => {
     afterB3("is idempotent on idempotencyKey", async () => {
       await as("accountant");
-      const input = payment(fam().threeKids, 10000);
-      const before = db().payments.length;
+      const input = await payment(fam().threeKids, 10000);
+      const before = (await h.probe.rows("payments")).length;
       const a = await svc().finance.createPayment(input);
       const b = await svc().finance.createPayment(input);
       expect(b.id).toBe(a.id);
       expect(b.number).toBe(a.number);
-      expect(db().payments.length).toBe(before + 1);
+      expect(await h.probe.rows("payments")).toHaveLength(before + 1);
     });
 
     afterB3("numbers and allocates only on approval; a draft holds no allocation", async () => {
       await as("accountant");
-      const { branchId } = boxFor(fam().threeKids);
+      const { branchId } = await boxFor(fam().threeKids);
       const year = receiptYearOf(db().academicYears, SEED_TODAY);
       const seq = db().paymentSequences[counterKey(branchId, year?.id ?? "")] ?? 0;
       const draft = await svc().finance.createPayment(
-        payment(fam().threeKids, 1000, false),
+        await payment(fam().threeKids, 1000, false),
       );
       expect(draft.number).toBeNull();
-      expect(db().paymentAllocations.some((a) => a.paymentId === draft.id)).toBe(
-        false,
-      );
-      await svc().finance.createPayment(payment(fam().threeKids, 1000, false));
+      expect(await allocationsOf(draft.id)).toHaveLength(0);
+      await svc().finance.createPayment(await payment(fam().threeKids, 1000, false));
       const approved = await svc().finance.approvePayment(draft.id, crypto.randomUUID());
       expect(approved.number).toMatch(
         new RegExp(`${String(seq + 1).padStart(6, "0")}$`),
       );
       expect(
-        db().paymentAllocations
-          .filter((a) => a.paymentId === draft.id)
-          .reduce((s, a) => s + a.amountMinor, 0),
+        (await allocationsOf(draft.id)).reduce((s, a) => s + a.amountMinor, 0),
       ).toBe(1000);
     });
 
     afterB3("allocates the opening balance first, then the oldest charges", async () => {
       await as("accountant");
       const family = fam().threeKids;
-      const { branchId } = boxFor(family);
+      const { branchId } = await boxFor(family);
       const opening = await svc().finance.addOpeningBalance({
         familyAccountId: family,
         branchId,
         amountMinor: 30000,
         description: "رصيد سابق من النظام القديم",
       }, crypto.randomUUID());
-      const p = await svc().finance.createPayment(payment(family, 20000));
-      const rows = db().paymentAllocations.filter((a) => a.paymentId === p.id);
+      const p = await svc().finance.createPayment(await payment(family, 20000));
+      const rows = await allocationsOf(p.id);
       expect(rows).toEqual([
         expect.objectContaining({ chargeId: opening.id, amountMinor: 20000 }),
       ]);
@@ -219,17 +261,17 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
     afterB3("cancelling restores the family and cashbox balances without deleting rows", async () => {
       await as("accountant");
       const family = fam().threeKids;
-      const { box } = boxFor(family);
+      const { box } = await boxFor(family);
       const before = await svc().finance.getFamily(family, year());
       const cashBefore = await cashBalance(box.id);
-      const p = await svc().finance.createPayment(payment(family, 25000));
+      const p = await svc().finance.createPayment(await payment(family, 25000));
       const paid = await svc().finance.getFamily(family, year());
       expect(paid.summaries[0]?.paidMinor).toBe(
         (before.summaries[0]?.paidMinor ?? 0) + 25000,
       );
-      expect(await cashBalance(box.id)).toBe((cashBefore ?? 0) + 25000);
+      expect(await cashBalance(box.id)).toBe(cashBefore + 25000);
 
-      const rows = db().paymentAllocations.filter((a) => a.paymentId === p.id);
+      const rows = await allocationsOf(p.id);
       await svc().finance.cancelPayment(p.id, { reason: "إدخال خاطئ" }, crypto.randomUUID());
 
       const after = await svc().finance.getFamily(family, year());
@@ -238,10 +280,10 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         before.children.map((c) => c.shares),
       );
       expect(await cashBalance(box.id)).toBe(cashBefore);
-      const allocs = db().paymentAllocations.filter((a) => a.paymentId === p.id);
+      const allocs = await allocationsOf(p.id);
       expect(allocs).toHaveLength(rows.length * 2);
       for (const r of rows) expect(allocs).toContainEqual(r);
-      expect(db().payments.find((x) => x.id === p.id)?.cancelReason).toBe(
+      expect((await h.probe.rows<{ cancelReason: string }>("payments", { id: p.id }))[0]?.cancelReason).toBe(
         "إدخال خاطئ",
       );
     });
@@ -249,7 +291,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
     afterB3("rejects paying more than the family owes", async () => {
       await as("accountant");
       const err = await rejection(
-        svc().finance.createPayment(payment(fam().paid, 100)),
+        svc().finance.createPayment(await payment(fam().paid, 100)),
       );
       expect(err.code).toBe("validation");
       expect(err.message).toBe(PAYMENT_EXCEEDS_BALANCE);
@@ -258,7 +300,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
     afterB3("branch manager cannot record payments", async () => {
       await as("branchManager");
       await expectCode(
-        svc().finance.createPayment(payment(fam().threeKids, 100)),
+        svc().finance.createPayment(await payment(fam().threeKids, 100)),
         "forbidden",
       );
     });
@@ -339,60 +381,52 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       await expectCode(svc().finance.addDiscount(discount(c.id, c.amountMinor + 1), crypto.randomUUID()), "validation");
       expect(await adjustmentCount()).toBe(before);
     });
-  afterB3("refuses a discount that leaves the family's paid above its net", async () => {
+  it("refuses a discount that leaves the family's paid above its net", async () => {
     await as("accountant");
-    const c = yearCharges(fam().paid)[0];
-    if (!c) throw new Error("no charge");
+    const c = await firstCharge(fam().paid);
     const err = await rejection(svc().finance.addDiscount(discount(c.id, 100), crypto.randomUUID()));
     expect(err.code).toBe("validation");
     expect(err.message).toBe(ADJUSTMENT_EXCEEDS_FAMILY_PAID);
   });
 
-  afterB3("moves what a discounted covered charge holds to the siblings: reversals, new rows, one audit", async () => {
+  it("moves what a discounted covered charge holds to the siblings: reversals, new rows, one audit", async () => {
     await as("accountant");
     const family = fam().threeKids;
-    const c = coveredChargeWithRoom(family, 500);
-    const original = db().paymentAllocations.filter((a) => a.chargeId === c.id);
-    const familyPaid = summary(family).paidMinor;
-    const rows = db().paymentAllocations.length;
-    const audits = db().auditLogs.length;
+    const c = await coveredChargeWithRoom(family, 500);
+    const familyPaid = (await summaryOf(family)).paidMinor;
+    const rows = await allocationRows();
+    const reallocated = async () => (await audits()).filter((a) => a.action === "finance.reallocate");
+    const audited = (await reallocated()).length;
 
     await svc().finance.addDiscount(discount(c.id, 500), crypto.randomUUID());
 
     // Nothing edited or deleted.
-    for (const a of original) expect(db().paymentAllocations).toContainEqual(a);
-    expect(paidOn(c.id)).toBeLessThanOrEqual(netOf(c));
-    expect(summary(family).paidMinor).toBe(familyPaid);
-    const added = db().paymentAllocations.slice(rows);
+    const now = await allocationRows();
+    for (const a of rows) expect(now).toContainEqual(a);
+    expect(await paidOn(c.id)).toBeLessThanOrEqual(await netOf(c));
+    expect((await summaryOf(family)).paidMinor).toBe(familyPaid);
+    const added = await newSince(rows);
     const reversals = added.filter((a) => a.reversesAllocationId !== null);
     expect(reversals.length).toBeGreaterThan(0);
     expect(added.reduce((s, a) => s + a.amountMinor, 0)).toBe(0);
-    const reallocations = db().auditLogs
-      .slice(audits)
-      .filter((a) => a.action === "finance.reallocate");
-    expect(reallocations).toHaveLength(1);
-    expect(reallocations[0]?.reason).toBe(REALLOCATION_REASON);
+    const reallocations = await reallocated();
+    expect(reallocations).toHaveLength(audited + 1);
+    expect(reallocations.at(-1)?.reason).toBe(REALLOCATION_REASON);
   });
 
-  afterB3("re-allocation is deterministic: the same change twice gives the same rows", async () => {
+  it("re-allocation is deterministic: the same change twice gives the same rows", async () => {
     const run = async () => {
-      reset();
       await as("accountant");
-      const c = coveredChargeWithRoom(fam().threeKids, 500);
-      const rows = db().paymentAllocations.length;
+      const c = await coveredChargeWithRoom(fam().threeKids, 500);
+      const rows = await allocationRows();
       await svc().finance.addDiscount(discount(c.id, 500), crypto.randomUUID());
-      const ids = new Map(db().paymentAllocations.map((a, i) => [a.id, i]));
-      return db().paymentAllocations.slice(rows).map((a) => ({
-        paymentId: a.paymentId,
-        chargeId: a.chargeId,
-        amountMinor: a.amountMinor,
-        reverses:
-          a.reversesAllocationId === null
-            ? null
-            : ids.get(a.reversesAllocationId),
-      }));
+      return (await newSince(rows))
+        .map((a) => [a.paymentId, a.chargeId, a.amountMinor, a.reversesAllocationId].join("|"))
+        .sort();
     };
     const first = await run();
+    await h.close();
+    await reset();
     const second = await run();
     expect(first.length).toBeGreaterThan(0);
     expect(second).toEqual(first);
@@ -431,44 +465,40 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
   });
 
   describe("cancelling a charge", () => {
-    afterB3("moves its paid money to the siblings' charges", async () => {
+    it("moves its paid money to the siblings' charges", async () => {
       await as("accountant");
       const family = fam().threeKids;
-      const c = coveredChargeWithRoom(family, 1);
-      const held = paidOn(c.id);
-      if (summary(family).remainingMinor - 0 < held)
-        throw new Error("not enough room in the family");
-      const familyPaid = summary(family).paidMinor;
+      const c = await coveredChargeWithRoom(family, 1);
+      const held = await paidOn(c.id);
+      if ((await summaryOf(family)).remainingMinor < held) throw new Error("not enough room in the family");
+      const familyPaid = (await summaryOf(family)).paidMinor;
       const cancelled = await svc().finance.cancelCharge(c.id, {
         reason: "بند أضيف بالخطأ",
       }, crypto.randomUUID());
       expect(cancelled.lifecycle).toBe("cancelled");
-      expect(paidOn(c.id)).toBe(0);
-      expect(summary(family).paidMinor).toBe(familyPaid);
-      const actions = db().auditLogs.slice(-2).map((a) => a.action);
-      expect(actions).toEqual(["finance.reallocate", "charge.cancel"]);
+      expect(await paidOn(c.id)).toBe(0);
+      expect((await summaryOf(family)).paidMinor).toBe(familyPaid);
+      expect((await audits()).slice(-2).map((a) => a.action).sort()).toEqual(["charge.cancel", "finance.reallocate"]);
     });
 
-    afterB3("refuses when the family's paid would exceed its net", async () => {
+    it("refuses when the family's paid would exceed its net", async () => {
       await as("accountant");
-      const c = yearCharges(fam().paid)[0];
-      if (!c) throw new Error("no charge");
+      const c = await firstCharge(fam().paid);
       const err = await rejection(
         svc().finance.cancelCharge(c.id, { reason: "إلغاء تجريبي" }, crypto.randomUUID()),
       );
       expect(err.code).toBe("conflict");
       expect(err.message).toBe(CANCEL_EXCEEDS_FAMILY_PAID);
-      expect(chargeOf(c.id).lifecycle).toBe("active");
+      expect((await chargeOf(c.id)).lifecycle).toBe("active");
     });
   });
 
   describe("family credit (refundPolicy = family_credit)", () => {
-    afterB3("keeps the excess as credit and consumes it on a new charge with explicit allocations", async () => {
+    it("keeps the excess as credit and consumes it on a new charge with explicit allocations", async () => {
       await h.arrange.financePolicy({ refundPolicy: "family_credit" });
       await as("accountant");
       const family = fam().paid;
-      const c = yearCharges(family)[0];
-      if (!c) throw new Error("no charge");
+      const c = await firstCharge(family);
       await svc().finance.addDiscount({
         chargeId: c.id,
         kind: "manual",
@@ -478,24 +508,22 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
         presetId: null,
         reason: "خصم بعد السداد",
       }, crypto.randomUUID());
-      expect(summary(family).creditMinor).toBe(1000);
+      expect((await summaryOf(family)).creditMinor).toBe(1000);
 
-      const { branchId } = boxFor(family);
-      const rows = db().paymentAllocations.length;
+      const { branchId } = await boxFor(family);
+      const rows = await allocationRows();
       const opening = await svc().finance.addOpeningBalance({
         familyAccountId: family,
         branchId,
         amountMinor: 600,
         description: "رسوم سابقة غير مسجلة",
       }, crypto.randomUUID());
-      expect(paidOn(opening.id)).toBe(600);
-      expect(summary(family).creditMinor).toBe(400);
+      expect(await paidOn(opening.id)).toBe(600);
+      expect((await summaryOf(family)).creditMinor).toBe(400);
       expect(
-        db().paymentAllocations
-          .slice(rows)
-          .every((a) => a.chargeId === opening.id && a.amountMinor > 0),
+        (await newSince(rows)).every((a) => a.chargeId === opening.id && a.amountMinor > 0),
       ).toBe(true);
-      const audit = db().auditLogs.find(
+      const audit = (await audits()).find(
         (a) => a.action === "finance.credit_applied",
       );
       expect(audit?.reason).toBe(CREDIT_REASON);

@@ -9,6 +9,7 @@ import { addDays } from "@/shared/dates";
 import { AppError } from "@/shared/errors";
 import { splitFullName } from "@/shared/names";
 import type { RegisterFamilyInput } from "@/shared/schemas";
+import { unpaidChargesOf } from "@/mocks/ops/family";
 import { parityTargets } from "@/test/parity";
 import type { Parity } from "@/test/parityTypes";
 import { AuditPayloadError, writeAudit } from "../src/services/audit";
@@ -238,7 +239,9 @@ describe("students on the server", () => {
 
   describe("changing the payer (B2-3a, with fees from B2-3b)", () => {
     it("a student who owes is refused with payer_has_charges; one without fees moves at once", async () => {
-      const mother = h.seed.db.studentGuardians.find((l) => l.relation === "mother")!;
+      const mother = h.seed.db.studentGuardians.find(
+        (l) => l.relation === "mother" && !l.isPayer && unpaidChargesOf(h.seed.db, l.studentId).length > 0,
+      )!;
       const err = await h.services.students.setPayer(mother.studentId, mother.guardianId).catch((e: AppError) => e);
       expect(err).toMatchObject({ code: "conflict", details: { code: "payer_has_charges" } });
       // Registered without fees: nothing owed, so the role simply moves.

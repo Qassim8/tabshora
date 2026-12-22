@@ -5,7 +5,7 @@
  * server/test/lifecycle-server.test.ts.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import type { Charge, ChargeAdjustment, Enrollment, Id, Section, Student } from "@/shared/schemas";
+import type { Charge, ChargeAdjustment, Enrollment, Id, PaymentAllocation, Section, Student } from "@/shared/schemas";
 import { AppError } from "@/shared/errors";
 import { genderPlacementProblem } from "@/shared/placement";
 import { armFault } from "@/mocks/faults";
@@ -72,14 +72,9 @@ describe.each(parityTargets)("transfer, withdrawal and re-enrollment (%s)", (kin
     const ids = new Set((await chargesOf(enrollmentId)).map((c) => c.id));
     return (await h.probe.rows<ChargeAdjustment>("chargeAdjustments")).filter((a) => ids.has(a.chargeId));
   };
-  /** Paid money exists only on the mock until B3. */
-  const paidOn = async (chargeId: Id) => {
-    if (kind === "http") return 0;
-    const live = new Set(db().payments.filter((p) => p.status === "approved").map((p) => p.id));
-    return db()
-      .paymentAllocations.filter((a) => a.chargeId === chargeId && live.has(a.paymentId))
-      .reduce((s, a) => s + a.amountMinor, 0);
-  };
+  /** Money on the charge, reversals included (a draft holds no rows). */
+  const paidOn = async (chargeId: Id) =>
+    (await h.probe.rows<PaymentAllocation>("paymentAllocations", { chargeId })).reduce((s, a) => s + a.amountMinor, 0);
   const childRemaining = async (enrollmentId: Id) => {
     let total = 0;
     const adjustments = await adjustmentsOf(enrollmentId);

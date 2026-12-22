@@ -6,7 +6,7 @@
  * data come only from their own calls (DEC-012, DEC-015).
  */
 import { sql, type Expression, type RawBuilder, type SqlBool } from "kysely";
-import { notFound, validation } from "@/shared/errors";
+import { notFound } from "@/shared/errors";
 import { normalizeDocumentNumber } from "@/shared/identity";
 import { accessFilter, can, type AccessFilter } from "@/shared/permissions";
 import { looksLikePhone, normalizePhone, phoneSearchDigits } from "@/shared/phone";
@@ -30,6 +30,7 @@ import type {
 } from "@/shared/schemas";
 import type { Db, Tx } from "../../db";
 import { listAccess, requirePermission, requireModule, scopeCondition } from "../access";
+import { standingsOf, summariesOf, loadFamilies } from "../fees/families";
 import { readPage, type PageSpec } from "../paging";
 import { day, type Ctx } from "../setup/common";
 import {
@@ -45,6 +46,7 @@ import {
   shapeGuardians,
   studentOf,
   studentVisible,
+  todayFor,
 } from "./common";
 
 type Q = Db | Tx;
@@ -117,8 +119,7 @@ type ListRow = {
 
 /**
  * One row per student enrolled in the year (their latest placement that
- * year), inside the caller's scope. `standing` and `attendanceRate` are null:
- * the ledger read side arrives with the payments (B3) and attendance is a
+ * year), inside the caller's scope. `attendanceRate` is null: attendance is a
  * deferred module.
  */
 export type StudentFilterParams = Omit<StudentListParams, "page" | "pageSize" | "sortBy" | "sortDir">;
@@ -128,7 +129,7 @@ export type StudentFilterParams = Omit<StudentListParams, "page" | "pageSize" | 
  * section (`sec`) and grade (`gr`), filtered like the list: the list pages
  * it, the export takes all of it.
  */
-export function studentsInYear(f: AccessFilter, params: StudentFilterParams): RawBuilder<unknown> {
+export function studentsInYear(f: AccessFilter, params: StudentFilterParams, standing?: Expression<SqlBool>): RawBuilder<unknown> {
   const search = (params.search ?? "").trim();
 
   const where: Expression<SqlBool>[] = [
@@ -140,6 +141,7 @@ export function studentsInYear(f: AccessFilter, params: StudentFilterParams): Ra
   if (params.stageId) where.push(sql<SqlBool>`gr.stage_id = ${params.stageId}`);
   if (params.gender) where.push(sql<SqlBool>`s.gender = ${params.gender}`);
   if (params.status) where.push(sql<SqlBool>`s.status = ${params.status}`);
+  if (standing) where.push(standing);
   if (search !== "") {
     const hay = sql<string>`s.full_name || ' ' || s.student_number || ' ' ||
       coalesce((select string_agg(sg.full_name, ' ') from student_guardians x
@@ -166,12 +168,34 @@ export function studentsInYear(f: AccessFilter, params: StudentFilterParams): Ra
   return from;
 }
 
+/**
+ * The standing filter: the status is computed, never stored, so the families
+ * are worked out first and the list then asks for theirs. It is ignored for a
+ * caller with no fees access (it would tell what the row hides), and matches
+ * only in the branches where they may see fees.
+ */
+export async function standingCondition(
+  ctx: Ctx,
+  f: AccessFilter,
+  params: StudentFilterParams,
+): Promise<Expression<SqlBool> | undefined> {
+  if (!params.standing) return undefined;
+  const fees = accessFilter(ctx.actor.grants, "view", "fees");
+  if (!can(ctx.actor.grants, "view", "fees")) return undefined;
+  const found = await sql<{ id: Id }>`
+    select distinct fam.id ${studentsInYear(f, params)} and fam.id is not null`.execute(ctx.db);
+  const standings = await standingsOf(ctx.db, found.rows.map((r) => r.id), await todayFor(ctx.db, ctx.now, null), params.academicYearId);
+  const wanted = [...standings].flatMap(([id, s]) => (s === params.standing ? [id] : []));
+  const inBranch = fees.all ? sql<SqlBool>`true` : sql<SqlBool>`e.branch_id = any(${[...fees.branchIds]}::uuid[])`;
+  const orNone = params.standing === "none" ? sql<SqlBool>`fam.id is null` : sql<SqlBool>`false`;
+  return sql<SqlBool>`(${inBranch} and (fam.id = any(${wanted}::uuid[]) or ${orNone}))`;
+}
+
 export async function listStudents(ctx: Ctx, params: StudentListParams): Promise<Paginated<StudentListItem>> {
   const f = listAccess(ctx.actor, "view", "students");
-  if (params.standing) throw validation("مرشح الحالة المالية غير متاح بعد");
   const p = readPage(params, STUDENT_PAGE);
   const feesAnywhere = can(ctx.actor.grants, "view", "fees");
-  const from = studentsInYear(f, params);
+  const from = studentsInYear(f, params, await standingCondition(ctx, f, params));
 
   const total = await sql<{ n: string }>`select count(*) as n ${from}`.execute(ctx.db);
   const dir = p.sortDir === "desc" ? sql`desc` : sql`asc`;
@@ -186,13 +210,16 @@ export async function listStudents(ctx: Ctx, params: StudentListParams): Promise
     limit ${p.pageSize} offset ${(p.page - 1) * p.pageSize}`.execute(ctx.db);
 
   const canFees = (branchId: Id) => feesAnywhere && can(ctx.actor.grants, "view", "fees", { branchId });
+  const today = await todayFor(ctx.db, ctx.now, null);
+  const shown = rows.rows.flatMap((r) => (r.familyAccountId && canFees(r.branchId) ? [r.familyAccountId] : []));
+  const standings = await standingsOf(ctx.db, shown, today, params.academicYearId);
   return {
     items: rows.rows.map(
       (r): StudentListItem => ({
         ...r,
         birthDate: day(r.birthDate),
         attendanceRate: null,
-        standing: null,
+        standing: canFees(r.branchId) ? ((r.familyAccountId && standings.get(r.familyAccountId)) || "none") : null,
         familyAccountId: canFees(r.branchId) ? r.familyAccountId : null,
       }),
     ),
@@ -540,6 +567,20 @@ export async function getGuardian(ctx: Ctx, id: Id): Promise<GuardianDetail> {
   const seesFees =
     kids.length === 0 ||
     (await Promise.all(kids.map(async (c) => can(ctx.actor.grants, "view", "fees", { branchId: (await placementOf(ctx.db, c.id))?.branchId ?? null })))).some(Boolean);
+  const today = await todayFor(ctx.db, ctx.now, null);
+  // Each child shows the status of its own payer's family, all years.
+  const payerFamily = new Map(
+    kids.length
+      ? (
+          await sql<{ studentId: Id; familyId: Id }>`
+            select l.student_id as "studentId", fa.id as "familyId" from student_guardians l
+            join family_accounts fa on fa.guardian_id = l.guardian_id
+            where l.is_payer and l.student_id = any(${kids.map((k) => k.id)}::uuid[])`.execute(ctx.db)
+        ).rows.map((r) => [r.studentId, r.familyId] as const)
+      : [],
+  );
+  const standings = await standingsOf(ctx.db, [...payerFamily.values()], today);
+  const [own] = seesFees && fam ? await loadFamilies(ctx.db, [fam.id]) : [];
   const children: GuardianDetail["children"] = [];
   for (const c of kids) {
     const link = await ctx.db
@@ -548,8 +589,8 @@ export async function getGuardian(ctx: Ctx, id: Id): Promise<GuardianDetail> {
       .where("studentId", "=", c.id)
       .where("guardianId", "=", id)
       .executeTakeFirst();
-    const enr = await sql<{ branchName: string; gradeName: string; sectionName: string }>`
-      select b.name as "branchName", gr.name as "gradeName", sec.name as "sectionName"
+    const enr = await sql<{ branchId: Id; branchName: string; gradeName: string; sectionName: string }>`
+      select e.branch_id as "branchId", b.name as "branchName", gr.name as "gradeName", sec.name as "sectionName"
       from enrollments e join branches b on b.id = e.branch_id join sections sec on sec.id = e.section_id
       join grades gr on gr.id = sec.grade_id
       where e.student_id = ${c.id}
@@ -563,14 +604,22 @@ export async function getGuardian(ctx: Ctx, id: Id): Promise<GuardianDetail> {
       branchName: e?.branchName ?? null,
       gradeName: e?.gradeName ?? null,
       sectionName: e?.sectionName ?? null,
-      // The ledger read side (standing, balances) arrives with the payments (B3).
-      standing: null,
+      standing: can(ctx.actor.grants, "view", "fees", { branchId: e?.branchId ?? null })
+        ? ((payerFamily.get(c.id) && standings.get(payerFamily.get(c.id) ?? "")) || "none")
+        : null,
     });
   }
   return {
     guardian: await shapeGuardian(ctx, guardianOf(g)),
     familyAccountId: seesFees ? (fam?.id ?? null) : null,
     children,
-    balances: null,
+    // The balance is the payer's family account (DEC-024), all years.
+    balances: seesFees
+      ? (own ? summariesOf(own, today) : []).map((x) => ({
+          currency: x.currency,
+          remainingMinor: x.remainingMinor,
+          overdueMinor: x.overdueMinor,
+        }))
+      : null,
   };
 }

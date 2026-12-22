@@ -30,6 +30,8 @@ import { listAccess, requireModule, requirePermission } from "../access";
 import { requireOwnPhoto } from "../attachments";
 import { writeAudit } from "../audit";
 import { inTransaction } from "../../db/transaction";
+import { familyOfGuardian } from "../fees/common";
+import { assertPayerStill, lockFamilies, payerOf } from "../fees/locks";
 import { blankToNull, parse, whenTables, type Ctx } from "../setup/common";
 import {
   cleanDocument,
@@ -432,12 +434,13 @@ export async function unlinkGuardian(ctx: Ctx, studentId: Id, guardianId: Id): P
 async function hasUnpaidCharges(tx: Tx | Db, studentId: Id): Promise<boolean> {
   return whenTables(
     tx,
-    ["charges", "charge_adjustments"],
+    ["charges", "charge_adjustments", "payment_allocations"],
     async () => {
       const r = await sql<{ n: string }>`
         select count(*) as n from charges c
         where c.student_id = ${studentId} and c.lifecycle = 'active'
-          and c.amount_minor + coalesce((select sum(a.amount_minor) from charge_adjustments a where a.charge_id = c.id), 0) > 0`.execute(tx);
+          and c.amount_minor + coalesce((select sum(a.amount_minor) from charge_adjustments a where a.charge_id = c.id), 0)
+            - coalesce((select sum(p.amount_minor) from payment_allocations p where p.charge_id = c.id), 0) > 0`.execute(tx);
       return Number(r.rows[0]?.n ?? 0) > 0;
     },
     false,
@@ -452,7 +455,12 @@ export async function setPayer(ctx: Ctx, studentId: Id, guardianId: Id): Promise
   requirePermission(ctx.actor, "update", "students", place ?? undefined);
   requirePermission(ctx.actor, "update", "guardians", place ?? undefined);
   await inTransaction(ctx.db, async (tx) => {
+    // The payer's family before the student, as every change of money (04 §0.2).
+    const seenPayer = await payerOf(tx, studentId);
+    const family = seenPayer ? await familyOfGuardian(tx, seenPayer) : undefined;
+    if (family) await lockFamilies(tx, [family.id]);
     await lockedStudent(tx, studentId);
+    await assertPayerStill(tx, studentId, seenPayer);
     const links = await linksOf(tx, studentId);
     const target = links.find((l) => l.guardianId === guardianId);
     if (!target) throw notFound("ربط ولي الأمر");

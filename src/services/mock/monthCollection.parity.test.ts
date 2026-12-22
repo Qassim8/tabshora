@@ -3,44 +3,31 @@
  * overdue first, scoped like «تحصيل الرسوم», with «آخر تذكير» from the
  * operations log.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppError } from "@/shared/errors";
 import type { Id } from "@/shared/schemas";
-import { resetDb } from "@/mocks/db";
-import { SEED_NOW, SEED_TODAY, type Seed } from "@/mocks/seed";
-import type { MockDb } from "@/mocks/types";
+import { SEED_TODAY } from "@/mocks/seed";
 import { monthBounds } from "@/shared/monthCollection";
-import { createMockServices } from ".";
+import { parityTargets, type Parity } from "@/test/parity";
 
-let seed: Seed;
-let db: MockDb;
-let actor: Id | null;
-const svc = () =>
-  createMockServices({
-    getDb: () => db,
-    getActorId: () => actor,
-    minDelay: 0,
-    maxDelay: 0,
-    now: () => new Date(SEED_NOW),
+type AuditRow = { action: string; entityType: string; entityId: Id; actorId: Id };
+
+describe.each(parityTargets)("«تحصيل الشهر» (%s)", (_kind, make) => {
+  let h: Parity;
+  const svc = () => h.services;
+  const as = (who: Parameters<Parity["as"]>[0]) => h.as(who);
+  const audits = () => h.probe.rows<AuditRow>("auditLogs");
+  const load = (branchId: Id | null = null) =>
+    svc().finance.monthCollection({ branchId, academicYearId: h.seed.scenarios.currentYear });
+
+  beforeEach(async () => {
+    h = await make();
+    await h.as("financeAffairs");
   });
-const as = (who: keyof Seed["users"]) => {
-  actor = seed.users[who];
-};
-const load = (branchId: Id | null = null) =>
-  svc().finance.monthCollection({
-    branchId,
-    academicYearId: seed.scenarios.currentYear,
-  });
+  afterEach(() => h.close());
 
-beforeEach(() => {
-  seed = resetDb("all");
-  db = seed.db;
-  as("financeAffairs");
-});
-
-describe("monthCollection", () => {
   it("lists the families who owe now, the longest overdue first", async () => {
-    as("accountant");
+    await as("accountant");
     const data = await load();
     expect(data.today).toBe(SEED_TODAY);
     expect({ from: data.from, to: data.to }).toEqual(monthBounds(SEED_TODAY));
@@ -59,11 +46,11 @@ describe("monthCollection", () => {
   });
 
   it("is the same people the families list calls overdue", async () => {
-    as("accountant");
+    await as("accountant");
     const data = await load();
     const overdue = await svc().finance.listFamilies({
       branchId: null,
-      academicYearId: seed.scenarios.currentYear,
+      academicYearId: h.seed.scenarios.currentYear,
       filter: "overdue",
       page: 1,
       pageSize: 200,
@@ -78,6 +65,7 @@ describe("monthCollection", () => {
 
   it("a family without payment dates is never on the list", async () => {
     const data = await load();
+    const db = h.seed.db;
     const unscheduled = db.familyAccounts
       .filter(
         (f) =>
@@ -94,11 +82,11 @@ describe("monthCollection", () => {
   it("the clerk sees her branch only; a user without fees is refused", async () => {
     const clerk = await load();
     const all = await (async () => {
-      as("accountant");
+      await as("accountant");
       return load();
     })();
     expect(clerk.rows.length).toBeLessThanOrEqual(all.rows.length);
-    as("teacher");
+    await as("teacher");
     const err: unknown = await load().then(
       () => null,
       (e: unknown) => e,
@@ -106,22 +94,22 @@ describe("monthCollection", () => {
     expect(err).toBeInstanceOf(AppError);
     expect((err as AppError).code).toBe("forbidden");
   });
-});
 
-describe("recordReminder", () => {
+  /* ---------- recordReminder ---------- */
+
   it("writes «family.remind» and shows it as «آخر تذكير» with who sent it", async () => {
     const before = await load();
     const target = before.rows.find((r) => r.lastReminderAt === null);
     if (!target) throw new Error("seed: nobody without a reminder");
-    const logs = db.auditLogs.length;
+    const logs = (await audits()).length;
     const { at } = await svc().finance.recordReminder(target.familyAccountId, crypto.randomUUID());
-    expect(db.auditLogs.length).toBe(logs + 1);
-    const entry = db.auditLogs.at(-1);
+    expect(await audits()).toHaveLength(logs + 1);
+    const entry = (await audits()).at(-1);
     expect(entry).toMatchObject({
       action: "family.remind",
       entityType: "family_account",
       entityId: target.familyAccountId,
-      actorId: seed.users.financeAffairs,
+      actorId: h.seed.users.financeAffairs,
     });
     const after = await load();
     const row = after.rows.find((r) => r.key === target.key);
@@ -130,16 +118,16 @@ describe("recordReminder", () => {
   });
 
   it("refuses a family the user cannot reach, writing nothing", async () => {
-    as("accountant");
+    await as("accountant");
     const all = await load();
-    as("financeAffairs");
+    await as("financeAffairs");
     const mine = new Set((await load()).rows.map((r) => r.familyAccountId));
     const other = all.rows.find((r) => !mine.has(r.familyAccountId));
     if (!other) return;
-    const logs = db.auditLogs.length;
+    const logs = (await audits()).length;
     await expect(
       svc().finance.recordReminder(other.familyAccountId, crypto.randomUUID()),
     ).rejects.toBeInstanceOf(AppError);
-    expect(db.auditLogs.length).toBe(logs);
+    expect(await audits()).toHaveLength(logs);
   });
 });

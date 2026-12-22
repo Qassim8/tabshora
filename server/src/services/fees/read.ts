@@ -1,12 +1,12 @@
 /**
- * The finance screens' reads (docs/server/02-api.md §7.7, without payments:
- * those arrive with B3). Rows are loaded here, figures come from the shared
+ * The finance screens' reads (docs/server/02-api.md §7.7;
+ * the receipts themselves are in ../payments). Rows are loaded here, figures come from the shared
  * functions the mock uses, so both answer alike. Aggregated reads run in one
  * REPEATABLE READ snapshot (04-transactions §0.1).
  */
 import { sql } from "kysely";
 import { notFound } from "@/shared/errors";
-import { familyAccountSummary, familyStanding, unallocatedCredit, yearNetPaid } from "@/shared/finance";
+import { familyStanding, yearNetPaid } from "@/shared/finance";
 import {
   chargeView,
   discountAlertViews,
@@ -25,7 +25,6 @@ import { isModuleEnabled } from "@/shared/modules";
 import { monthBounds, monthDue, monthRow, sortMonthRows } from "@/shared/monthCollection";
 import { allows, can, type AccessFilter } from "@/shared/permissions";
 import type {
-  AccountSummary,
   ChargeView,
   DiscountPreset,
   FamilyChild,
@@ -43,6 +42,7 @@ import type { Db, Tx } from "../../db";
 import { listAccess } from "../access";
 import { writeAudit } from "../audit";
 import { runIdempotent } from "../idempotency";
+import { familyPayments } from "../payments/common";
 import { day, type Ctx } from "../setup/common";
 import { todayFor } from "../students/common";
 import {
@@ -62,6 +62,7 @@ import {
   loadFamilies,
   mayOnFamily,
   sees,
+  summariesOf,
   type LoadedFamily,
 } from "./families";
 import { priceListOf } from "./settings";
@@ -87,17 +88,6 @@ export type RegistrationFeesParams = {
 const snapshot = <T>(ctx: Ctx, fn: (tx: Tx) => Promise<T>): Promise<T> =>
   ctx.db.transaction().setIsolationLevel("repeatable read").setAccessMode("read only").execute(fn);
 
-const summariesOf = (f: LoadedFamily, asOf: IsoDate, academicYearId?: Id): AccountSummary[] =>
-  familyAccountSummary(
-    {
-      ...ledgerOfLoaded(f),
-      schedules: f.schedules,
-      credit: unallocatedCredit(f.money.payments, f.money.allocations),
-    },
-    asOf,
-    academicYearId,
-  );
-
 async function feeItemNames(q: Db | Tx): Promise<Map<Id, string>> {
   return new Map((await q.selectFrom("feeItems").select(["id", "name"]).execute()).map((f) => [f.id, f.name]));
 }
@@ -116,8 +106,8 @@ async function studentNames(q: Db | Tx, ids: Id[]): Promise<Map<Id, string>> {
 }
 
 /** The payer's family, when the caller may `view` fees in one of its branches; else not found (02-api §4). */
-export async function reachableFamily(ctx: Ctx, q: Db | Tx, id: Id, f: AccessFilter): Promise<LoadedFamily> {
-  const [family] = await loadFamilies(ctx, q, [id]);
+export async function reachableFamily(q: Db | Tx, id: Id, f: AccessFilter): Promise<LoadedFamily> {
+  const [family] = await loadFamilies(q, [id]);
   if (!family || !sees(f, family)) throw notFound("ولي الأمر وأبناؤه");
   return family;
 }
@@ -137,7 +127,7 @@ async function familyRows(ctx: Ctx, tx: Tx, params: ListFilterParams): Promise<F
     where exists (select 1 from student_guardians sg join enrollments e on e.student_id = sg.student_id
                   where sg.guardian_id = fa.guardian_id and sg.is_payer and e.academic_year_id = ${yearId})
        or exists (select 1 from charges c where c.family_account_id = fa.id and c.academic_year_id = ${yearId})`.execute(tx);
-  const families = await loadFamilies(ctx, tx, inYear.rows.map((r) => r.id));
+  const families = await loadFamilies(tx, inYear.rows.map((r) => r.id));
 
   const kidIds = [...new Set(families.flatMap((x) => [...x.kidIds]))];
   const students = kidIds.length
@@ -227,7 +217,7 @@ export async function monthCollection(ctx: Ctx, params: { branchId: Id | null; a
       select distinct s.family_account_id as id from payment_schedules s
       where s.academic_year_id = ${params.academicYearId}
         and exists (select 1 from payment_schedule_lines l where l.schedule_id = s.id)`.execute(tx);
-    const families = await loadFamilies(ctx, tx, withDates.rows.map((r) => r.id));
+    const families = await loadFamilies(tx, withDates.rows.map((r) => r.id));
     const ids = families.map((x) => x.account.id);
     const reminders = ids.length
       ? await sql<{ entityId: Id; at: Date; name: string | null }>`
@@ -266,7 +256,7 @@ export async function monthCollection(ctx: Ctx, params: { branchId: Id | null; a
 
 /** The collector pressed «تذكير»: one row in the operations log, once per key. */
 export async function recordReminder(ctx: Ctx, key: string, familyId: Id): Promise<{ at: string }> {
-  const family = await reachableFamily(ctx, ctx.db, familyId, listAccess(ctx.actor, "view", "fees"));
+  const family = await reachableFamily(ctx.db, familyId, listAccess(ctx.actor, "view", "fees"));
   const out = await runIdempotent(
     ctx.db,
     { userId: ctx.actor.userId, key, route: "POST /families/:id/reminders", body: { familyId }, now: ctx.now },
@@ -298,7 +288,7 @@ export async function familyOfGuardianLinks(ctx: Ctx, guardianId: Id) {
                              join student_guardians p on p.student_id = l.student_id and p.is_payer
                              where l.guardian_id = ${guardianId})
     order by (fa.guardian_id = ${guardianId}) desc, fa.created_at, fa.id`.execute(ctx.db);
-  const families = await loadFamilies(ctx, ctx.db, r.rows.map((x) => x.id));
+  const families = await loadFamilies(ctx.db, r.rows.map((x) => x.id));
   const byId = new Map(families.map((x) => [x.account.id, x]));
   return r.rows.flatMap(({ id }) => {
     const x = byId.get(id);
@@ -312,7 +302,7 @@ export async function getFamily(ctx: Ctx, id: Id, academicYearId: Id): Promise<F
   const view = listAccess(ctx.actor, "view", "fees");
   const studentsView = listAccess(ctx.actor, "view", "students");
   return snapshot(ctx, async (tx) => {
-    const family = await reachableFamily(ctx, tx, id, view);
+    const family = await reachableFamily(tx, id, view);
     const grants = ctx.actor.grants;
     const asOf = await todayFor(tx, ctx.now, null);
     const yearCharges = family.charges.filter((c) => c.academicYearId === academicYearId).sort(byChargeOrder);
@@ -393,6 +383,7 @@ export async function getFamily(ctx: Ctx, id: Id, academicYearId: Id): Promise<F
         }
     }
 
+    const payments = await familyPayments(tx, family.account.id);
     const policy = await financePolicyOf(tx);
     const alerts = (await familyAlerts(tx, family.account.id, family.account.guardianId, academicYearId)).filter((a) =>
       children.some((c) => c.id === a.studentId),
@@ -411,9 +402,13 @@ export async function getFamily(ctx: Ctx, id: Id, academicYearId: Id): Promise<F
       summaries,
       standing: familyStanding(summaries),
       schedules: familySchedules(ledgerOfLoaded(family), family.schedules, academicYearId, asOf),
-      // Payments arrive with B3; `familyLog` then gets their rows too.
-      payments: [],
-      log: familyLog(family.charges, family.adjustments, [], studentName),
+      payments,
+      log: familyLog(
+        family.charges,
+        family.adjustments,
+        payments.map((p) => ({ ...p.payment, amountMinor: p.amountMinor })),
+        studentName,
+      ),
       can: {
         grantDiscount: mayOnFamily(grants, "update", family) && (await mayGrantDiscount(tx, ctx)),
         cancelCharge: mayOnFamily(grants, "cancel", family),
@@ -458,7 +453,7 @@ export async function getStudentAccount(ctx: Ctx, studentId: Id, academicYearId:
     const accounts = await sql<{ id: Id }>`
       select distinct family_account_id as id from charges
       where student_id = ${studentId} and academic_year_id = ${academicYearId}`.execute(tx);
-    const families = await loadFamilies(ctx, tx, [...new Set([...accounts.rows.map((r) => r.id), ...(own ? [own.id] : [])])]);
+    const families = await loadFamilies(tx, [...new Set([...accounts.rows.map((r) => r.id), ...(own ? [own.id] : [])])]);
     const names = await feeItemNames(tx);
     const views = families
       .flatMap((x) => viewsOf(x, names, x.charges.filter((c) => c.studentId === studentId && c.academicYearId === academicYearId)))
@@ -496,7 +491,7 @@ async function draftOf(ctx: Ctx, tx: Tx, p: DraftParams): Promise<StudentFeesDra
   const family = p.payerId
     ? await tx.selectFrom("familyAccounts").select(["id", "guardianId"]).where("guardianId", "=", p.payerId).executeTakeFirst()
     : undefined;
-  const [loaded] = family ? await loadFamilies(ctx, tx, [family.id]) : [];
+  const [loaded] = family ? await loadFamilies(tx, [family.id]) : [];
   const current = p.studentId
     ? (await tx.selectFrom("charges").selectAll()
         .where("studentId", "=", p.studentId)

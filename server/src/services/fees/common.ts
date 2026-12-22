@@ -1,8 +1,8 @@
 /**
  * What the fees services share (B2-3b): row → contract mapping, the school's
  * finance policy, the branch currency, the family's ledger and the sibling
- * ranks. Only what registering a family needs; the rest of finance (payments,
- * allocations) arrives with B3 and plugs into `familyLedger`.
+ * ranks. Only what registering a family needs; paid money comes from the receipts
+ * (`money.ts`) through `familyLedger`.
  */
 import { sql, type Selectable } from "kysely";
 import { DEFAULT_FINANCE_POLICY, FinancePolicy } from "@/shared/schemas";
@@ -21,7 +21,7 @@ import type { SiblingRank } from "@/shared/finance";
 import type { Db, Tx } from "../../db";
 import type { DB } from "../../db/types";
 import { day, ts, tsN, type Ctx } from "../setup/common";
-import { moneyOf } from "./money";
+import { familyMoney } from "./money";
 
 export type Q = Db | Tx;
 
@@ -122,17 +122,15 @@ export async function familyOfGuardian(q: Q, guardianId: Id): Promise<{ id: Id }
 }
 
 /**
- * The family's charges, their adjustments and their allocations. The money
- * comes from `ctx.money`: nothing is paid until payments exist on the server
- * (B3), so by default `allocations` is empty.
+ * The family's charges, their adjustments and what its receipts put on them.
  */
-export async function familyLedger(ctx: Pick<Ctx, "money">, q: Q, familyId: Id) {
+export async function familyLedger(q: Q, familyId: Id) {
   const charges = (await q.selectFrom("charges").selectAll().where("familyAccountId", "=", familyId).orderBy("createdAt").orderBy("id").execute()).map(chargeOf);
   const ids = charges.map((c) => c.id);
   const adjustments = ids.length
     ? (await q.selectFrom("chargeAdjustments").selectAll().where("chargeId", "in", ids).orderBy("createdAt").orderBy("id").execute()).map(adjustmentOf)
     : [];
-  const { allocations } = await moneyOf(ctx).of(q, familyId);
+  const { allocations } = await familyMoney(q, familyId);
   return { charges, adjustments, allocations };
 }
 

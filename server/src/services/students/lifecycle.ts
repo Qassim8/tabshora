@@ -28,6 +28,7 @@ import type { Db, Tx } from "../../db";
 import { listAccess, requireModule, requirePermission } from "../access";
 import { writeAudit } from "../audit";
 import { branchCurrencyOf, familyLedger, familyOfGuardian, financePolicyOf } from "../fees/common";
+import { lockChildFamilies, lockStudent } from "../fees/locks";
 import { applyWithdrawalWaiver, creditOf, settleStudentYear, studentYearCharges } from "../fees/settle";
 import { runIdempotent } from "../idempotency";
 import { day, parse, type Ctx } from "../setup/common";
@@ -68,13 +69,6 @@ async function placementOf(q: Q, studentId: Id, academicYearId: Id): Promise<Enr
     .executeTakeFirst();
   if (!row) throw conflict(NO_OPEN);
   return enrollmentOf(row);
-}
-
-/** One lifecycle change at a time per student. */
-async function lockStudent(tx: Tx, studentId: Id) {
-  const s = await tx.selectFrom("students").selectAll().where("id", "=", studentId).forUpdate().executeTakeFirst();
-  if (!s) throw notFound("الطالب");
-  return s;
 }
 
 /** Year open, branch active and the gender rule kept (capacity only warns). */
@@ -155,7 +149,7 @@ export async function previewSettlement(ctx: Ctx, p: PreviewParams): Promise<Set
   requirePermission(ctx.actor, "view", "fees", { branchId: enr.branchId, sectionId: enr.sectionId });
   const charges = await studentYearCharges(db, p.studentId, p.academicYearId);
   const familyIds = [...new Set(charges.map((c) => c.familyAccountId))];
-  const ledgers = await Promise.all(familyIds.map((id) => familyLedger(ctx, db, id)));
+  const ledgers = await Promise.all(familyIds.map((id) => familyLedger(db, id)));
   const payer = await db.selectFrom("studentGuardians").select("guardianId").where("studentId", "=", p.studentId).where("isPayer", "=", true).executeTakeFirst();
   const family = payer ? await familyOfGuardian(db, payer.guardianId) : undefined;
   const policy = await financePolicyOf(db);
@@ -169,7 +163,7 @@ export async function previewSettlement(ctx: Ctx, p: PreviewParams): Promise<Set
     withdrawalPolicy: policy.withdrawalPolicy,
     refundPolicy: policy.refundPolicy,
     canWaive: canWaiveIn(ctx, enr.branchId),
-    credit: family ? await creditOf(db, ctx, family.id) : new Map(),
+    credit: family ? await creditOf(db, family.id) : new Map(),
     sourceCurrency: await branchCurrencyOf(db, enr.branchId),
     targetCurrency:
       p.kind === "transfer" && p.targetBranchId ? await branchCurrencyOf(db, p.targetBranchId) : null,
@@ -233,10 +227,7 @@ export async function withdraw(ctx: Ctx, key: string, studentId: Id, academicYea
     { userId: ctx.actor.userId, key, route: "POST /students/withdraw", body: { studentId, academicYearId, input }, now: ctx.now },
     async (tx) => {
       // Every family that holds a charge of the child this year (more than one after a payer change).
-      await sql`select id from family_accounts where id in
-        (select family_account_id from charges where student_id = ${studentId} and academic_year_id = ${academicYearId})
-        order by id for update`.execute(tx);
-      const student = await lockStudent(tx, studentId);
+      const { student } = await lockChildFamilies(tx, studentId, academicYearId);
       const current = await openEnrollment(tx, studentId, academicYearId, true);
       requirePermission(ctx.actor, "update", "enrollments", { branchId: current.branchId, sectionId: current.sectionId });
       if (input.date < current.startDate) throw validation("تاريخ الانسحاب قبل بداية التسجيل؛ اختر تاريخاً بعده");

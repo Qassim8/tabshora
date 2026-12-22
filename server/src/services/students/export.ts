@@ -6,7 +6,6 @@
  */
 import { sql } from "kysely";
 import { effectiveTimezone, localDateTime } from "@/shared/dates";
-import { validation } from "@/shared/errors";
 import { familyAccountSummary, familyStanding } from "@/shared/finance";
 import { isModuleEnabled } from "@/shared/modules";
 import type { ExportGroup, Id, StudentExport } from "@/shared/schemas";
@@ -15,10 +14,10 @@ import { inTransaction } from "../../db/transaction";
 import { listAccess } from "../access";
 import { writeAudit } from "../audit";
 import { adjustmentOf, chargeOf } from "../fees/common";
-import { moneyOf, type FamilyMoney } from "../fees/money";
+import { moneyOfFamilies } from "../fees/money";
 import { day, type Ctx } from "../setup/common";
 import { guardianOf, identityOf, sensitiveOf, studentOf, todayFor } from "./common";
-import { studentsInYear, type StudentFilterParams } from "./read";
+import { standingCondition, studentsInYear, type StudentFilterParams } from "./read";
 
 export type StudentExportQuery = StudentFilterParams & {
   scope: "filtered" | "all";
@@ -70,9 +69,7 @@ async function familyFigures(ctx: Ctx, studentIds: Id[], academicYearId: Id, bra
   const adjustments = chargeIds.length
     ? (await db.selectFrom("chargeAdjustments").selectAll().where("chargeId", "in", chargeIds).execute()).map(adjustmentOf)
     : [];
-  const allocations: FamilyMoney["allocations"] = [];
-  const chargeFamilies = new Set([...familyIds, ...own.map((c) => c.familyAccountId)]);
-  for (const id of chargeFamilies) allocations.push(...(await moneyOf(ctx).of(db, id)).allocations);
+  const allocations = [...(await moneyOfFamilies(db, [...new Set([...familyIds, ...own.map((c) => c.familyAccountId)])])).values()].flatMap((m) => m.allocations);
 
   const schedules = familyIds.length
     ? await db.selectFrom("paymentSchedules").selectAll().where("familyAccountId", "in", familyIds).execute()
@@ -144,7 +141,6 @@ export async function exportStudents(ctx: Ctx, params: StudentExportQuery): Prom
   const db = ctx.db;
   const filters: StudentFilterParams =
     params.scope === "filtered" ? params : { branchId: params.branchId, academicYearId: params.academicYearId };
-  if (filters.standing) throw validation("مرشح الحالة المالية غير متاح بعد");
   const { groups, allowedIn } = exportGroups(params.groups, ctx.actor.grants, ctx.modules);
   const has = (g: ExportGroup) => groups.includes(g);
 
@@ -154,7 +150,7 @@ export async function exportStudents(ctx: Ctx, params: StudentExportQuery): Prom
         e.start_date::text as "startDate",
         (select name from branches where id = e.branch_id) as "branchName",
         (select name from stages where id = gr.stage_id) as "stageName"
-      ${studentsInYear(f, filters)}
+      ${studentsInYear(f, filters, await standingCondition(ctx, f, filters))}
       order by s.student_number, s.id`.execute(db)
   ).rows;
   const ids = places.map((p) => p.id);
@@ -258,7 +254,7 @@ export async function exportStudents(ctx: Ctx, params: StudentExportQuery): Prom
                 sectionId: params.sectionId ?? null,
                 gender: params.gender ?? null,
                 status: params.status ?? null,
-                standing: null,
+                standing: params.standing ?? null,
               }
             : null,
       },

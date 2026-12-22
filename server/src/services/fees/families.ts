@@ -4,19 +4,28 @@
  * dates and paid money. The figures are then computed by the shared functions,
  * exactly as the mock does. Also the sibling-discount alerts of a family.
  */
-import { siblingDiscountAlerts, type SiblingRank } from "@/shared/finance";
+import {
+  familyAccountSummary,
+  familyStanding,
+  siblingDiscountAlerts,
+  unallocatedCredit,
+  type SiblingRank,
+} from "@/shared/finance";
 import type {
+  AccountStanding,
+  AccountSummary,
   Charge,
   ChargeAdjustment,
   Guardian,
   Id,
+  IsoDate,
   PaymentSchedule,
 } from "@/shared/schemas";
 import { can, type AccessFilter } from "@/shared/permissions";
-import { day, ts, type Ctx } from "../setup/common";
+import { day, ts } from "../setup/common";
 import { guardianOf } from "../students/common";
 import { adjustmentOf, chargeOf, presetOf, financePolicyOf, siblingRanksOf, type Q } from "./common";
-import { moneyOf, type FamilyMoney } from "./money";
+import { moneyOfFamilies, type FamilyMoney } from "./money";
 
 export type FamilyAccountRow = {
   id: Id;
@@ -61,7 +70,7 @@ const groupBy = <T>(rows: T[], key: (r: T) => Id) => {
   return out;
 };
 
-export async function loadFamilies(ctx: Pick<Ctx, "money">, q: Q, ids: readonly Id[]): Promise<LoadedFamily[]> {
+export async function loadFamilies(q: Q, ids: readonly Id[]): Promise<LoadedFamily[]> {
   if (ids.length === 0) return [];
   const accounts = await q.selectFrom("familyAccounts").selectAll().where("id", "in", [...ids]).orderBy("createdAt").orderBy("id").execute();
   const guardianIds = accounts.map((a) => a.guardianId);
@@ -92,6 +101,7 @@ export async function loadFamilies(ctx: Pick<Ctx, "money">, q: Q, ids: readonly 
   const linesOf = groupBy(lines, (l) => l.scheduleId);
   const schedulesOf = groupBy(schedules, (s) => s.familyAccountId);
 
+  const money = await moneyOfFamilies(q, ids);
   const out: LoadedFamily[] = [];
   for (const a of accounts) {
     const guardian = guardians.get(a.guardianId);
@@ -116,7 +126,7 @@ export async function loadFamilies(ctx: Pick<Ctx, "money">, q: Q, ids: readonly 
         updatedAt: ts(s.updatedAt),
         createdBy: s.createdBy,
       })),
-      money: await moneyOf(ctx).of(q, a.id),
+      money: money.get(a.id) ?? { payments: [], allocations: [] },
       branches: new Set([...enr.map((e) => e.branchId), ...own.map((c) => c.branchId)]),
     });
   }
@@ -135,6 +145,23 @@ export const ledgerOfLoaded = (f: LoadedFamily) => ({
   adjustments: f.adjustments,
   allocations: f.money.allocations,
 });
+
+export const summariesOf = (f: LoadedFamily, asOf: IsoDate, academicYearId?: Id): AccountSummary[] =>
+  familyAccountSummary(
+    {
+      ...ledgerOfLoaded(f),
+      schedules: f.schedules,
+      credit: unallocatedCredit(f.money.payments, f.money.allocations),
+    },
+    asOf,
+    academicYearId,
+  );
+
+/** The payment status of each family (all years without `academicYearId`). */
+export async function standingsOf(q: Q, familyIds: readonly Id[], asOf: IsoDate, academicYearId?: Id): Promise<Map<Id, AccountStanding>> {
+  const families = await loadFamilies(q, [...new Set(familyIds)]);
+  return new Map(families.map((f) => [f.account.id, familyStanding(summariesOf(f, asOf, academicYearId))]));
+}
 
 /* ---------- sibling-discount alerts (DEC-027) ---------- */
 

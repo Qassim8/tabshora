@@ -28,7 +28,7 @@ const newGuardian = (phone: string, confirmDuplicatePhone = false, fullName = "Ù
 });
 const existingGuardian = (guardianId: Id): GuardianArg => ({ mode: "existing", guardianId });
 
-describe.each(parityTargets)("students and guardians (%s)", (kind, make) => {
+describe.each(parityTargets)("students and guardians (%s)", (_kind, make) => {
   let h: Parity;
   const svc = () => h.services;
   const seed = () => h.seed;
@@ -37,8 +37,6 @@ describe.each(parityTargets)("students and guardians (%s)", (kind, make) => {
   const year = () => seed().scenarios.currentYear;
   const riyadh = () => seed().scenarios.branches.riyadh;
   const jeddah = () => seed().scenarios.branches.jeddah;
-  const later = (task: string, name: string, fn: () => Promise<void>) =>
-    (kind === "http" ? it.skip : it)(`${name} [http after ${task}]`, fn);
   /**
    * One database per test (a test may change anything), or one per describe for
    * tests that only read: building a database is the slow part of a test here.
@@ -512,7 +510,7 @@ describe.each(parityTargets)("students and guardians (%s)", (kind, make) => {
       expect(res.items.some((i) => i.familyAccountId !== null)).toBe(true);
     });
 
-    later("B3", "shows the standing to the accountant and filters by it", async () => {
+    it("shows the standing to the accountant and filters by it", async () => {
       await as("accountant");
       const res = await list({ branchId: riyadh(), pageSize: 50 });
       expect(res.items.some((i) => i.standing !== null)).toBe(true);
@@ -520,8 +518,7 @@ describe.each(parityTargets)("students and guardians (%s)", (kind, make) => {
       expect(overdue.items.every((i) => i.standing === "overdue")).toBe(true);
     });
 
-    it("a standing filter never leaks it to users without fees:view [mock only]", async () => {
-      if (kind === "http") return; // the server refuses the filter until the ledger exists (B3)
+    it("a standing filter never leaks it to users without fees:view", async () => {
       await as("teacher");
       const res = await list({});
       expect((await list({ standing: "overdue" })).total).toBe(res.total);
@@ -578,10 +575,7 @@ describe.each(parityTargets)("students and guardians (%s)", (kind, make) => {
       return mother.studentId;
     };
 
-    // The seed's children all owe something on the server until payments arrive (B3), so the
-    // student the mock calls "settled" is not settled there; the refusal and the move are
-    // shown on the server in students-server.test.ts.
-    later("B3", "moves the payer and keeps exactly one", async () => {
+    it("moves the payer and keeps exactly one", async () => {
       const id = studentWithTwo();
       const mother = db().studentGuardians.find((l) => l.studentId === id && l.relation === "mother");
       await svc().students.setPayer(id, mother?.guardianId ?? "");
@@ -726,7 +720,7 @@ describe.each(parityTargets)("students and guardians (%s)", (kind, make) => {
       if (riyadhOnly) expect(await codeOf(svc().guardians.get(dad))).toBe("not_found");
     });
 
-    later("B3", "shows the family balance and each child's standing", async () => {
+    it("shows the family balance and each child's standing", async () => {
       await as("accountant");
       const dad = seed().scenarios.guardianWithThreeChildren;
       const g = await svc().guardians.get(dad);
