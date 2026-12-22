@@ -323,8 +323,8 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT lower(btrim(regexp_replace(
     translate(
       regexp_replace(normalize($1, NFKC), '[\u064B-\u0652\u0640]', '', 'g'),
-      'أإآٱةىؤئ', 'اااهيوي'),
-    '\s+', ' ', 'g')))
+      'أإآٱةىؤئ', 'ااااهيوي'),
+    '[\s\u1680\u2000-\u200A\u2028\u2029\uFEFF]+', ' ', 'g')))
 $$;
 
 -- Gap-free counters (no SEQUENCE: a rolled-back transaction gives its
