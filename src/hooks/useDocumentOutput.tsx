@@ -11,6 +11,7 @@ import {
   documentPdf,
   downloadFile,
   printDocument,
+  sharePdfFile,
   whatsappChatUrl,
   shareOnWhatsApp,
   type DocumentPaper,
@@ -39,8 +40,8 @@ export type DocumentOutputOptions = {
 /**
  * Everything a screen needs to get a document out: a copy drawn off screen
  * at paper width (printed, and pictured for the PDF), the PDF prepared in
- * the background as soon as the screen shows (so «إرسال عبر واتساب» can
- * share it inside the tap), print, and WhatsApp.
+ * the background as soon as the screen shows (so a share can carry it
+ * inside the tap), print, the PDF share and WhatsApp.
  */
 export function useDocumentOutput({
   key,
@@ -134,6 +135,37 @@ export function useDocumentOutput({
     [pdf.file, noun, shareFn],
   );
 
+  /** «مشاركة PDF»: the file itself, no chat opened. Straight from the click. */
+  const sharePdf = useCallback(
+    (text: string) => {
+      const file = pdf.file;
+      if (!file) {
+        toast.error("تعذّر تجهيز ملف PDF", {
+          description: `اطبع ${noun} واختر «حفظ بصيغة PDF»، ثم أرسل الملف.`,
+        });
+        return;
+      }
+      const res = sharePdfFile({ file, text });
+      if (res.outcome === "downloaded") {
+        toast.success(`أُنزل ملف ${noun}`, {
+          description:
+            "هذا المتصفح لا يشارك الملفات مباشرة. تجد الملف في «التنزيلات»؛ أرفقه في المحادثة.",
+          duration: 12_000,
+        });
+        return;
+      }
+      res.share?.catch((e: unknown) => {
+        // Closing the share sheet is not an error.
+        if (e instanceof DOMException && e.name === "AbortError") return;
+        downloadFile(file);
+        toast.error(`تعذّرت مشاركة ${noun}`, {
+          description: "نُزّل الملف. أرفقه في المحادثة.",
+        });
+      });
+    },
+    [pdf.file, noun],
+  );
+
   const copy =
     key !== null &&
     createPortal(
@@ -147,6 +179,7 @@ export function useDocumentOutput({
     pdf,
     print,
     sendWhatsApp,
+    sharePdf,
     /** Render once; it is portalled to <body>. */
     copy,
   };

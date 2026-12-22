@@ -26,6 +26,7 @@ import {
 } from "@/hooks/queries";
 import { receiptMessage } from "@/shared/messages";
 import { money, formatMoney } from "@/shared/money";
+import { whatsappUrl } from "@/shared/phone";
 import {
   DEFAULT_MESSAGE_TEMPLATES,
   type Id,
@@ -37,7 +38,7 @@ import { ReceiptButtons, ReceiptPreview } from "./ReceiptPreview";
 
 /**
  * A past receipt from the copy frozen at payment: shown, printed (A4 or
- * 80 mm), sent on WhatsApp, and, with the right, cancelled (reason, and
+ * 80 mm), sent on WhatsApp or shared as a PDF, and, with the right, cancelled (reason, and
  * what will be left said before confirming) or partly given back.
  */
 export function ReceiptSheet({
@@ -96,6 +97,7 @@ function ReceiptPanel({
       p.receipt,
       p,
     );
+  const message = text ? receiptWhatsAppText(text, p.verificationToken) : null;
 
   // «طباعة» from a list: open the print dialog once, after the copy paints.
   const { print } = out;
@@ -153,8 +155,8 @@ function ReceiptPanel({
           <ReceiptButtons
             pdf={out.pdf}
             onPrint={out.print}
-            canWhatsApp={Boolean(text && view.payerPhone)}
-            onWhatsApp={() => text && out.sendWhatsApp(receiptWhatsAppText(text, p.verificationToken), view.payerPhone)}
+            chatUrl={message ? whatsappUrl(view.payerPhone, message) : null}
+            onSharePdf={message ? () => out.sharePdf(message) : null}
           />
         </div>
       }

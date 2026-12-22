@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
+import { toast } from "sonner";
 import { createQueryClient } from "@/lib/queryClient";
 import { setActorProvider } from "@/services";
 import { resetDb } from "@/mocks/db";
@@ -127,6 +128,82 @@ describe("past receipts", () => {
     const sheet = await screen.findByRole("dialog", { name: `إيصال رقم ${p.number ?? ""}` });
     await within(sheet).findByRole("article");
     expect(within(sheet).queryByRole("button", { name: "استرداد" })).not.toBeInTheDocument();
+  });
+});
+
+describe("sending a receipt", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "canShare");
+    Reflect.deleteProperty(navigator, "share");
+    vi.restoreAllMocks();
+  });
+
+  const openReceipt = async () => {
+    const user = userEvent.setup();
+    const familyId = seed.scenarios.families.threeKids;
+    const p = latestReceipt(familyId);
+    show(`/families/${familyId}`);
+    await user.click(
+      await screen.findByRole("button", { name: `عرض الإيصال ${p.number ?? ""}` }, { timeout: 4000 }),
+    );
+    const sheet = await screen.findByRole("dialog", { name: `إيصال رقم ${p.number ?? ""}` });
+    const family = seed.db.familyAccounts.find((f) => f.id === familyId);
+    const payer = seed.db.guardians.find((g) => g.id === family?.guardianId);
+    if (!payer) throw new Error("seed: no payer");
+    return { user, sheet, payer };
+  };
+  const pdfButton = async (sheet: HTMLElement) => {
+    const b = await within(sheet).findByRole("button", { name: "مشاركة الإيصال PDF" });
+    await waitFor(() => expect(b).toBeEnabled());
+    return b;
+  };
+
+  it("«إرسال عبر واتساب» is a link to the payer's own chat with the text", async () => {
+    const { sheet, payer } = await openReceipt();
+    const chat = await within(sheet).findByRole("link", { name: "إرسال عبر واتساب" });
+    const url = new URL(chat.getAttribute("href") ?? "");
+    expect(url.origin).toBe("https://wa.me");
+    expect(url.pathname).toBe(`/${payer.phone.slice(1)}`);
+    expect(url.searchParams.get("text")).toContain("تم استلام");
+  });
+
+  it("without an international number there is no chat link (never the contact picker), the PDF stays", async () => {
+    const familyId = seed.scenarios.families.threeKids;
+    const family = seed.db.familyAccounts.find((f) => f.id === familyId);
+    const payer = seed.db.guardians.find((g) => g.id === family?.guardianId);
+    if (!payer) throw new Error("seed: no payer");
+    payer.phone = "0500000000";
+    const { sheet } = await openReceipt();
+    await pdfButton(sheet);
+    expect(within(sheet).queryByRole("link", { name: "إرسال عبر واتساب" })).not.toBeInTheDocument();
+  });
+
+  it("«مشاركة الإيصال PDF» hands the file and the text to the share sheet", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { canShare: () => true, share });
+    const { user, sheet } = await openReceipt();
+    await user.click(await pdfButton(sheet));
+    expect(share).toHaveBeenCalledOnce();
+    const data = share.mock.calls[0]?.[0] as ShareData;
+    expect(data.files?.[0]?.type).toBe("application/pdf");
+    expect(data.text).toContain("تم استلام");
+  });
+
+  it("where files cannot be shared it downloads the PDF and says so", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const said = vi.spyOn(toast, "success");
+    const { user, sheet } = await openReceipt();
+    await user.click(await pdfButton(sheet));
+    expect(click).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+    expect(said).toHaveBeenCalledWith(
+      "أُنزل ملف الإيصال",
+      expect.objectContaining({ description: expect.stringContaining("أرفقه") }),
+    );
   });
 });
 

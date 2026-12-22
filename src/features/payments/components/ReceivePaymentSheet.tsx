@@ -49,6 +49,7 @@ import { paymentMethodLabels } from "@/shared/labels";
 import { receiptMessage } from "@/shared/messages";
 import { BANKAK_CURRENCY } from "@/shared/bankak";
 import { currencySymbol, money, normalizeDecimalInput } from "@/shared/money";
+import { whatsappUrl } from "@/shared/phone";
 import {
   DEFAULT_MESSAGE_TEMPLATES,
   type Id,
@@ -99,7 +100,7 @@ function modesFor(methods: PaymentMethod[]): PaymentMode[] {
  * with what is left after it, and one button that saves, approves and
  * issues the receipt. The request key is made when the sheet opens, so a
  * double click or a retry never makes two receipts. Then the receipt shows
- * with «طباعة»، «إرسال الإيصال بواتساب»، «تم».
+ * with «طباعة»، «مشاركة الإيصال PDF»، «إرسال عبر واتساب»، «تم».
  */
 export function ReceivePaymentSheet({
   familyAccountId,
@@ -910,6 +911,10 @@ function PaymentSuccess({
       payment.receipt,
       payment,
     );
+  const message = text
+    ? receiptWhatsAppText(text, payment.verificationToken)
+    : null;
+  const chatUrl = message ? whatsappUrl(phone, message) : null;
   return (
     <SheetPanel
       open
@@ -921,10 +926,16 @@ function PaymentSuccess({
           <ReceiptButtons
             pdf={out.pdf}
             onPrint={out.print}
-            canWhatsApp={Boolean(text && phone)}
-            onWhatsApp={() => text && out.sendWhatsApp(receiptWhatsAppText(text, payment.verificationToken), phone)}
+            chatUrl={chatUrl}
+            onSharePdf={message ? () => out.sharePdf(message) : null}
           />
-          <Button size="lg" onClick={onClose} className="max-sm:w-full">
+          {/* One prominent button: WhatsApp when there is a number (DEC-028). */}
+          <Button
+            size="lg"
+            variant={chatUrl ? "outline" : "primary"}
+            onClick={onClose}
+            className="max-sm:w-full"
+          >
             تم
           </Button>
         </div>

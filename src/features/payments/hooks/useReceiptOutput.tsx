@@ -6,11 +6,7 @@ import {
   ReceiptDocument,
   type ReceiptDocData,
 } from "../components/ReceiptDocument";
-import {
-  printReceipt,
-  receiptPdf,
-  sendReceiptOnWhatsApp,
-} from "../lib/receiptOutput";
+import { printReceipt, receiptPdf } from "../lib/receiptOutput";
 
 export type { PdfState } from "@/hooks/useDocumentOutput";
 
@@ -19,7 +15,7 @@ export const receiptFileName = (number: string | null) =>
 
 /**
  * A receipt screen's way out: the chosen paper (A4 or 80 mm) on top of the
- * shared document output (off-screen copy, background PDF, print, WhatsApp).
+ * shared document output (off-screen copy, background PDF, print, share).
  */
 export function useReceiptOutput(
   data: ReceiptDocData | null,
@@ -36,7 +32,6 @@ export function useReceiptOutput(
       data && <ReceiptDocument data={data} paper={paper} fixedWidth />,
     makePdf: receiptPdf,
     printFn: printReceipt,
-    shareFn: sendReceiptOnWhatsApp,
   });
   const { print: printDoc } = out;
   const print = useCallback(() => {

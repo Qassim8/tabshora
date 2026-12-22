@@ -1,4 +1,4 @@
-import { PrinterIcon, SendIcon } from "lucide-react";
+import { PrinterIcon, SendIcon, Share2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { cn } from "@/lib/utils";
@@ -104,17 +104,23 @@ export function ReceiptPreview({
   );
 }
 
-/** «طباعة» and «إرسال عبر واتساب», large; the WhatsApp one waits for the PDF. */
+/**
+ * «إرسال عبر واتساب» (the payer's own chat with the text ready; a wa.me link
+ * carries no file), «مشاركة الإيصال PDF» (the file; waits for it to be ready)
+ * and «طباعة».
+ */
 export function ReceiptButtons({
   pdf,
   onPrint,
-  onWhatsApp,
-  canWhatsApp,
+  chatUrl,
+  onSharePdf,
 }: {
   pdf: PdfState;
   onPrint: () => void;
-  onWhatsApp: () => void;
-  canWhatsApp: boolean;
+  /** Null when the payer has no international number. */
+  chatUrl: string | null;
+  /** Null when there is no saved receipt to share. */
+  onSharePdf: (() => void) | null;
 }) {
   const working = pdf.status === "working";
   return (
@@ -128,17 +134,25 @@ export function ReceiptButtons({
         <PrinterIcon />
         طباعة
       </Button>
-      {canWhatsApp && (
+      {onSharePdf && (
         <Button
           size="lg"
           variant="outline"
-          onClick={onWhatsApp}
+          onClick={onSharePdf}
           disabled={working}
           aria-busy={working || undefined}
           className="max-sm:flex-1"
         >
-          <SendIcon />
-          {working ? "جاري التجهيز…" : "إرسال الإيصال بواتساب"}
+          <Share2Icon />
+          {working ? "جاري التجهيز…" : "مشاركة الإيصال PDF"}
+        </Button>
+      )}
+      {chatUrl && (
+        <Button asChild size="lg" className="max-sm:w-full">
+          <a href={chatUrl} target="_blank" rel="noopener noreferrer">
+            <SendIcon />
+            إرسال عبر واتساب
+          </a>
         </Button>
       )}
     </>

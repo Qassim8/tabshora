@@ -220,6 +220,23 @@ export function whatsappChatUrl(phone: string, text: string): string {
 }
 
 /**
+ * The PDF to another app: the share sheet where the browser shares files
+ * (it must run inside the tap, so the file is ready beforehand), else the
+ * file is downloaded to be attached by hand.
+ */
+export function sharePdfFile(p: {
+  file: File;
+  text: string;
+}): { outcome: "shared" | "downloaded"; share?: Promise<void> } {
+  if (canShareFile(p.file)) {
+    const share = navigator.share({ files: [p.file], text: p.text });
+    return { outcome: "shared", share };
+  }
+  downloadFile(p.file);
+  return { outcome: "downloaded" };
+}
+
+/**
  * Browser with file sharing (phones, and desktops that have a share sheet):
  * the share sheet with the PDF and the text, at once (it must run inside
  * the tap, so the file is ready beforehand). Otherwise: the PDF is

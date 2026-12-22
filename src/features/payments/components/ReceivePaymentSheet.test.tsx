@@ -89,8 +89,17 @@ describe("<ReceivePaymentSheet>", () => {
     expect(within(done).getByRole("article", { name: /^إيصال رقم/ })).toBeInTheDocument();
     expect(within(done).getByRole("button", { name: "طباعة" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(within(done).getByRole("button", { name: "إرسال الإيصال بواتساب" })).toBeEnabled(),
+      expect(within(done).getByRole("button", { name: "مشاركة الإيصال PDF" })).toBeEnabled(),
     );
+    // The payer's own chat with the text ready: never the contact picker.
+    const chat = within(done).getByRole("link", { name: "إرسال عبر واتساب" });
+    const phone = saved?.receipt?.payer.phone ?? "";
+    expect(chat.getAttribute("href")).toMatch(
+      new RegExp(`^https://wa\\.me/${phone.slice(1)}\\?text=.`),
+    );
+    expect(chat).toHaveAttribute("target", "_blank");
+    expect(chat).toHaveAttribute("data-variant", "primary");
+    expect(within(done).getByRole("button", { name: "تم" })).toHaveAttribute("data-variant", "outline");
     expect(within(done).getByRole("button", { name: "تم" })).toBeInTheDocument();
   });
 
