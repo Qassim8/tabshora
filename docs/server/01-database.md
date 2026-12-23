@@ -234,38 +234,27 @@
 - **التزامن:** `closeDay` يأخذ `FOR UPDATE` على الصندوق نفسه، فلا يتسلل نقد بين قراءة المتوقع وكتابة الإقفال. الحركات غير النقدية لا تمر بالقفل.
 - **الرسائل للمستخدم:** تأتي من الخدمة عبر `cashDateBlocker` قبل الوصول إلى الـtrigger. الـtrigger حارس أخير، ورسالته تقنية يحوّلها الخادم إلى `LOCKED_DAY_MESSAGE`.
 
-## 10. «تحصيل الشهر» (DEC-036)
+## 10. «تحصيل الرسوم» و«تحصيل الشهر» (DEC-036)
 
-استعلام واحد مجمَّع لكل أسرة في العام والفرع:
+القائمتان تُقرَّران في SQL (`services/fees/collectionSql.ts`)، فلا يُحمَّل دفتر المدرسة كلها لعرض صفحة. والأرقام المعروضة تبقى من `shared/finance.ts`.
+
+الأساس المشترك، مجمَّعاً مرة واحدة للعام كله:
 
 ```sql
--- $1 year, $2 month_start, $3 month_end, $4 as_of (today in the branch zone)
-WITH sched AS (
-  SELECT s.family_account_id, s.currency,
-         sum(l.amount_minor) FILTER (WHERE l.due_date <= $4)                     AS expected_to_date,
-         sum(l.amount_minor) FILTER (WHERE l.due_date BETWEEN $2 AND $3)         AS due_this_month,
-         min(l.due_date)                                                          AS first_due
-    FROM payment_schedules s
-    JOIN payment_schedule_lines l ON l.schedule_id = s.id
-   WHERE s.academic_year_id = $1 AND l.due_date <= $3
-   GROUP BY 1, 2),
-paid AS (  -- paid up to as_of = allocations of approved receipts of this year's charges
-  SELECT c.family_account_id, c.currency, sum(a.amount_minor) AS paid_to_date
-    FROM charges c
-    JOIN payment_allocations a ON a.charge_id = c.id
-    JOIN payments p ON p.id = a.payment_id AND p.status IN ('approved','refunded') AND p.received_on <= $4
-   WHERE c.academic_year_id = $1
-   GROUP BY 1, 2),
-last_reminder AS (
-  SELECT DISTINCT ON (entity_id) entity_id AS family_account_id, at, actor_id
-    FROM audit_logs WHERE action = 'family.remind'
-   ORDER BY entity_id, at DESC)
-SELECT … FROM sched LEFT JOIN paid USING (family_account_id, currency) LEFT JOIN last_reminder USING (family_account_id) …
+-- $1 year, $2 as_of (today in the branch zone), $3 as_of for the list, month_end for the month
+WITH year_charges AS MATERIALIZED (SELECT … FROM charges WHERE academic_year_id = $1),
+adjusted  AS (…),   -- sum of adjustments per active charge
+allocated AS (…),   -- per active charge: all of it, and only receipts with received_on <= $2 (draft left out)
+totals    AS (…),   -- per family and currency: net, paid, paid_to_date
+dates     AS (…)    -- per family and currency: sum of the lines with due_date <= $3
 ```
 
-- **ما لا يحسمه الاستعلام:** «الأقدم تأخراً» (أقدم خط غير مغطّى) والحالة لكل خط من `scheduleStatus` في `shared/finance.ts:427`. لذلك يجلب الاستعلام المرشَّحين، ثم يطبّق الخادم `monthRow`/`sortMonthRows` من `shared/monthCollection.ts` على خطوطهم. القاعدة مصدر الأرقام، والدالة النقية مصدر القرار.
-- **الفهارس المستعملة:** `payment_schedule_lines_due_idx` و`charges_family_idx` و`payment_allocations_charge_idx` و`audit_logs_remind_idx`.
-- **الحجم:** مدرسة بنحو 1000 أسرة تعطي آلاف الصفوف، فيكفي هذا بلا جداول مجمَّعة مسبقاً. إن احتجنا لاحقاً: `MATERIALIZED VIEW` يُحدَّث بعد كل دفعة.
+- **المتأخر** لكل أسرة وعملة = `greatest(0, least(dates, net) - greatest(0, paid_to_date))`، وهو نفسه `scheduleStatus`: الخطوط مرتبة بتاريخها، فما استحق منها يأتي أولاً ويقف عند المطلوب.
+- **«تحصيل الرسوم»**: من هذا الأساس صف لكل أسرة (المتبقي، المتأخر، الحالة، هل له مواعيد)، وعليه الترشيح والعدّ والترتيب والصفحة في SQL. ثم تُحمَّل **أسر الصفحة وحدها** وتُحسب أرقامها بالدوال المشتركة. الترتيب بالاسم `COLLATE "ar-x-icu"`، وهو ترتيب المتصفح نفسه.
+- **«تحصيل الشهر»**: المرشَّحون من لم يغطِّ مدفوعهم ما استحق حتى نهاية الشهر (`least(dates, net) > paid_to_date`)، ومع كل منهم خطوطه وآخر تذكير. ثم `monthDue`/`monthRow`/`sortMonthRows` من `shared/monthCollection.ts` تقول ما المطلوب ومن الأقدم تأخراً.
+- **القاعدة مكتوبة مرتين عن قصد** (SQL للاختيار، والدوال للأرقام)، ويربطهما اختبار `collection-figures.test.ts`: كل أسرة في مدرسة مولَّدة تُحسب بالطريقتين في خمسة تواريخ. من يغيّر قاعدة المتأخر يغيّر الاثنين.
+- **الفهارس:** `payment_schedules_key` و`student_guardians_guardian_idx` و`audit_logs_remind_idx` ومفاتيح الجداول. الرسوم والتوزيعات تُقرأ كاملة لأن العام الواحد هو معظم الجدول، وهذا اختيار PostgreSQL الصحيح هنا.
+- **الحجم:** 1000 أسرة تجيب دون 300 مللي ثانية (`npm run bench --prefix server`، والأرقام في تقرير B3)، بلا جداول مجمَّعة مسبقاً.
 
 ## 11. الاسم
 
