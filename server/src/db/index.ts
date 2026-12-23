@@ -27,5 +27,17 @@ export function createDb(pool: pg.Pool): Db {
 }
 
 export function createPool(connectionString: string, max = 10): pg.Pool {
-  return new pg.Pool({ connectionString, max });
+  const pool = new pg.Pool({ connectionString, max });
+  // A PostgreSQL restart kills open connections. An 'error' event with no
+  // listener would take the process down; the pool replaces the dead one itself.
+  // Per client, because one held by a transaction is not covered by the pool's
+  // event. Code and message only: the error object carries the connection data.
+  pool.on("connect", (client) => {
+    client.on("error", (err: Error & { code?: string }) => {
+      console.error(JSON.stringify({ level: 50, msg: "database connection lost", code: err.code, error: err.message }));
+    });
+  });
+  // Idle clients also raise it on the pool; already logged above.
+  pool.on("error", () => undefined);
+  return pool;
 }
