@@ -247,9 +247,8 @@ describe.each(parityTargets)("the cash day (%s)", (_kind, make) => {
     it("a used one is switched off, never deleted, and no longer offered", async () => {
       await as("accountant");
       const used = category("صيانة");
-      expect((await rejection(svc().cash.deleteExpenseCategory(used))).code).toBe(
-        "conflict",
-      );
+      const inUse = await rejection(svc().cash.deleteExpenseCategory(used));
+      expect(inUse).toMatchObject({ code: "conflict", message: "هذا التصنيف مستخدم في مصروفات؛ عطّله بدل حذفه" });
       await svc().cash.setExpenseCategoryActive(used, false);
       const err = await rejection(expense({ categoryId: used }));
       expect(err.message).toBe("هذا التصنيف معطَّل؛ اختر تصنيفاً آخر");
@@ -378,7 +377,66 @@ describe.each(parityTargets)("the cash day (%s)", (_kind, make) => {
     });
   });
 
+  it("a closed day keeps the figures it closed on; a transfer written on it later does not change them", async () => {
+    await closeLastSeeded();
+    const closing = await close({ countedMinor: (await day()).summary.expectedMinor });
+    await expense({ method: "bank_transfer" });
+    const view = await day();
+    expect(view.summary).toEqual(closing.summary);
+    expect(view.entries.some((x) => x.expense?.method === "bank_transfer")).toBe(true);
+  });
+
+  it("student affairs see nothing of the cash", async () => {
+    await as("studentAffairs");
+    const { cash } = svc();
+    for (const read of [
+      () => cash.listExpenseCategories(),
+      () => cash.listExpenses({ branchId: null }),
+      () => cash.overview({ branchId: null }),
+      () => day(),
+    ])
+      expect((await rejection(read())).code).toBe("forbidden");
+  });
+
+  it("the overview counts the day's expenses without the cancelled ones", async () => {
+    const count = async () => (await svc().cash.overview({ branchId: ryd() }))[0]?.expensesCount ?? -1;
+    const before = await count();
+    const e = await expense();
+    await expense();
+    expect(await count()).toBe(before + 2);
+    await cancel(e.id, "سُجّل مرتين");
+    expect(await count()).toBe(before + 1);
+  });
+
+  describe("the day a cancelled expense goes back to", () => {
+    it("its own, while that is open", async () => {
+      await as("owner");
+      const e = await expense({ date: LAST_SEEDED });
+      const cancelled = await cancel(e.id, "سُجّل مرتين");
+      expect(cancelled.cancelledOn).toBe(LAST_SEEDED);
+      expect((await movementsOf(e.id)).map((m) => m.occurredOn)).toEqual([LAST_SEEDED, LAST_SEEDED]);
+    });
+
+    it("today, once its own is closed; nowhere while today is closed too", async () => {
+      await as("owner");
+      const e = await expense({ date: LAST_SEEDED });
+      await closeLastSeeded();
+      const today = await close({ countedMinor: (await day()).summary.expectedMinor });
+      expect((await rejection(cancel(e.id, "سُجّل مرتين"))).message).toBe(TODAY_CLOSED_MESSAGE);
+      expect(await movementsOf(e.id)).toHaveLength(1);
+      await reopen(today.id, "إلغاء مصروف");
+      expect((await cancel(e.id, "سُجّل مرتين")).cancelledOn).toBe(SEED_TODAY);
+    });
+  });
+
   describe("reopening", () => {
+    it("is not for whom cannot close (branch manager)", async () => {
+      const closing = await closeLastSeeded();
+      await as("branchManager");
+      expect((await rejection(reopen(closing.id, "مراجعة"))).code).toBe("forbidden");
+      expect((await closings()).find((c) => c.id === closing.id)?.reopenedAt).toBeNull();
+    });
+
     it("the last closed day only, with a reason, then cash is allowed again", async () => {
       const closing = await closeLastSeeded();
       const older = (await closings()).find(
@@ -515,6 +573,15 @@ describe.each(parityTargets)("the cash day (%s)", (_kind, make) => {
       expect((await day(LAST_SEEDED)).entries.filter((x) => x.expense?.id === e.id)).toHaveLength(1);
     });
 
+    it("a transfer moved to another open day leaves the first one too", async () => {
+      const e = await expense({ method: "bank_transfer" });
+      const other = async () => (await day()).summary.nonCash.find((r) => r.method === "bank_transfer");
+      await edit(e, { date: LAST_SEEDED });
+      expect((await day()).entries.filter((x) => x.expense?.id === e.id)).toEqual([]);
+      expect(await other()).toBeUndefined();
+      expect((await day(LAST_SEEDED)).entries.filter((x) => x.expense?.id === e.id)).toHaveLength(1);
+    });
+
     it("edited then cancelled, the day lists it and its cancellation, not the edit", async () => {
       const e = await expense();
       await edit(e, { amountMinor: 30_000 });
@@ -647,5 +714,17 @@ describe.each(parityTargets)("the cash day (%s)", (_kind, make) => {
       );
       await twice((k) => reopen(c.id, "نسيت مصروفاً", k), (k) => reopen(c.id, "سبب آخر", k));
     });
+  });
+
+  it("answers nothing where the cash module is off", async () => {
+    const off = await make({ modules: ["core", "fees"] });
+    try {
+      await off.as("owner");
+      const cash = off.services.cash;
+      expect((await rejection(cash.overview({ branchId: null }))).code).toBe("module_disabled");
+      expect((await rejection(cash.closeDay({ cashboxId: box().id, date: SEED_TODAY, countedMinor: 0 }, newKey()))).code).toBe("module_disabled");
+    } finally {
+      await off.close();
+    }
   });
 });

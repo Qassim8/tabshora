@@ -57,6 +57,9 @@ describe("the collection lists, in SQL and by the shared rules", () => {
     expect(adjusted.some((a) => a.reversesAdjustmentId)).toBe(true);
     expect(loaded.some((x) => x.money.allocations.some((a) => a.amountMinor < 0))).toBe(true);
     expect(loaded.some((x) => x.charges.some((c) => c.lifecycle === "cancelled"))).toBe(true);
+    // Dates agreed for more than what is required now, overdue with something still to come.
+    expect(expected(everyone, null, "2027-12-31").some(({ x, row }) => row.standing === "overdue" && x.schedules.some((s) =>
+      s.lines.reduce((sum, l) => sum + l.amountMinor, 0) > (row.summaries[0]?.netMinor ?? 0)))).toBe(true);
   });
 
   it.each(DAYS)("remaining, late and standing of each family, on %s", async (asOf) => {
@@ -103,6 +106,16 @@ describe("the collection lists, in SQL and by the shared rules", () => {
         links.filter((l) => x.kidIds.has(l.studentId) && l.guardianId !== x.guardian.id) as never).hit);
     const page = await familyPage(db, { f: everyone, yearId: year(), branchId: null, search, asOf: SEED_TODAY, page: 1, pageSize: 1000 });
     expect([...page.ids].sort()).toEqual(want.map(({ x }) => x.account.id).sort());
+  });
+
+  it("the last reminder of each family on the month's list, and who sent it", async () => {
+    const { rows } = await h.rawPool.query<{ id: Id; last: Date; n: number }>(
+      "select entity_id as id, max(at) as last, count(*)::int as n from audit_logs where action = 'family.remind' group by 1",
+    );
+    const last = new Map(rows.map((r) => [r.id, r.last.toISOString()]));
+    const facts = await monthFacts(db, { f: everyone, yearId: year(), branchId: null, asOf: SEED_TODAY, to: monthBounds(SEED_TODAY).to });
+    for (const x of facts) expect(x.remindedAt?.toISOString() ?? null).toBe(last.get(x.familyAccountId) ?? null);
+    expect(facts.some((x) => rows.some((r) => r.id === x.familyAccountId && r.n > 1) && x.remindedBy !== null)).toBe(true);
   });
 
   it.each(DAYS)("who is on the month's list and what they owe, on %s", async (asOf) => {

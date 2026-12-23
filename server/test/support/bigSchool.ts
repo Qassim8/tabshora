@@ -37,6 +37,7 @@ export async function addBigSchool(pool: pg.Pool, seed: Seed, families: number):
     return id;
   };
 
+  let neighbour: string | null = null;
   for (let i = 0; i < families; i++) {
     const r = (salt: number, k: number) => pick(i * 1000 + salt, k);
     const box = boxes[i % boxes.length]!;
@@ -55,6 +56,11 @@ export async function addBigSchool(pool: pg.Pool, seed: Seed, families: number):
       });
       add("student_guardians", { student_id: student, guardian_id: guardian, relation: "father", is_payer: true, is_primary_contact: true });
       add("student_guardians", { student_id: student, guardian_id: mother, relation: "mother", is_payer: false, is_primary_contact: false });
+      // A payer who is also an uncle in the family before, of another branch.
+      if (k === 0) {
+        if (neighbour && i % 9 === 4) add("student_guardians", { student_id: neighbour, guardian_id: guardian, relation: "uncle", is_payer: false, is_primary_contact: false });
+        neighbour = student;
+      }
       const section = sections[r(40 + k, sections.length)]!;
       const enrollment = add("enrollments", { student_id: student, academic_year_id: year.id, section_id: section.id, branch_id: box.branchId, status: "active", start_date: year.startDate });
       for (const [j, item] of feeItems.entries()) {
@@ -92,10 +98,12 @@ export async function addBigSchool(pool: pg.Pool, seed: Seed, families: number):
     if (r(8, 10) > 0 && net > 0) {
       const schedule = add("payment_schedules", { family_account_id: family, academic_year_id: year.id, currency });
       const parts = 4 + r(9, 6);
+      // Agreed before a discount, or for part of the fees only: the dates and the net differ.
+      const agreed = net + [200_000, -100_000, 0, 0, 0][r(92, 5)]!;
       for (let n = 0; n < parts; n++)
         add("payment_schedule_lines", {
           schedule_id: schedule, position: n + 1, due_date: addMonths(year.startDate, n), label: `الدفعة ${n + 1}`,
-          amount_minor: n === parts - 1 ? net - Math.floor(net / parts) * n : Math.floor(net / parts),
+          amount_minor: n === parts - 1 ? agreed - Math.floor(agreed / parts) * n : Math.floor(agreed / parts),
         });
     }
     const receipts = r(90, 7);
