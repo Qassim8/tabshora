@@ -7,9 +7,10 @@ import { httpEnrollments } from "./enrollments";
 import { httpFinance, httpFinanceSettings, httpPublicReceipts } from "./finance";
 import { httpAcademic, httpSchool } from "./setup";
 import { httpGuardians, httpStudents } from "./students";
+import { httpUsers } from "./users";
 
 /**
- * The API client. The session (B1), the setup, students, finance (B2) and receipts (B3-1) are wired; every other
+ * The API client. The session (B1), the setup, students, finance (B2), receipts (B3-1) and users (B4-2) are wired; every other
  * repository answers "not available yet" until its server task lands (B2+).
  */
 export function createHttpServices(
@@ -63,6 +64,7 @@ export function createHttpServices(
       finance: partly("finance", httpFinance(request)),
       financeSettings: httpFinanceSettings(request),
       publicReceipts: httpPublicReceipts(request),
+      users: httpUsers(request),
     } as unknown as Services, {
     get: (target, key) =>
       key in target
