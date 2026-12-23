@@ -166,7 +166,7 @@ export function familySummaries(
   );
 }
 
-const keyOf = (db: MockDb, c: Charge): AllocationKey => ({
+export const allocationKeyOf = (db: MockDb, c: Charge): AllocationKey => ({
   chargeId: c.id,
   kind: c.kind,
   chargedOn: c.chargedOn,
@@ -188,7 +188,7 @@ export function openChargesOf(
   return charges
     .filter((c) => c.currency === currency && c.lifecycle === "active")
     .map((c) => ({
-      ...keyOf(db, c),
+      ...allocationKeyOf(db, c),
       currency,
       balanceMinor: balanceOfCharge(c, adjustments, allocations),
     }));
@@ -236,7 +236,7 @@ export function settleFamily(
   );
   const plan = planFamilySettlement({
     charges: charges.map((c) => ({
-      ...keyOf(db, c),
+      ...allocationKeyOf(db, c),
       netMinor: netOfCharge(c, adjustments),
     })),
     allocations: rows,

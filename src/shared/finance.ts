@@ -16,6 +16,7 @@ import type {
   Id,
   IsoDate,
   IsoDateTime,
+  PaymentMethod,
   RefundPolicy,
   ScheduleLine,
   ScheduleMode,
@@ -462,6 +463,86 @@ export function planRebalance(input: RebalanceInput): RebalancePlan {
   const excessMinor = Math.max(0, freedTotal - placed);
   return { reversals, allocations, excessMinor };
 }
+
+/** What cancelling or refunding writes: positive amounts, each a new negative row. */
+export type AllocationReversal = {
+  allocationId: Id;
+  chargeId: Id;
+  amountMinor: number;
+};
+
+/** The receipt's own rows with what is left of each after its reversals. */
+function stillAllocated(rows: readonly AllocationRow[]) {
+  return rows
+    .filter((a) => a.reversesAllocationId === null)
+    .map((a) => ({
+      row: a,
+      leftMinor:
+        a.amountMinor +
+        total(rows.filter((r) => r.reversesAllocationId === a.id)),
+    }))
+    .filter((x) => x.leftMinor > 0);
+}
+
+/**
+ * Cancelling a receipt takes back what each of its allocations still holds:
+ * one already moved by a re-allocation only for what is left of it.
+ */
+export function planCancellation(
+  allocations: readonly AllocationRow[],
+): AllocationReversal[] {
+  return stillAllocated(allocations).map(({ row, leftMinor }) => ({
+    allocationId: row.id,
+    chargeId: row.chargeId,
+    amountMinor: leftMinor,
+  }));
+}
+
+/**
+ * Giving money back takes first what the receipt holds unused, then what it
+ * paid on charges from the last one covered backwards, so the oldest fees
+ * stay paid. Rows of one moment follow the allocation order of their charges.
+ */
+export function planRefund(input: {
+  amountMinor: number;
+  /** What the school still holds of the receipt. */
+  heldMinor: number;
+  allocations: readonly AllocationRow[];
+  /** The charges the receipt paid on. */
+  charges: readonly AllocationKey[];
+}): AllocationReversal[] {
+  const { amountMinor, heldMinor } = input;
+  invariant(
+    amountMinor > 0 && amountMinor <= heldMinor,
+    "المبلغ المسترد أكبر مما بقي من الإيصال",
+  );
+  const keys = new Map(input.charges.map((c) => [c.chargeId, c]));
+  const keyOf = (a: AllocationRow) => {
+    const k = keys.get(a.chargeId);
+    invariant(k !== undefined, `رسوم غير معروفة في الإيصال ${a.chargeId}`);
+    return k;
+  };
+  const live = stillAllocated(input.allocations).sort(
+    (a, b) =>
+      b.row.createdAt.localeCompare(a.row.createdAt) ||
+      compareForAllocation(keyOf(b.row), keyOf(a.row)),
+  );
+  const unused = heldMinor - live.reduce((s, x) => s + x.leftMinor, 0);
+  let left = Math.max(0, amountMinor - unused);
+  const out: AllocationReversal[] = [];
+  for (const { row, leftMinor } of live) {
+    if (left === 0) break;
+    const take = Math.min(left, leftMinor);
+    out.push({ allocationId: row.id, chargeId: row.chargeId, amountMinor: take });
+    left -= take;
+  }
+  invariant(left === 0, "لا يغطي الإيصال المبلغ المسترد");
+  return out;
+}
+
+/** Cash when the receipt had cash, else the way its first line was paid. */
+export const refundMethodOf = (methods: readonly PaymentMethod[]): PaymentMethod =>
+  methods.includes("cash") ? "cash" : (methods[0] ?? "cash");
 
 /**
  * What `settleFamily` writes: the re-allocation plan, refused when money

@@ -1,10 +1,10 @@
 /**
  * Receiving a payment (DEC-024/029/039/044) on both sides: the methods, mixed
- * totals, idempotency, the excess rule, backdating, the frozen receipt and the
- * numbers by school year. Bankak has its own file.
+ * totals, idempotency, the excess rule, backdating, cancelling, refunds, the
+ * frozen receipt and the numbers by school year. Bankak has its own file.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { CreatePaymentInput, Id, PaymentLine, PaymentMethod } from "@/shared/schemas";
+import type { CashMovement, CreatePaymentInput, Id, PaymentAllocation, PaymentLine, PaymentMethod } from "@/shared/schemas";
 import { AppError } from "@/shared/errors";
 import { SEED_TODAY } from "@/mocks/seed";
 import { addDays } from "@/shared/dates";
@@ -235,6 +235,212 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
     expect(e.code).toBe("validation");
     expect(e.message).toContain("مقفل");
     expect((await on("bank_transfer")).receivedOn).toBe(closed.date);
+  });
+
+  type Movement = Pick<CashMovement, "id" | "kind" | "direction" | "method" | "amountMinor" | "occurredOn" | "reversesMovementId">;
+  const movementsOf = (id: Id) => h.probe.rows<Movement>("cashMovements", { sourceId: id });
+  const allocationsOf = (paymentId: Id) => h.probe.rows<PaymentAllocation>("paymentAllocations", { paymentId });
+  const auditsOf = async (entityId: Id) => (await h.probe.rows<AuditRow>("auditLogs", { entityId })).map((a) => a.action);
+  const cancel = (id: Id, reason = "خطأ في المبلغ", key = crypto.randomUUID()) => svc().finance.cancelPayment(id, { reason }, key);
+  const refund = (id: Id, amountMinor: number, key = crypto.randomUUID()) =>
+    svc().finance.refundPayment(id, { amountMinor, reason: "انسحاب ابن" }, key);
+
+  describe("cancelling a receipt", () => {
+    it("restores the balances, keeps the number, says «ملغى» and never twice", async () => {
+      const family = fam().threeKids;
+      const before = await svc().finance.getFamily(family, year());
+      const p = await svc().finance.createPayment(
+        input(family, [{ method: "cash", amountMinor: 5000 }, { method: "card", amountMinor: 2000 }]),
+      );
+      const done = await cancel(p.id);
+      // The receipt as printed, its number and its public link stay.
+      expect(done).toMatchObject({ status: "cancelled", number: p.number, receipt: p.receipt, cancelReason: "خطأ في المبلغ", verificationToken: p.verificationToken });
+      expect((await svc().publicReceipts.verify(p.verificationToken ?? "")).status).toBe("cancelled");
+      expect((await svc().finance.getFamily(family, year())).summaries).toEqual(before.summaries);
+
+      // Each cash row has its opposite, dated today; nothing was edited.
+      const rows = await movementsOf(p.id);
+      const back = rows.filter((m) => m.kind === "payment_reversal");
+      expect(rows).toHaveLength(4);
+      for (const m of rows.filter((x) => x.kind === "payment"))
+        expect(back).toContainEqual(
+          expect.objectContaining({ reversesMovementId: m.id, direction: "out", method: m.method, amountMinor: m.amountMinor, occurredOn: SEED_TODAY }),
+        );
+      expect(await auditsOf(p.id)).toContain("payment.cancel");
+
+      const again = await rejection(cancel(p.id, "مرة ثانية"));
+      expect([again.code, again.message]).toEqual(["conflict", "الإيصال ملغى من قبل"]);
+      await as("owner");
+      await h.arrange.financePolicy({ refundPolicy: "manual" });
+      await expectCode(refund(p.id, 1000), "conflict");
+      expect(await movementsOf(p.id)).toHaveLength(4);
+      // The cancelled number is never given again.
+      const next = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: 1000 }]));
+      expect(next.number).not.toBe(p.number);
+    });
+
+    it("the same key cancels once and gives the same answer", async () => {
+      const p = await svc().finance.createPayment(input(fam().threeKids, [{ method: "cash", amountMinor: 1000 }]));
+      const key = crypto.randomUUID();
+      const [a, b] = await Promise.all([cancel(p.id, "إيصال مكرر", key), cancel(p.id, "إيصال مكرر", key)]);
+      expect(b).toEqual(a);
+      expect(await movementsOf(p.id)).toHaveLength(2);
+    });
+
+    it("a draft is cancelled without any money moving, and a reason is always needed", async () => {
+      const draft = await svc().finance.createPayment(input(fam().threeKids, [{ method: "cash", amountMinor: 1000 }], { approve: false }));
+      await expectCode(cancel(draft.id, "  "), "validation");
+      expect(await cancel(draft.id, "لم يدفع")).toMatchObject({ status: "cancelled", number: null });
+      expect(await movementsOf(draft.id)).toEqual([]);
+      expect(await allocationsOf(draft.id)).toEqual([]);
+      await expectCode(svc().finance.approvePayment(draft.id, crypto.randomUUID()), "conflict");
+    });
+
+    it("a closed day's receipt needs payments:cancel_closed, is written down apart, and its cash goes back today", async () => {
+      const { box } = boxFor(fam().threeKids);
+      const closed = h.seed.db.cashDayClosings.filter((c) => c.cashboxId === box.id && c.reopenedAt === null).at(-1);
+      const old = h.seed.db.payments.find(
+        (p) =>
+          p.cashboxId === box.id && p.status === "approved" && p.receivedOn <= (closed?.date ?? "") &&
+          h.seed.db.paymentLines.some((l) => l.paymentId === p.id && l.method === "cash"),
+      );
+      if (!old) throw new Error("seed: no closed day's cash receipt");
+      expect((await svc().finance.getReceipt(old.id)).dayClosed).toBe(true);
+      await expectCode(cancel(old.id), "forbidden");
+      expect((await svc().finance.getReceipt(old.id)).payment.status).toBe("approved");
+      await as("accountant");
+      await cancel(old.id, "إيصال مكرر");
+      const actions = await auditsOf(old.id);
+      expect(actions).toContain("payment.cancel_after_closing");
+      expect(actions).not.toContain("payment.cancel");
+      const back = (await movementsOf(old.id)).filter((m) => m.kind === "payment_reversal");
+      expect(back.length).toBeGreaterThan(0);
+      expect(new Set(back.map((m) => m.occurredOn))).toEqual(new Set([SEED_TODAY]));
+    });
+
+    it("money moved by a later discount is taken back from where it is now", async () => {
+      await as("accountant");
+      const family = fam().threeKids;
+      const before = (await summary(family)).remainingMinor;
+      const p = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: 3000 }]));
+      const [first] = await allocationsOf(p.id);
+      const charge = h.seed.db.charges.find((c) => c.id === first?.chargeId);
+      if (!first || !charge) throw new Error("no allocation");
+      // Cover the charge, then discount it: part of this receipt moves to a sibling.
+      const left = (await svc().finance.getFamily(family, year())).summaries[0]?.remainingMinor ?? 0;
+      const all = await svc().finance.createPayment(input(family, [{ method: "bank_transfer", amountMinor: left - 5000, reference: "T1" }]));
+      await svc().finance.addDiscount(
+        { chargeId: charge.id, kind: "manual", inputMode: "amount", amountMinor: 1000, percent: null, presetId: null, reason: "خصم بعد الدفع" },
+        crypto.randomUUID(),
+      );
+      await cancel(all.id);
+      await cancel(p.id);
+      expect((await summary(family)).remainingMinor).toBe(before - 1000);
+      for (const id of [p.id, all.id])
+        expect((await allocationsOf(id)).reduce((s, a) => s + a.amountMinor, 0)).toBe(0);
+    });
+
+    it("another branch's receipt is not found, and a role without the right is refused", async () => {
+      const p = await svc().finance.createPayment(input(fam().threeKids, [{ method: "cash", amountMinor: 1000 }]));
+      await expectCode(cancel(crypto.randomUUID()), "not_found");
+      await as("branchManager");
+      await expectCode(cancel(p.id), "forbidden");
+      await expectCode(refund(p.id, 100), "forbidden");
+    });
+  });
+
+  describe("giving money back", () => {
+    it("is not offered or allowed under refundPolicy = none", async () => {
+      await as("accountant");
+      const family = fam().threeKids;
+      const p = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: 3000 }]));
+      expect((await svc().finance.getReceipt(p.id)).can.refund).toBe(false);
+      expect((await svc().finance.getFamily(family, year())).can.refundPayment).toBe(false);
+      for (const refundPolicy of ["none", "family_credit"] as const) {
+        await h.arrange.financePolicy({ refundPolicy });
+        const e = await rejection(refund(p.id, 1000));
+        expect([e.code, e.message]).toEqual(["conflict", "الاسترداد غير مفعّل في سياسات المالية"]);
+      }
+    });
+
+    it("manual: part then the rest, money out of the cashbox, owed again; then no cancel", async () => {
+      await h.arrange.financePolicy({ refundPolicy: "manual" });
+      const family = fam().threeKids;
+      const p = await svc().finance.createPayment(
+        input(family, [{ method: "card", amountMinor: 1000 }, { method: "cash", amountMinor: 2000 }]),
+      );
+      await expectCode(refund(p.id, 1000), "forbidden");
+      await as("accountant");
+      const left = (await summary(family)).remainingMinor;
+      const part = await refund(p.id, 1000);
+      // Cash when the receipt had cash, whatever line came first.
+      expect(part).toMatchObject({ paymentId: p.id, amountMinor: 1000, method: "cash", refundedOn: SEED_TODAY });
+      expect((await summary(family)).remainingMinor).toBe(left + 1000);
+      expect(await svc().finance.getReceipt(p.id)).toMatchObject({ heldMinor: 2000, refundedMinor: 1000, payment: { status: "approved" }, can: { cancel: false } });
+      const over = await rejection(refund(p.id, 2001));
+      expect(over.code).toBe("validation");
+      expect(over.message).toContain("أكبر مما بقي");
+      const no = await rejection(cancel(p.id));
+      expect([no.code, no.message]).toEqual(["conflict", "لا يُلغى إيصال سُجّل عليه استرداد"]);
+      await refund(p.id, 2000);
+      expect((await svc().finance.getReceipt(p.id)).payment.status).toBe("refunded");
+      expect((await summary(family)).remainingMinor).toBe(left + 3000);
+      expect((await movementsOf(p.id)).filter((m) => m.kind === "refund").map((m) => [m.direction, m.method, m.amountMinor, m.occurredOn])).toEqual([
+        ["out", "cash", 1000, SEED_TODAY],
+        ["out", "cash", 2000, SEED_TODAY],
+      ]);
+      expect((await auditsOf(p.id)).filter((a) => a === "payment.refund")).toHaveLength(2);
+      await expectCode(refund(p.id, 1), "conflict");
+      const refunded = await rejection(cancel(p.id));
+      expect([refunded.code, refunded.message]).toEqual(["conflict", "لا يُلغى إيصال مسترد"]);
+    });
+
+    it("takes the money not used on fees first, then the last fees covered", async () => {
+      await h.arrange.financePolicy({ refundPolicy: "manual" });
+      await as("accountant");
+      const family = fam().threeKids;
+      // The opening balance is covered first, so it is the last to reopen.
+      const opening = await svc().finance.addOpeningBalance(
+        { familyAccountId: family, branchId: boxFor(family).branchId, amountMinor: 4000, description: "رصيد سابق" },
+        crypto.randomUUID(),
+      );
+      const p = await svc().finance.createPayment(
+        input(family, [{ method: "bank_transfer", amountMinor: (await summary(family)).remainingMinor, reference: "T9" }]),
+      );
+      const rows = await allocationsOf(p.id);
+      const fee = rows.find((a) => a.chargeId !== opening.id);
+      expect(rows).toHaveLength(2);
+      expect(rows.find((a) => a.chargeId === opening.id)?.amountMinor).toBe(4000);
+      if (!fee) throw new Error("no fee paid");
+      // Everything is paid: a discount now leaves 700 that no fee needs.
+      await svc().finance.addDiscount(
+        { chargeId: fee.chargeId, kind: "manual", inputMode: "amount", amountMinor: 700, percent: null, presetId: null, reason: "خصم بعد الدفع" },
+        crypto.randomUUID(),
+      );
+      const settled = await allocationsOf(p.id);
+      expect(settled).toHaveLength(3);
+      expect((await refund(p.id, 700)).method).toBe("bank_transfer");
+      expect(await allocationsOf(p.id)).toHaveLength(3);
+      expect((await summary(family)).remainingMinor).toBe(0);
+      // From here on the fees reopen, the last covered first.
+      await refund(p.id, fee.amountMinor - 700 + 1);
+      const seen = new Set(settled.map((a) => a.id));
+      const reversed = (await allocationsOf(p.id)).filter((a) => !seen.has(a.id));
+      expect(reversed).toHaveLength(2);
+      expect(reversed.find((a) => a.chargeId === fee.chargeId)?.amountMinor).toBe(700 - fee.amountMinor);
+      expect(reversed.find((a) => a.chargeId === opening.id)?.amountMinor).toBe(-1);
+      expect((await summary(family)).remainingMinor).toBe(fee.amountMinor - 700 + 1);
+    });
+
+    it("the same key gives money back once", async () => {
+      await h.arrange.financePolicy({ refundPolicy: "manual" });
+      await as("accountant");
+      const p = await svc().finance.createPayment(input(fam().threeKids, [{ method: "cash", amountMinor: 3000 }]));
+      const key = crypto.randomUUID();
+      const [a, b] = await Promise.all([refund(p.id, 1000, key), refund(p.id, 1000, key)]);
+      expect(b).toEqual(a);
+      expect(await h.probe.rows("paymentRefunds", { paymentId: p.id })).toHaveLength(1);
+    });
   });
 
   describe("the sheet's draft", () => {

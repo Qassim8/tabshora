@@ -13,6 +13,7 @@ import { requireModule } from "../services/access";
 import { idempotencyKeyOf } from "../services/idempotency";
 import { getPaymentDraft, getReceipt, listPayments } from "../services/payments/read";
 import { approvePayment, createPayment } from "../services/payments/receive";
+import { cancelPayment, refundPayment } from "../services/payments/undo";
 import type { ReceiptKeys } from "../services/payments/token";
 import type { Ctx } from "../services/setup/common";
 
@@ -61,5 +62,11 @@ export function registerPaymentRoutes(app: FastifyInstance, { db, clock, keys }:
   );
   api.post("/api/v1/payments/:id/approve", { schema: { params: IdParam } }, async (req) =>
     approvePayment(ctxOf(req), keys, keyOf(req), req.params.id),
+  );
+  api.post("/api/v1/payments/:id/cancel", { schema: { params: IdParam } }, async (req) =>
+    cancelPayment(ctxOf(req), keys, keyOf(req), req.params.id, req.body),
+  );
+  api.post("/api/v1/payments/:id/refunds", { schema: { params: IdParam } }, async (req, reply) =>
+    reply.code(201).send(await refundPayment(ctxOf(req), keyOf(req), req.params.id, req.body)),
   );
 }

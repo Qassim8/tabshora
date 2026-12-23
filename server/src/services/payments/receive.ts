@@ -35,7 +35,7 @@ import { reachableFamily } from "../fees/read";
 import { runIdempotent } from "../idempotency";
 import { blankToNull, day, decimalText, type Ctx } from "../setup/common";
 import { todayFor } from "../students/common";
-import { amountOfLines, lineOf, onRow, paymentOf, withToken } from "./common";
+import { amountOfLines, lastClosingOf, lineOf, onRow, paymentOf, withToken } from "./common";
 import { openChargesOf, payrollAllowed } from "./family";
 import { buildReceipt } from "./snapshot";
 import { currentKeyVersion, receiptToken, receiptTokenHash, type ReceiptKeys } from "./token";
@@ -100,7 +100,7 @@ export async function approvePayment(ctx: Ctx, keys: ReceiptKeys, key: string, i
 type Plan = ReturnType<typeof allocatePayment>;
 
 /** The family as it is now, under its lock. */
-async function lockedFamily(tx: Tx, id: Id): Promise<LoadedFamily> {
+export async function lockedFamily(tx: Tx, id: Id): Promise<LoadedFamily> {
   const [family] = await loadFamilies(tx, [id]);
   if (!family) throw notFound("ولي الأمر وأبناؤه");
   return family;
@@ -284,7 +284,7 @@ async function approve(
 }
 
 /** What the log keeps: never the public code; the printed copy is on the receipt itself. */
-function auditOf(p: Payment, lines: readonly PaymentLine[]) {
+export function auditOf(p: Payment, lines: readonly PaymentLine[]) {
   return {
     id: p.id,
     number: p.number,
@@ -338,10 +338,8 @@ async function assertOwnNotice(tx: Tx, ctx: Ctx, attachmentId: Id): Promise<void
 }
 
 /** The user's words for a closed day; the trigger on the ledger is the last guard. */
-async function assertCashDateOpen(tx: Tx, cashboxId: Id, date: IsoDate, today: IsoDate): Promise<void> {
-  const last = await tx.selectFrom("cashDayClosings").select(["date", "carriedMinor"])
-    .where("cashboxId", "=", cashboxId).where("reopenedAt", "is", null).orderBy("date", "desc").limit(1).executeTakeFirst();
-  const why = cashDateBlocker(date, today, last ? [{ date: day(last.date), carriedMinor: Number(last.carriedMinor), reopenedAt: null }] : []);
+export async function assertCashDateOpen(tx: Tx, cashboxId: Id, date: IsoDate, today: IsoDate): Promise<void> {
+  const why = cashDateBlocker(date, today, await lastClosingOf(tx, cashboxId));
   if (why) throw validation(why);
 }
 

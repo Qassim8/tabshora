@@ -99,7 +99,11 @@ function ReceiptPanel({
       p.receipt,
       p,
     );
-  const message = text ? receiptWhatsAppText(text, p.verificationToken) : null;
+  // The message says the money was received: never for a cancelled receipt
+  // (DEC-044). Its PDF, stamped «ملغى», may still be shared, without it.
+  const cancelled = p.status === "cancelled";
+  const message =
+    text && !cancelled ? receiptWhatsAppText(text, p.verificationToken) : null;
 
   // «طباعة» from a list: open the print dialog once, after the copy paints.
   const { print } = out;
@@ -161,7 +165,7 @@ function ReceiptPanel({
             pdf={out.pdf}
             onPrint={out.print}
             chatUrl={message ? whatsappUrl(view.payerPhone, message) : null}
-            onSharePdf={message ? () => out.sharePdf(message) : null}
+            onSharePdf={text ? () => out.sharePdf(message ?? "") : null}
           />
         </div>
       }

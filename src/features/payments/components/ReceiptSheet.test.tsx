@@ -74,6 +74,7 @@ describe("past receipts", () => {
     expect(within(sheet).getByRole("article", { name: `إيصال رقم ${p.number ?? ""}` })).toBeInTheDocument();
     // Refund is never offered under refundPolicy = none.
     expect(within(sheet).queryByRole("button", { name: "استرداد" })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole("link", { name: "إرسال عبر واتساب" })).toBeInTheDocument();
 
     const amount = seed.db.paymentLines
       .filter((l) => l.paymentId === p.id)
@@ -92,6 +93,9 @@ describe("past receipts", () => {
     expect(seed.db.payments.find((x) => x.id === p.id)?.number).toBe(p.number);
     expect(left(familyId, p.currency)).toBe(expected);
     expect(await within(sheet).findByText(/هذا الإيصال ملغى/)).toBeInTheDocument();
+    // Its message says the money was received: not sent for a cancelled one (DEC-044).
+    expect(within(sheet).queryByRole("link", { name: /واتساب/ })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: /مشاركة الإيصال PDF|جاري التجهيز/ })).toBeInTheDocument();
   });
 
   it("offers «استرداد» under the manual policy, only to whom may refund", async () => {

@@ -16,7 +16,10 @@ import {
   FinanceInvariantError,
   PAYMENT_EXCEEDS_BALANCE,
   percentOf,
+  planCancellation,
   planRebalance,
+  planRefund,
+  refundMethodOf,
   presetAmount,
   rescheduleRemaining,
   scheduleStatus,
@@ -725,5 +728,52 @@ describe("addToComingLines (DEC-028)", () => {
     const out = addToComingLines(lines, 500, "2027-04-01");
     expect(out).toHaveLength(5);
     expect(out[4]).toMatchObject({ dueDate: "2027-05-01", amountMinor: 500 });
+  });
+});
+
+describe("undoing a receipt: planCancellation and planRefund", () => {
+  const key = (chargeId: string, chargedOn: string) => ({
+    chargeId, chargedOn, kind: "fee" as const, studentNumber: "1", feeKind: null,
+  });
+  const row = (id: string, chargeId: string, amountMinor: number, createdAt = "2026-09-01T10:00:00Z", reversesAllocationId: string | null = null) => ({
+    id, paymentId: "p", chargeId, amountMinor, createdAt, reversesAllocationId,
+  });
+  const charges = [key("old", "2026-09-01"), key("mid", "2026-10-01"), key("new", "2026-11-01")];
+  // Out of order on purpose: rows of one moment have no order of their own.
+  const rows = [row("b", "mid", 200), row("c", "new", 300), row("a", "old", 100)];
+  const undo = (amountMinor: number, heldMinor = 600, allocations = rows) =>
+    planRefund({ amountMinor, heldMinor, allocations, charges }).map((r) => [r.allocationId, r.amountMinor]);
+
+  it("a cancellation takes back what each row still holds, and nothing already moved", () => {
+    const moved = [...rows, row("b1", "mid", -50, "2026-10-01T10:00:00Z", "b"), row("a1", "old", -100, "2026-10-01T10:00:00Z", "a")];
+    expect(planCancellation(moved)).toEqual([
+      { allocationId: "b", chargeId: "mid", amountMinor: 150 },
+      { allocationId: "c", chargeId: "new", amountMinor: 300 },
+    ]);
+  });
+
+  it("a refund reopens the last fees covered, down to a part of one", () => {
+    expect(undo(300)).toEqual([["c", 300]]);
+    expect(undo(350)).toEqual([["c", 300], ["b", 50]]);
+    expect(undo(600)).toEqual([["c", 300], ["b", 200], ["a", 100]]);
+  });
+
+  it("a later row goes before an earlier one, whatever its charge", () => {
+    expect(undo(150, 700, [...rows, row("d", "old", 100, "2026-10-05T10:00:00Z")])).toEqual([["d", 100], ["c", 50]]);
+  });
+
+  it("money no fee used goes first", () => {
+    expect(undo(40, 640)).toEqual([]);
+    expect(undo(41, 640)).toEqual([["c", 1]]);
+  });
+
+  it("never more than what is held", () => {
+    expect(() => undo(601)).toThrow();
+    expect(() => undo(0)).toThrow();
+  });
+
+  it("goes back in cash when any of it was cash", () => {
+    expect(refundMethodOf(["card", "cash"])).toBe("cash");
+    expect(refundMethodOf(["bankak_sdg"])).toBe("bankak_sdg");
   });
 });

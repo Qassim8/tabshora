@@ -226,10 +226,14 @@ export function whatsappChatUrl(phone: string, text: string): string {
  */
 export function sharePdfFile(p: {
   file: File;
+  /** Empty = the file alone. */
   text: string;
 }): { outcome: "shared" | "downloaded"; share?: Promise<void> } {
   if (canShareFile(p.file)) {
-    const share = navigator.share({ files: [p.file], text: p.text });
+    const share = navigator.share({
+      files: [p.file],
+      ...(p.text ? { text: p.text } : {}),
+    });
     return { outcome: "shared", share };
   }
   downloadFile(p.file);

@@ -243,6 +243,24 @@ describe.each(parityTargets)("Bankak (%s)", (_kind, make) => {
       expect(e.message).toContain(first.number ?? "?");
     });
 
+    it("cancelling the receipt frees its number; giving the money back does not", async () => {
+      await h.arrange.financePolicy({ refundPolicy: "manual" });
+      await as("accountant");
+      const first = await svc().finance.createPayment(bankak(fam().threeKids));
+      await svc().finance.refundPayment(first.id, { amountMinor: 25_000, reason: "أعيد التحويل كله" }, crypto.randomUUID());
+      const taken = await rejection(svc().finance.createPayment(bankak(await other())));
+      expect(taken.code).toBe("conflict");
+      expect(taken.message).toContain(first.number);
+
+      const second = await svc().finance.createPayment(bankak(fam().threeKids, { reference: "BK 1002" }));
+      await svc().finance.cancelPayment(second.id, { reason: "أُدخل المبلغ خطأً" }, crypto.randomUUID());
+      const again = await svc().finance.createPayment(bankak(await other(), { reference: "bk-1002" }));
+      expect(again.status).toBe("approved");
+      // Neither way touched the drawer.
+      for (const id of [first.id, second.id])
+        expect((await h.probe.rows<CashMovement>("cashMovements", { sourceId: id })).map((m) => m.method)).toEqual(["bankak_sdg", "bankak_sdg"]);
+    });
+
     it("does not mix with the reference of an ordinary transfer", async () => {
       const family = fam().threeKids;
       const { box, currency } = boxFor(family);

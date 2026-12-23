@@ -1,8 +1,7 @@
 /**
  * The family account (DEC-024..028): discounts, cancelling, payment dates,
  * opening balances, the payer change, the price list and the collection list.
- * Runs on the mock and on the real server. The tests that cancel a receipt
- * run on the mock only until the server does ([http after cancelling]).
+ * Runs on the mock and on the real server.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CashMovement, Charge, ChargeAdjustment, Id, PaymentAllocation, Student, StudentGuardian } from "@/shared/schemas";
@@ -30,13 +29,10 @@ import { parityTargets, type Parity } from "@/test/parity";
 
 type AuditRow = { action: string; reason: string | null };
 
-describe.each(parityTargets)("family account (%s)", (kind, make) => {
+describe.each(parityTargets)("family account (%s)", (_kind, make) => {
   let h: Parity;
   const svc = () => h.services;
   const seed = () => h.seed;
-  /** Cancelling a receipt comes with the second half of B3-1. */
-  const afterCancel = (name: string, fn: () => Promise<void>) =>
-    (kind === "mock" ? it : it.skip)(`${name} [http after cancelling]`, fn);
 
   const reset = async () => {
     h = await make();
@@ -259,7 +255,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
       ]);
     });
 
-    afterCancel("cancelling restores the family and cashbox balances without deleting rows", async () => {
+    it("cancelling restores the family and cashbox balances without deleting rows", async () => {
       await as("accountant");
       const family = fam().threeKids;
       const { box } = await boxFor(family);

@@ -17,7 +17,13 @@ import {
   normalizeBankakRef,
   parseBankakRate,
 } from "@/shared/bankak";
-import { allocatePayment } from "@/shared/finance";
+import {
+  allocatePayment,
+  planCancellation,
+  planRefund,
+  refundMethodOf,
+  type AllocationReversal,
+} from "@/shared/finance";
 import {
   NO_YEAR_FOR_RECEIPT,
   counterKey,
@@ -28,6 +34,7 @@ import { formatMoney, money } from "@/shared/money";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
 import {
+  allocationKeyOf,
   familyOrThrow,
   openChargesOf,
   paymentAmountMinor,
@@ -372,6 +379,29 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
   return payment;
 }
 
+const allocationsOf = (db: MockDb, paymentId: Id) =>
+  db.paymentAllocations.filter((a) => a.paymentId === paymentId);
+
+/** New negative rows; what was written is never edited. */
+function pushReversals(
+  ctx: OpContext,
+  paymentId: Id,
+  reversals: readonly AllocationReversal[],
+) {
+  for (const r of reversals) {
+    const row: PaymentAllocation = {
+      id: ctx.newId(),
+      paymentId,
+      chargeId: r.chargeId,
+      amountMinor: -r.amountMinor,
+      reversesAllocationId: r.allocationId,
+      createdBy: ctx.actorId,
+      createdAt: ctx.now,
+    };
+    ctx.db.paymentAllocations.push(row);
+  }
+}
+
 /**
  * Cancels without deleting anything: the number stays (never reused), what
  * is still allocated gets negative reversal rows (an allocation already moved
@@ -389,7 +419,7 @@ export function cancelPayment(
   const payment = db.payments.find((p) => p.id === paymentId);
   if (!payment) throw notFound("الإيصال");
   if (payment.status === "cancelled") throw conflict("الإيصال ملغى من قبل");
-  if (payment.status === "refunded") throw conflict("لا يُلغى سند مسترد");
+  if (payment.status === "refunded") throw conflict("لا يُلغى إيصال مسترد");
   if (paymentRefundedMinor(db, payment.id) > 0)
     throw conflict("لا يُلغى إيصال سُجّل عليه استرداد");
 
@@ -398,27 +428,7 @@ export function cancelPayment(
   // apart, so oversight can tell it from an ordinary cancellation (DEC-031).
   const afterClosing = paymentDayClosed(db, payment);
   if (payment.status === "approved") {
-    const mine = db.paymentAllocations.filter(
-      (a) => a.paymentId === payment.id,
-    );
-    for (const a of mine.filter((x) => x.reversesAllocationId === null)) {
-      const live =
-        a.amountMinor +
-        mine
-          .filter((x) => x.reversesAllocationId === a.id)
-          .reduce((s, x) => s + x.amountMinor, 0);
-      if (live <= 0) continue;
-      const reversal: PaymentAllocation = {
-        id: ctx.newId(),
-        paymentId: payment.id,
-        chargeId: a.chargeId,
-        amountMinor: -live,
-        reversesAllocationId: a.id,
-        createdBy: ctx.actorId,
-        createdAt: ctx.now,
-      };
-      db.paymentAllocations.push(reversal);
-    }
+    pushReversals(ctx, payment.id, planCancellation(allocationsOf(db, payment.id)));
     const movements = db.cashMovements.filter(
       (m) =>
         m.sourceType === "payment" &&
@@ -494,40 +504,27 @@ export function refundPayment(
 
   // Cash when the receipt had cash, else the way it was paid; it goes out
   // today, the current open day (DEC-030).
-  const paidBy = db.paymentLines
-    .filter((l) => l.paymentId === payment.id)
-    .map((l) => l.method);
-  const method = paidBy.includes("cash") ? "cash" : (paidBy[0] ?? "cash");
+  const method = refundMethodOf(
+    db.paymentLines
+      .filter((l) => l.paymentId === payment.id)
+      .map((l) => l.method),
+  );
   if (method === "cash") assertCashDateOpen(ctx, payment.cashboxId, ctx.today);
 
-  const mine = db.paymentAllocations.filter((a) => a.paymentId === payment.id);
-  const live = mine
-    .filter((a) => a.reversesAllocationId === null)
-    .map((a) => ({
-      row: a,
-      left:
-        a.amountMinor +
-        mine
-          .filter((x) => x.reversesAllocationId === a.id)
-          .reduce((s, x) => s + x.amountMinor, 0),
-    }))
-    .filter((x) => x.left > 0);
-  const used = live.reduce((s, x) => s + x.left, 0);
-  let toReverse = Math.max(0, amountMinor - (held - used));
-  for (const { row, left } of [...live].reverse()) {
-    if (toReverse <= 0) break;
-    const take = Math.min(left, toReverse);
-    toReverse -= take;
-    db.paymentAllocations.push({
-      id: ctx.newId(),
-      paymentId: payment.id,
-      chargeId: row.chargeId,
-      amountMinor: -take,
-      reversesAllocationId: row.id,
-      createdBy: ctx.actorId,
-      createdAt: ctx.now,
-    });
-  }
+  const paidOn = allocationsOf(db, payment.id);
+  const charges = new Set(paidOn.map((a) => a.chargeId));
+  pushReversals(
+    ctx,
+    payment.id,
+    planRefund({
+      amountMinor,
+      heldMinor: held,
+      allocations: paidOn,
+      charges: db.charges
+        .filter((c) => charges.has(c.id))
+        .map((c) => allocationKeyOf(db, c)),
+    }),
+  );
 
   const refund: PaymentRefund = {
     id: ctx.newId(),
@@ -562,6 +559,8 @@ export function refundPayment(
     payment.status = "refunded";
     payment.updatedAt = ctx.now;
   }
+  // As the server does after anything that moves paid money (04 §3).
+  settleFamily(ctx, payment.familyAccountId, payment.currency);
   writeAudit(ctx, {
     action: "payment.refund",
     entityType: "payment",

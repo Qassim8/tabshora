@@ -27,7 +27,7 @@ import { loadFamilies, summariesOf } from "../fees/families";
 import { reachableFamily } from "../fees/read";
 import { day, type Ctx } from "../setup/common";
 import { todayFor } from "../students/common";
-import { onRow, paymentOf, withToken } from "./common";
+import { onRow, paymentOf, withToken, lastClosingOf } from "./common";
 import { leftOn, nextDueOf, openChargesOf, payrollAllowed } from "./family";
 import type { ReceiptKeys } from "./token";
 
@@ -214,9 +214,7 @@ export async function getReceipt(ctx: Ctx, keys: ReceiptKeys, id: Id): Promise<R
     const remainingNowMinor = leftOn(await openChargesOf(tx, family, payment.currency));
     // Cancelling first uses up the payer's credit, then reopens fees.
     const credit = unallocatedCredit(family.money.payments, family.money.allocations).get(payment.currency) ?? 0;
-    const last = await tx.selectFrom("cashDayClosings").select(["date", "carriedMinor"])
-      .where("cashboxId", "=", payment.cashboxId).where("reopenedAt", "is", null).orderBy("date", "desc").limit(1).executeTakeFirst();
-    const closings = last ? [{ date: day(last.date), carriedMinor: Number(last.carriedMinor), reopenedAt: null }] : [];
+    const closings = await lastClosingOf(tx, payment.cashboxId);
     const policy = await financePolicyOf(tx);
     const may = (action: "cancel" | "cancel_closed" | "refund") => can(ctx.actor.grants, action, "payments", { branchId: payment.branchId });
     return {

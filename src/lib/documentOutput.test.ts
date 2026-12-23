@@ -73,6 +73,13 @@ describe("sharePdfFile", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it("shares the file alone when there is nothing to say with it", () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { canShare: () => true, share });
+    sharePdfFile({ file, text: "" });
+    expect(share).toHaveBeenCalledWith({ files: [file] });
+  });
+
   it("downloads the file otherwise, and opens no chat", () => {
     Object.assign(navigator, { canShare: () => false, share: vi.fn() });
     const open = vi.spyOn(window, "open").mockReturnValue(null);
