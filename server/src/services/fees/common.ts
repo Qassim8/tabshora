@@ -16,8 +16,8 @@ import type {
   PaymentSchedule,
   ScheduleLine,
 } from "@/shared/schemas";
-import { forbidden } from "@/shared/errors";
-import type { SiblingRank } from "@/shared/finance";
+import { conflict, forbidden } from "@/shared/errors";
+import { FROZEN_CHARGE_MESSAGE, type SiblingRank } from "@/shared/finance";
 import type { Db, Tx } from "../../db";
 import type { DB } from "../../db/types";
 import { day, ts, tsN, type Ctx } from "../setup/common";
@@ -80,6 +80,7 @@ export const adjustmentOf = (r: Selectable<DB["chargeAdjustments"]>): ChargeAdju
   percent: r.percent === null ? null : Number(r.percent),
   presetId: r.presetId,
   reason: r.reason,
+  reversesAdjustmentId: r.reversesAdjustmentId,
   createdBy: r.createdBy,
   createdAt: ts(r.createdAt),
   approvedBy: r.approvedBy,
@@ -149,6 +150,23 @@ export async function siblingRanksOf(q: Q, guardianId: Id, academicYearId: Id): 
     birthDate: day(x.birthDate),
     firstEnrolledOn: day(x.first),
   }));
+}
+
+/**
+ * A charge on a family that is not the student's current payer (DEC-044): what
+ * was paid before the change stays as it was, so nothing changes on it by hand.
+ * Read under the family's lock: a payer change takes it too.
+ */
+export async function assertNotFrozen(q: Q, charge: Charge): Promise<void> {
+  if (charge.studentId === null) return;
+  const payer = await q
+    .selectFrom("studentGuardians as l")
+    .innerJoin("familyAccounts as f", "f.guardianId", "l.guardianId")
+    .select("f.id")
+    .where("l.studentId", "=", charge.studentId)
+    .where("l.isPayer", "=", true)
+    .executeTakeFirst();
+  if (payer?.id !== charge.familyAccountId) throw conflict(FROZEN_CHARGE_MESSAGE);
 }
 
 /* ---------- schedules ---------- */

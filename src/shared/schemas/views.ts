@@ -221,6 +221,11 @@ export const ChargeView = z.object({
   paidMinor: z.int(),
   remainingMinor: z.int(),
   feeItemName: z.string().nullable(),
+  /**
+   * On a former payer of the student (DEC-044): what they paid stays theirs,
+   * so its amount, discounts and cancelling are closed.
+   */
+  frozen: z.boolean(),
 });
 export type ChargeView = z.infer<typeof ChargeView>;
 
@@ -462,10 +467,13 @@ export const StudentFeesDraft = z.object({
       name: z.string(),
       kind: z.string(),
       priceMinor: z.int().nullable(),
+      /** The whole yearly amount on the student, whoever pays it (DEC-044). */
       currentMinor: z.int().nullable(),
+      /** The part of it billed before a payer change: it cannot change here. */
+      frozenMinor: z.int(),
     }),
   ),
-  /** Preset ids suggested for this child (sibling rule); never applied by themselves. */
+  /** Preset ids suggested for this child (sibling rule), less the ignored ones; never applied by themselves. */
   suggestedPresetIds: z.array(Id),
   /** Presets already applied on this child's charges this year. */
   appliedPresetIds: z.array(Id),

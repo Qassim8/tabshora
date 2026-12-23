@@ -16,6 +16,10 @@ import {
   FinanceInvariantError,
   PAYMENT_EXCEEDS_BALANCE,
   percentOf,
+  chargeTotals,
+  feeParts,
+  isGrantedDiscount,
+  liveAdjustments,
   planCancellation,
   planRebalance,
   planRefund,
@@ -775,5 +779,42 @@ describe("undoing a receipt: planCancellation and planRefund", () => {
   it("goes back in cash when any of it was cash", () => {
     expect(refundMethodOf(["card", "cash"])).toBe("cash");
     expect(refundMethodOf(["bankak_sdg"])).toBe("bankak_sdg");
+  });
+});
+
+describe("cancelled discounts and frozen fees (DEC-044)", () => {
+  const adj = (over: { id: string; kind?: string; amountMinor: number; reversesAdjustmentId?: string | null; chargeId?: string }) => ({
+    chargeId: "c", kind: "manual", reversesAdjustmentId: null, ...over,
+  });
+  const cancelled = [adj({ id: "a", amountMinor: -100 }), adj({ id: "r", amountMinor: 100, reversesAdjustmentId: "a" })];
+  const kept = adj({ id: "b", amountMinor: -30 });
+
+  it("neither the cancelled discount nor its reversal is live", () => {
+    expect(liveAdjustments([...cancelled, kept])).toEqual([kept]);
+  });
+
+  it("only a granted discount can be cancelled", () => {
+    expect(isGrantedDiscount(kept)).toBe(true);
+    expect(isGrantedDiscount(cancelled[1]!)).toBe(false);
+    for (const kind of ["withdrawal_waiver", "payer_transfer", "late_fee"])
+      expect(isGrantedDiscount(adj({ id: "x", kind, amountMinor: -10 }))).toBe(false);
+  });
+
+  it("a reversal lowers the discounts, it is not a surcharge", () => {
+    const charge = { id: "c", amountMinor: 1000, currency: "SAR", lifecycle: "active" as const, kind: "fee" as const, chargedOn: "2026-09-01" };
+    const late = adj({ id: "l", kind: "late_fee", amountMinor: 7 });
+    expect(chargeTotals([charge], [...cancelled, kept, late], [])[0]).toMatchObject({ discountMinor: 30, surchargeMinor: 7, netMinor: 977 });
+  });
+
+  it("the current payer's newest charge is edited; the rest is frozen at what a transfer left", () => {
+    const charge = (id: string, familyAccountId: string, amountMinor: number, createdAt: string) => ({ id, familyAccountId, amountMinor, createdAt });
+    const old = charge("old", "A", 1000, "2026-09-01T10:00:00Z");
+    const now = charge("now", "B", 600, "2026-10-01T10:00:00Z");
+    const moved = [adj({ id: "t", chargeId: "old", kind: "payer_transfer", amountMinor: -600 }), adj({ id: "d", chargeId: "old", amountMinor: -100 })];
+    expect(feeParts([old, now], "B", moved)).toEqual({ own: now, previous: old, ownMinor: 600, frozenMinor: 400 });
+    // Nothing on the current payer: all of it is frozen.
+    expect(feeParts([old], "B", moved)).toEqual({ own: undefined, previous: old, ownMinor: 0, frozenMinor: 400 });
+    // The first payer is back: their own charge, less what was moved away.
+    expect(feeParts([old, now], "A", moved)).toEqual({ own: old, previous: now, ownMinor: 400, frozenMinor: 600 });
   });
 });

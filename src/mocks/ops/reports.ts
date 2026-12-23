@@ -14,7 +14,7 @@ import type {
   OversightReport,
   PeriodReport,
 } from "@/shared/schemas";
-import { chargeTotals } from "@/shared/finance";
+import { chargeTotals, liveAdjustments } from "@/shared/finance";
 import {
   CASH_NET_NOTE,
   REPORTED_DISCOUNT_KINDS,
@@ -224,7 +224,8 @@ export function discountReport(
   const wanted = new Set(branches.map((b) => b.id));
   const kinds = new Set<string>(REPORTED_DISCOUNT_KINDS);
   const rows: DiscountRow[] = [];
-  for (const adj of db.chargeAdjustments) {
+  // A cancelled discount was given back: not in the report (DEC-044).
+  for (const adj of liveAdjustments(db.chargeAdjustments)) {
     if (adj.amountMinor >= 0 || !kinds.has(adj.kind)) continue;
     const charge = db.charges.find((c) => c.id === adj.chargeId);
     if (!charge || !wanted.has(charge.branchId)) continue;

@@ -6,7 +6,8 @@
 import {
   balanceOfCharge,
   chargeStatus,
-  currentFeeCharge,
+  feeParts,
+  liveAdjustments,
   netOfCharge,
   paidOnCharge,
   siblingOrder,
@@ -50,6 +51,8 @@ export function chargeView(
   adjustments: readonly ChargeAdjustment[],
   allocations: readonly AllocationLike[],
   feeItemName: string | null,
+  /** The students this family pays for now. */
+  kidIds: ReadonlySet<Id>,
 ): ChargeView {
   const own = adjustments.filter((a) => a.chargeId === charge.id);
   return {
@@ -60,6 +63,7 @@ export function chargeView(
     paidMinor: paidOnCharge(charge, allocations),
     remainingMinor: charge.lifecycle === "cancelled" ? 0 : balanceOfCharge(charge, own, allocations),
     feeItemName,
+    frozen: charge.studentId !== null && !kidIds.has(charge.studentId),
   };
 }
 
@@ -125,7 +129,9 @@ export function familyLog(
       at: a.createdAt,
       date: a.createdAt.slice(0, 10),
       kind: "adjustment",
-      description: `${adjustmentKindLabels[a.kind]}${a.percent !== null ? ` ${a.percent}%` : ""} على ${c.description}: ${a.reason}`,
+      description: a.reversesAdjustmentId
+        ? `إلغاء ${adjustmentKindLabels[a.kind]} على ${c.description}: ${a.reason}`
+        : `${adjustmentKindLabels[a.kind]}${a.percent !== null ? ` ${a.percent}%` : ""} على ${c.description}: ${a.reason}`,
       amountMinor: a.amountMinor,
       currency: c.currency,
       studentName: nameOf(c.studentId),
@@ -271,6 +277,8 @@ export type FeesDraftFacts = {
   /** Adjustments of those charges. */
   adjustments: readonly ChargeAdjustment[];
   presets: readonly DiscountPreset[];
+  /** Presets ignored for this student this year, or cancelled after being applied. */
+  dismissedPresetIds: readonly Id[];
   policy: Pick<FinancePolicy, "siblingOrderBy" | "defaultSchedule">;
   /** The payer's enrolled children, this student included. */
   siblings: SiblingRank[];
@@ -300,23 +308,27 @@ export function feesDraft(f: FeesDraftFacts): StudentFeesDraft {
     currency: f.currency,
     items: f.feeItems
       .filter((x) => x.archivedAt === null || f.current.some((c) => c.feeItemId === x.id))
-      .map((x) => ({
-        feeItemId: x.id,
-        name: x.name,
-        kind: x.kind,
-        priceMinor: f.prices.find((p) => p.feeItemId === x.id)?.amountMinor ?? null,
-        currentMinor:
-          currentFeeCharge(f.current.filter((c) => c.feeItemId === x.id), family?.id ?? null)?.amountMinor ?? null,
-      })),
+      .map((x) => {
+        const matches = f.current.filter((c) => c.feeItemId === x.id);
+        const { ownMinor, frozenMinor } = feeParts(matches, family?.id ?? null, f.adjustments);
+        return {
+          feeItemId: x.id,
+          name: x.name,
+          kind: x.kind,
+          priceMinor: f.prices.find((p) => p.feeItemId === x.id)?.amountMinor ?? null,
+          currentMinor: matches.length > 0 ? ownMinor + frozenMinor : null,
+          frozenMinor,
+        };
+      }),
     suggestedPresetIds: suggestDiscounts(
       { children: f.siblings },
       { studentId: selfId, currency: f.currency },
       [...f.presets],
       orderBy,
-    ),
+    ).filter((id) => !f.dismissedPresetIds.includes(id)),
     appliedPresetIds: [
       ...new Set(
-        f.adjustments
+        liveAdjustments(f.adjustments)
           .filter((a) => a.presetId !== null && f.current.some((c) => c.id === a.chargeId))
           .map((a) => a.presetId ?? ""),
       ),

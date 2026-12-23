@@ -168,6 +168,7 @@ export interface ChargeAdjustments {
   percent: Numeric | null;
   presetId: string | null;
   reason: string;
+  reversesAdjustmentId: string | null;
 }
 
 export interface Charges {

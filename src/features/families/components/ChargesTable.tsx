@@ -1,4 +1,4 @@
-import { BadgePercentIcon, XCircleIcon } from "lucide-react";
+import { BadgePercentIcon, Undo2Icon, XCircleIcon } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { MoneyText } from "@/components/ui/money-text";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -12,7 +12,8 @@ import {
 } from "@/components/ui/table";
 import { adjustmentKindLabels } from "@/shared/labels";
 import { money } from "@/shared/money";
-import type { ChargeView } from "@/shared/schemas";
+import { isGrantedDiscount, liveAdjustments } from "@/shared/finance";
+import type { ChargeAdjustment, ChargeView } from "@/shared/schemas";
 
 /** Charges of one child (or the opening balances), with their actions. */
 export function ChargesTable({
@@ -20,11 +21,13 @@ export function ChargesTable({
   caption,
   onDiscount,
   onCancel,
+  onCancelDiscount,
 }: {
   charges: readonly ChargeView[];
   caption: string;
   onDiscount?: (v: ChargeView) => void;
   onCancel?: (v: ChargeView) => void;
+  onCancelDiscount?: (v: ChargeView, discount: ChargeAdjustment) => void;
 }) {
   const hasActions = onDiscount !== undefined || onCancel !== undefined;
   return (
@@ -51,6 +54,8 @@ export function ChargesTable({
           {charges.map((v) => {
             const cur = v.charge.currency;
             const cancelled = v.charge.lifecycle === "cancelled";
+            const closed = cancelled || v.frozen;
+            const live = liveAdjustments(v.adjustments);
             const adjustments = v.adjustments.reduce(
               (s, a) => s + a.amountMinor,
               0,
@@ -67,11 +72,25 @@ export function ChargesTable({
                     >
                       {v.charge.description}
                     </span>
-                    {v.adjustments.length > 0 && (
+                    {live.map((a) => (
+                      <span
+                        key={a.id}
+                        className="flex items-center gap-1 text-caption text-muted-foreground"
+                      >
+                        {adjustmentKindLabels[a.kind]}
+                        {onCancelDiscount && !closed && isGrantedDiscount(a) && (
+                          <IconButton
+                            size="icon-sm"
+                            label={`إلغاء ${adjustmentKindLabels[a.kind]} على ${v.charge.description}`}
+                            icon={<Undo2Icon />}
+                            onClick={() => onCancelDiscount(v, a)}
+                          />
+                        )}
+                      </span>
+                    ))}
+                    {v.frozen && !cancelled && (
                       <span className="text-caption text-muted-foreground">
-                        {v.adjustments
-                          .map((a) => adjustmentKindLabels[a.kind])
-                          .join("، ")}
+                        قبل تغيير ولي الأمر الدافع
                       </span>
                     )}
                   </span>
@@ -100,7 +119,7 @@ export function ChargesTable({
                 </TableCell>
                 {hasActions && (
                   <TableCell>
-                    {!cancelled && (
+                    {!closed && (
                       <span className="flex gap-1">
                         {onDiscount && v.netMinor > 0 && (
                           <IconButton

@@ -9,15 +9,19 @@
 import { conflict, forbidden, notFound, validation } from "@/shared/errors";
 import {
   balanceOfCharge,
+  DISCOUNT_CANCELLED_MESSAGE,
   discountTarget,
   familyNetPaid,
+  isGrantedDiscount,
   netOfCharge,
+  NOT_A_DISCOUNT_MESSAGE,
   validateChargeCancellation,
 } from "@/shared/finance";
 import { siblingPositionText } from "@/shared/labels";
 import {
   AddDiscountInput,
   CancelChargeInput,
+  CancelDiscountInput,
   ChangePayerInput,
   DiscountSuggestionInput,
   OpeningBalanceInput,
@@ -39,7 +43,9 @@ import { runIdempotent } from "../idempotency";
 import { parse, type Ctx } from "../setup/common";
 import { ensureFamilyAccount, todayFor } from "../students/common";
 import {
+  adjustmentOf,
   assertMayGrantDiscount,
+  assertNotFrozen,
   branchCurrencyOf,
   chargeOf,
   familyLedger,
@@ -131,6 +137,87 @@ export async function addDiscount(ctx: Ctx, key: string, raw: unknown): Promise<
   return run(ctx, key, "POST /discounts", input, 201, (tx) => discountCharge(tx, ctx, input.chargeId, input));
 }
 
+/**
+ * `POST /discounts/:id/cancel` (DEC-044): one opposite row on the same charge,
+ * once. A sibling preset is also remembered as ignored, so its suggestion does
+ * not come back by itself; adding it again is a choice.
+ */
+export async function cancelDiscount(ctx: Ctx, key: string, id: Id, raw: unknown): Promise<ChargeAdjustment> {
+  const parsed = CancelDiscountInput.safeParse(raw);
+  if (!parsed.success) throw validation("سبب إلغاء الخصم مطلوب");
+  const { reason } = parsed.data;
+  const found = await ctx.db.selectFrom("chargeAdjustments").selectAll().where("id", "=", id).executeTakeFirst();
+  if (!found) throw notFound("الخصم");
+  const discount = adjustmentOf(found);
+  const at = await chargeRow(ctx.db, discount.chargeId);
+  onRow(ctx, "update", "fees", at.branchId, "الخصم");
+  return run(ctx, key, "POST /discounts/:id/cancel", { id, reason }, 200, async (tx) => {
+    await assertMayGrantDiscount(tx, ctx);
+    await lockFamilies(tx, [at.familyAccountId]);
+    const charge = await chargeRow(tx, discount.chargeId);
+    if (!isGrantedDiscount(discount)) throw conflict(NOT_A_DISCOUNT_MESSAGE);
+    // The rows are append-only, so only a reversal could have appeared since.
+    const reversed = await tx.selectFrom("chargeAdjustments").select("id").where("reversesAdjustmentId", "=", id).executeTakeFirst();
+    if (reversed) throw conflict(DISCOUNT_CANCELLED_MESSAGE);
+    if (charge.lifecycle === "cancelled") throw conflict("لا يُلغى خصم على رسوم ملغاة");
+    await assertNotFrozen(tx, charge);
+    const row = adjustmentOf(
+      await tx
+        .insertInto("chargeAdjustments")
+        .values({
+          chargeId: charge.id,
+          kind: discount.kind,
+          amountMinor: -discount.amountMinor,
+          inputMode: "amount",
+          percent: null,
+          presetId: null,
+          reason,
+          reversesAdjustmentId: id,
+          approvedBy: ctx.actor.userId,
+          createdBy: ctx.actor.userId,
+          createdAt: ctx.now,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow(),
+    );
+    const preset = discount.presetId
+      ? await tx.selectFrom("discountPresets").select(["id", "siblingOrderAtLeast"]).where("id", "=", discount.presetId).executeTakeFirst()
+      : undefined;
+    if (preset && preset.siblingOrderAtLeast !== null && charge.studentId && charge.academicYearId)
+      await rememberDismissal(tx, ctx, {
+        familyAccountId: charge.familyAccountId,
+        studentId: charge.studentId,
+        presetId: preset.id,
+        academicYearId: charge.academicYearId,
+      });
+    // Under family_credit, unallocated money covers what reopened.
+    await settleFamily(tx, ctx, charge.familyAccountId, charge.currency);
+    await writeAudit(tx, {
+      actorId: ctx.actor.userId,
+      action: "charge.adjust_cancel",
+      entityType: "charge",
+      entityId: charge.id,
+      branchId: charge.branchId,
+      before: discount,
+      after: row,
+      reason,
+      requestId: ctx.requestId,
+    });
+    return row;
+  });
+}
+
+/** One ignored suggestion per student, preset and year, for the payer of now. */
+const rememberDismissal = (tx: Tx, ctx: Ctx, input: DiscountSuggestionInput): Promise<{ id: Id }> =>
+  tx
+    .insertInto("discountSuggestionDismissals")
+    .values({ ...input, createdBy: ctx.actor.userId, createdAt: ctx.now, updatedAt: ctx.now })
+    .onConflict((oc) =>
+      oc.columns(["studentId", "presetId", "academicYearId"]).doUpdateSet({ familyAccountId: input.familyAccountId, updatedAt: ctx.now }),
+    )
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
 /** The open alert the input names, and the charge its discount goes on. */
 async function openAlert(tx: Db | Tx, input: DiscountSuggestionInput): Promise<{ alert: Alert; target: Charge }> {
   const family = await tx.selectFrom("familyAccounts").select("guardianId").where("id", "=", input.familyAccountId).executeTakeFirst();
@@ -179,11 +266,7 @@ export async function dismissSuggestedDiscount(ctx: Ctx, key: string, raw: unkno
     await lockFamilies(tx, [input.familyAccountId]);
     const { target } = await openAlert(tx, input);
     onRow(ctx, "update", "fees", target.branchId, "نوع الرسوم");
-    const row = await tx
-      .insertInto("discountSuggestionDismissals")
-      .values({ ...input, createdBy: ctx.actor.userId, createdAt: ctx.now, updatedAt: ctx.now })
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    const row = await rememberDismissal(tx, ctx, input);
     await writeAudit(tx, {
       actorId: ctx.actor.userId,
       action: "discount_suggestion.dismiss",
@@ -207,6 +290,7 @@ export async function cancelCharge(ctx: Ctx, key: string, chargeId: Id, raw: unk
   return run(ctx, key, "POST /charges/:id/cancel", { chargeId, reason }, 200, async (tx) => {
     await lockFamilies(tx, [found.familyAccountId]);
     const charge = await chargeRow(tx, chargeId);
+    await assertNotFrozen(tx, charge);
     const ledger = await familyLedger(tx, charge.familyAccountId);
     const family = familyNetPaid(ledger, charge.currency);
     try {

@@ -93,7 +93,7 @@ async function feeItemNames(q: Db | Tx): Promise<Map<Id, string>> {
 }
 
 const viewsOf = (f: LoadedFamily, names: Map<Id, string>, charges: LoadedFamily["charges"]): ChargeView[] =>
-  charges.map((c) => chargeView(c, f.adjustments, f.money.allocations, c.feeItemId ? (names.get(c.feeItemId) ?? null) : null));
+  charges.map((c) => chargeView(c, f.adjustments, f.money.allocations, c.feeItemId ? (names.get(c.feeItemId) ?? null) : null, f.kidIds));
 
 async function presetNames(q: Db | Tx): Promise<Map<Id, string>> {
   return new Map((await q.selectFrom("discountPresets").select(["id", "name"]).execute()).map((p) => [p.id, p.name]));
@@ -525,6 +525,10 @@ async function draftOf(ctx: Ctx, tx: Tx, p: DraftParams): Promise<StudentFeesDra
 
   const alerts = family ? (await familyAlerts(tx, family.id, family.guardianId, p.academicYearId)).filter((a) => a.studentId !== selfId) : [];
   const presets: DiscountPreset[] = (await tx.selectFrom("discountPresets").selectAll().orderBy("createdAt").orderBy("id").execute()).map(presetOf);
+  const dismissed = p.studentId
+    ? await tx.selectFrom("discountSuggestionDismissals").select("presetId")
+        .where("studentId", "=", p.studentId).where("academicYearId", "=", p.academicYearId).execute()
+    : [];
   const names = await studentNames(tx, alerts.map((a) => a.studentId));
   const presetName = new Map(presets.map((x) => [x.id, x.name]));
   const guardian = p.payerId
@@ -542,6 +546,7 @@ async function draftOf(ctx: Ctx, tx: Tx, p: DraftParams): Promise<StudentFeesDra
     current: charges,
     adjustments,
     presets,
+    dismissedPresetIds: dismissed.map((d) => d.presetId),
     policy,
     siblings,
     otherAlerts: discountAlertViews(alerts, (id) => names.get(id) ?? "", (id) => presetName.get(id) ?? ""),

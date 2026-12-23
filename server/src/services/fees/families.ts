@@ -7,6 +7,7 @@
 import {
   familyAccountSummary,
   familyStanding,
+  liveAdjustments,
   siblingDiscountAlerts,
   unallocatedCredit,
   type SiblingRank,
@@ -190,8 +191,9 @@ export async function familyAlerts(q: Q, familyId: Id, guardianId: Id, academicY
   for (const r of ranks) {
     const charges = await childFeeCharges(q, familyId, r.studentId, academicYearId);
     const applied = charges.length
-      ? await q.selectFrom("chargeAdjustments").select("presetId")
-          .where("chargeId", "in", charges.map((c) => c.id)).where("presetId", "is not", null).execute()
+      ? liveAdjustments(
+          (await q.selectFrom("chargeAdjustments").selectAll().where("chargeId", "in", charges.map((c) => c.id)).execute()).map(adjustmentOf),
+        ).filter((a) => a.presetId !== null)
       : [];
     children.push({ ...r, currency: charges[0]?.currency ?? null, appliedPresetIds: applied.map((a) => a.presetId ?? "") });
   }

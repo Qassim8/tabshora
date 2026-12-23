@@ -1116,6 +1116,7 @@ export function buildSeed(): Seed {
       percent: preset.value,
       presetId: preset.id,
       reason,
+      reversesAdjustmentId: null,
       createdBy: accountant.id,
       createdAt: at(date),
       approvedBy: accountant.id,

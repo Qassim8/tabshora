@@ -17,6 +17,7 @@ import {
 import { AppError, notFound, validation } from "@/shared/errors";
 import {
   discountTarget,
+  liveAdjustments,
   siblingDiscountAlerts,
   siblingOrder,
   suggestDiscounts,
@@ -129,7 +130,7 @@ export function familyFeesDraft(
     return {
       ...r,
       currency: charges[0]?.currency ?? null,
-      appliedPresetIds: db.chargeAdjustments
+      appliedPresetIds: liveAdjustments(db.chargeAdjustments)
         .filter(
           (a) =>
             a.presetId !== null && charges.some((c) => c.id === a.chargeId),

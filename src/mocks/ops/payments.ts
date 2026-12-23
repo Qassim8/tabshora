@@ -19,6 +19,7 @@ import {
 } from "@/shared/bankak";
 import {
   allocatePayment,
+  liveAdjustments,
   planCancellation,
   planRefund,
   refundMethodOf,
@@ -57,7 +58,7 @@ export function payrollDeductionAllowed(db: MockDb, familyId: Id): boolean {
       .filter((c) => c.familyAccountId === familyId && c.lifecycle === "active")
       .map((c) => c.id),
   );
-  return db.chargeAdjustments.some(
+  return liveAdjustments(db.chargeAdjustments).some(
     (a) => a.kind === "staff_child" && charges.has(a.chargeId),
   );
 }

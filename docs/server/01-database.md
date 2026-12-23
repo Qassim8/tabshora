@@ -89,7 +89,7 @@
 | `discount_presets` | `DiscountPreset` | `type CHECK`، `value numeric(12,2)`؛ قيد شكل: النسبة ≤ 100 بلا عملة، والمبلغ عدد صحيح بعملة. |
 | `family_accounts` | `FamilyAccount` | `guardian_id UNIQUE`. **هدف القفل** في كل عملية مالية (04-transactions §0). |
 | `charges` | `Charge` | `kind CHECK`؛ قيد شكل: `fee` بطالب وبند، و`opening_balance` بلا طالب ولا بند؛ `amount_minor > 0` (الإجمالي)؛ `lifecycle CHECK` مع قيد شكل للإلغاء؛ **رسوم حية واحدة لكل (طالب، بند، عام)**. |
-| `charge_adjustments` | `ChargeAdjustment` | `amount_minor <> 0` (سالب خصم)؛ `percent numeric(5,2)` يلزم مع `input_mode='percent'`؛ `reason` إلزامي. **تُلحق فقط.** `reverses_adjustment_id` (DEC-044): صف معاكس واحد لكل خصم ملغى (فهرس فريد)، موجب وبوضع `amount` وبلا `preset_id`، وtrigger يفرض أنه يساوي الأصل بالضبط وعلى الرسم نفسه. |
+| `charge_adjustments` | `ChargeAdjustment` | `amount_minor <> 0` (سالب خصم)؛ `percent numeric(5,2)` يلزم مع `input_mode='percent'`؛ `reason` إلزامي. `reverses_adjustment_id` = الخصم الذي يلغيه هذا الصف (مبلغ معاكس مطابق، مرة واحدة، DEC-044). **تُلحق فقط.** `reverses_adjustment_id` (DEC-044): صف معاكس واحد لكل خصم ملغى (فهرس فريد)، موجب وبوضع `amount` وبلا `preset_id`، وtrigger يفرض أنه يساوي الأصل بالضبط وعلى الرسم نفسه. |
 | `discount_suggestion_dismissals` | `DiscountSuggestionDismissal` | فريد (student, preset, year). |
 | `payment_schedules` | `PaymentSchedule` | فريد (family, year, currency). |
 | `payment_schedule_lines` | `ScheduleLine` | **جدول فرعي بدل مصفوفة jsonb** ليُجمَّع بـSQL في «تحصيل الشهر» والتقارير؛ `position`، `due_date`، `amount_minor > 0`. الحفظ يستبدل الخطوط (خطة لا مال). |

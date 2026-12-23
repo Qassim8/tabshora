@@ -625,26 +625,19 @@ describe.each(parityTargets)("family account (%s)", (_kind, make) => {
       expect(payer?.guardianId).toBe(link.guardianId);
     });
 
-    it("can change back: the figures return and the fees step edits the current payer's copy", async () => {
+    it("can change back: the figures and the fees step return as they were", async () => {
       const { link, oldFamily } = await candidate();
       const [first] = await h.probe.rows<StudentGuardian>("studentGuardians", { studentId: link.studentId, isPayer: true });
       const before = await summaryOf(oldFamily);
+      const asked = (await svc().finance.getStudentFeesDraft(link.studentId, year())).items.map((i) => i.currentMinor);
       await svc().finance.changePayer(link.studentId, { guardianId: link.guardianId, reason: "انفصال الوالدين" }, crypto.randomUUID());
       await svc().finance.changePayer(link.studentId, { guardianId: first!.guardianId, reason: "عاد الأب للسداد" }, crypto.randomUUID());
       expect((await summaryOf(oldFamily)).remainingMinor).toBe(before.remainingMinor);
 
       const draft = await svc().finance.getStudentFeesDraft(link.studentId, year());
       expect(draft.familyAccountId).toBe(oldFamily);
-      const own = await h.probe.rows<Charge>("charges", {
-        studentId: link.studentId,
-        academicYearId: year(),
-        familyAccountId: oldFamily,
-        lifecycle: "active",
-      });
-      for (const item of draft.items.filter((i) => i.currentMinor !== null)) {
-        const newest = own.filter((c) => c.feeItemId === item.feeItemId).at(-1);
-        expect(item.currentMinor).toBe(newest?.amountMinor);
-      }
+      // The amount is the student's whole yearly fee, whoever paid part of it (DEC-044).
+      expect(draft.items.map((i) => i.currentMinor)).toEqual(asked);
       // Saving the step as it was opened changes nothing for either payer.
       await svc().finance.setStudentFees({
         studentId: link.studentId,

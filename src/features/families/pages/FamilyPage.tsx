@@ -25,6 +25,7 @@ import { usePermission } from "@/auth/usePermission";
 import { EditGuardianSheet } from "@/features/students/forms/EditGuardianSheet";
 import {
   useCancelCharge,
+  useCancelDiscount,
   useFamily,
   useSaveSchedule,
   useSchoolSettings,
@@ -34,12 +35,18 @@ import { ReceiptSheet } from "@/features/payments/components/ReceiptSheet";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
 import { formatDateAr } from "@/shared/dates";
 import {
+  adjustmentKindLabels,
   guardianRelationLabels,
   paymentMethodLabels,
   preferredContactLabels,
 } from "@/shared/labels";
 import { money } from "@/shared/money";
-import type { ChargeView, FamilyChild, FamilyDetail } from "@/shared/schemas";
+import type {
+  ChargeAdjustment,
+  ChargeView,
+  FamilyChild,
+  FamilyDetail,
+} from "@/shared/schemas";
 import { AddDiscountSheet } from "../components/AddDiscountSheet";
 import { ChargesTable } from "../components/ChargesTable";
 import { DiscountAlerts } from "../components/DiscountAlerts";
@@ -95,6 +102,11 @@ function FamilyView({ family }: { family: FamilyDetail }) {
     setCancelling(v);
   };
   const cancel = useCancelCharge();
+  const [undoing, setUndoing] = useState<{
+    view: ChargeView;
+    discount: ChargeAdjustment;
+  } | null>(null);
+  const cancelDiscount = useCancelDiscount();
   const saveSchedule = useSaveSchedule();
   const canAddChild = usePermission("create", "students");
   const { can, guardian } = family;
@@ -105,6 +117,12 @@ function FamilyView({ family }: { family: FamilyDetail }) {
     ? (v: ChargeView) => setDiscountFor(v.charge.id)
     : undefined;
   const onCancel = can.cancelCharge ? startCancel : undefined;
+  const onCancelDiscount = can.grantDiscount
+    ? (view: ChargeView, discount: ChargeAdjustment) => {
+        setCancelKey(crypto.randomUUID());
+        setUndoing({ view, discount });
+      }
+    : undefined;
 
   return (
     <div className="grid min-w-0 gap-6">
@@ -241,6 +259,7 @@ function FamilyView({ family }: { family: FamilyDetail }) {
                 charges={charges}
                 onDiscount={onDiscount}
                 onCancel={onCancel}
+                onCancelDiscount={onCancelDiscount}
               />
             </div>
           );
@@ -360,6 +379,7 @@ function FamilyView({ family }: { family: FamilyDetail }) {
                   charges={family.openingBalances}
                   onDiscount={onDiscount}
                   onCancel={onCancel}
+                  onCancelDiscount={onCancelDiscount}
                 />
               )}
             </section>
@@ -434,6 +454,49 @@ function FamilyView({ family }: { family: FamilyDetail }) {
             throw e;
           }
           toast.success("أُلغيت الرسوم");
+        }}
+      />
+      <ConfirmDialog
+        open={undoing !== null}
+        onOpenChange={(o) => !o && setUndoing(null)}
+        title={
+          undoing
+            ? `إلغاء ${adjustmentKindLabels[undoing.discount.kind]} على «${undoing.view.charge.description}»؟`
+            : ""
+        }
+        description={
+          undoing && (
+            <>
+              يزيد المطلوب من {payer}{" "}
+              <MoneyText
+                value={money(
+                  -undoing.discount.amountMinor,
+                  undoing.view.charge.currency,
+                )}
+              />
+              . يبقى الخصم وإلغاؤه في سجل العمليات، ولا يُقترح من جديد تلقائياً.
+            </>
+          )
+        }
+        confirmLabel="إلغاء الخصم"
+        tone="destructive"
+        requireReason
+        reasonLabel="سبب الإلغاء"
+        onConfirm={async (reason) => {
+          if (!undoing || !reason) return;
+          try {
+            await cancelDiscount.mutateAsync({
+              id: undoing.discount.id,
+              input: { reason },
+              key: cancelKey,
+            });
+          } catch (e) {
+            toast.error("لم يُلغَ الخصم", {
+              description: e instanceof Error ? e.message : undefined,
+            });
+            throw e;
+          }
+          toast.success("أُلغي الخصم");
         }}
       />
     </div>

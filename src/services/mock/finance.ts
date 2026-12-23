@@ -52,7 +52,9 @@ import {
   addDiscount,
   addOpeningBalance,
   applyWithdrawalWaiver,
+  adjustmentOrThrow,
   cancelCharge,
+  cancelDiscount,
   changePayer,
   chargeOrThrow,
   childrenOfFamily,
@@ -124,6 +126,7 @@ function viewOf(db: MockDb, charge: Charge): ChargeView {
     adjustments,
     allocations,
     db.feeItems.find((f) => f.id === charge.feeItemId)?.name ?? null,
+    new Set(childrenOfFamily(db, familyOrThrow(db, charge.familyAccountId))),
   );
 }
 
@@ -241,6 +244,12 @@ export function mockFinance(k: Kernel): FinanceRepository {
         current.some((c) => c.id === a.chargeId),
       ),
       presets: db.discountPresets,
+      dismissedPresetIds: db.discountSuggestionDismissals
+        .filter(
+          (d) =>
+            d.studentId === selfId && d.academicYearId === p.academicYearId,
+        )
+        .map((d) => d.presetId),
       policy: db.school.financePolicy,
       siblings,
       otherAlerts: family
@@ -791,6 +800,16 @@ export function mockFinance(k: Kernel): FinanceRepository {
         const { branchId } = chargeOrThrow(k.db(), input.chargeId);
         k.require("update", "fees", { branchId });
         return k.transaction(() => addDiscount(k.opContext(branchId), input));
+      }),
+
+    cancelDiscount: (id, input, key) =>
+      k.write("cancelDiscount", key, { id, input }, () => {
+        const db = k.db();
+        const { branchId } = chargeOrThrow(db, adjustmentOrThrow(db, id).chargeId);
+        k.require("update", "fees", { branchId });
+        return k.transaction(() =>
+          cancelDiscount(k.opContext(branchId), id, input),
+        );
       }),
 
     applySuggestedDiscount: (input, key) =>

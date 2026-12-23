@@ -219,6 +219,41 @@ describe("families pages", () => {
     });
   });
 
+  it("cancels a discount with a reason; it leaves the table and stays in the log", async () => {
+    const user = userEvent.setup();
+    const family = seed.scenarios.families.threeKids;
+    const discounts = () => screen.queryAllByRole("button", { name: /^إلغاء خصم إخوة على/ });
+    show(`/families/${family}`);
+    await waitFor(() => expect(discounts().length).toBeGreaterThan(0));
+    const before = discounts().length;
+    await user.click(discounts()[0] as HTMLElement);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("ولا يُقترح من جديد تلقائياً");
+    const confirm = within(dialog).getByRole("button", { name: "إلغاء الخصم" });
+    expect(confirm).toBeDisabled();
+    await user.type(within(dialog).getByRole("textbox", { name: /سبب الإلغاء/ }), "مُنح خطأً");
+    await user.click(confirm);
+    await waitFor(() => expect(discounts()).toHaveLength(before - 1));
+    const reversal = seed.db.chargeAdjustments.at(-1);
+    expect(reversal).toMatchObject({ kind: "sibling", reason: "مُنح خطأً" });
+    expect(reversal?.reversesAdjustmentId).toBeTruthy();
+    // The same suggestion does not come back on the page.
+    expect(screen.queryByRole("button", { name: /^تطبيق/ })).not.toBeInTheDocument();
+  });
+
+  it("the fees of a former payer offer no discount and no cancelling", async () => {
+    const family = seed.db.familyAccounts.find((f) => f.id === seed.scenarios.families.threeKids);
+    const link = seed.db.studentGuardians.find((l) => l.guardianId === family?.guardianId && l.isPayer);
+    if (!link) throw new Error("seed: no child");
+    const child = seed.db.students.find((s) => s.id === link.studentId);
+    // Someone else pays for the child now; their old charges stay here.
+    link.isPayer = false;
+    show(`/families/${family?.id}`);
+    const table = await screen.findByRole("table", { name: `رسوم ${child?.fullName}` });
+    expect(within(table).getAllByText("قبل تغيير ولي الأمر الدافع").length).toBeGreaterThan(0);
+    expect(within(table).queryAllByRole("button")).toEqual([]);
+  });
+
   it("hides discount actions from a user outside discountGrantRoles", async () => {
     seed.db.school.financePolicy.discountGrantRoles = ["owner"];
     show(`/families/${seed.scenarios.families.threeKids}`);
@@ -231,7 +266,7 @@ describe("families pages", () => {
       "الخصم يمنحه المالك أو المحاسب",
     );
     expect(
-      screen.queryByRole("button", { name: /^خصم على/ }),
+      screen.queryByRole("button", { name: /^خصم على|^إلغاء خصم/ }),
     ).not.toBeInTheDocument();
   });
 

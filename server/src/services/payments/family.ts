@@ -1,5 +1,5 @@
 /** The payer's side of a receipt: what is open on them, and their figures with the new money on top. */
-import { balanceOfCharge, yearNetPaid, scheduleStatus, type OpenCharge } from "@/shared/finance";
+import { balanceOfCharge, liveAdjustments, yearNetPaid, scheduleStatus, type OpenCharge } from "@/shared/finance";
 import type { AcademicYear, CurrencyCode, Id, IsoDate } from "@/shared/schemas";
 import { ledgerOfLoaded, type LoadedFamily } from "../fees/families";
 import { allocationKeys } from "../fees/settle";
@@ -37,5 +37,5 @@ export function nextDueOf(family: LoadedFamily, academicYearId: AcademicYear["id
 export function payrollAllowed(family: LoadedFamily, forAll: boolean): boolean {
   if (forAll) return true;
   const live = new Set<Id>(family.charges.filter((c) => c.lifecycle === "active").map((c) => c.id));
-  return family.adjustments.some((a) => a.kind === "staff_child" && live.has(a.chargeId));
+  return liveAdjustments(family.adjustments).some((a) => a.kind === "staff_child" && live.has(a.chargeId));
 }

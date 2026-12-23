@@ -105,6 +105,7 @@ export const httpFinance = (request: Requester): Partial<FinanceRepository> => {
     setStudentFees: async (input, key) =>
       z.object({ familyAccountId: z.string() }).parse(await write("PUT", `/v1/students/${input.studentId}/fees`, key, input)),
     addDiscount: async (input, key) => ChargeAdjustment.parse(await write("POST", "/v1/discounts", key, input)),
+    cancelDiscount: async (id, input, key) => ChargeAdjustment.parse(await write("POST", `/v1/discounts/${id}/cancel`, key, input)),
     applySuggestedDiscount: async (input, key) =>
       ChargeAdjustment.parse(await write("POST", "/v1/discount-suggestions/apply", key, input)),
     dismissSuggestedDiscount: async (input, key) => {

@@ -13,7 +13,7 @@ import {
   type Id,
 } from "@/shared/schemas";
 import { conflict, notFound, validation } from "@/shared/errors";
-import { siblingDiscountAlerts, type SiblingRank } from "@/shared/finance";
+import { liveAdjustments, siblingDiscountAlerts, type SiblingRank } from "@/shared/finance";
 import { siblingPositionText } from "@/shared/labels";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
@@ -22,6 +22,7 @@ import {
   assertMayGrantDiscount,
   childrenOfFamily,
   familyOrThrow,
+  rememberDismissal,
 } from "./family";
 
 const firstEnrolledOn = (db: MockDb, studentId: Id) =>
@@ -87,7 +88,7 @@ export function familyDiscountAlerts(
     return {
       ...r,
       currency: charges[0]?.currency ?? null,
-      appliedPresetIds: db.chargeAdjustments
+      appliedPresetIds: liveAdjustments(db.chargeAdjustments)
         .filter(
           (a) =>
             a.presetId !== null && charges.some((c) => c.id === a.chargeId),
@@ -170,14 +171,7 @@ export function dismissSuggestedDiscount(
   assertMayGrantDiscount(db, ctx.actorId);
   const { input } = openAlertOrThrow(db, raw);
   const target = alertTargetCharge(db, input);
-  const row: DiscountSuggestionDismissal = {
-    id: ctx.newId(),
-    ...input,
-    createdAt: ctx.now,
-    updatedAt: ctx.now,
-    createdBy: ctx.actorId,
-  };
-  db.discountSuggestionDismissals.push(row);
+  const row = rememberDismissal(ctx, input);
   writeAudit(ctx, {
     action: "discount_suggestion.dismiss",
     entityType: "family_account",

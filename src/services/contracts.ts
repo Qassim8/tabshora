@@ -36,6 +36,7 @@ import type {
   AddDiscountInput,
   ApplyPriceListInput,
   CancelChargeInput,
+  CancelDiscountInput,
   CancelPaymentInput,
   CashboxWithBalance,
   CashDayClosingItem,
@@ -646,6 +647,12 @@ export interface FinanceRepository {
   /** `fees:update` and a role listed in discountGrantRoles. */
   addDiscount(
     input: AddDiscountInput,
+    key: IdempotencyKey,
+  ): Promise<ChargeAdjustment>;
+  /** An opposite row with a reason, once per discount (DEC-044; same rights as addDiscount). */
+  cancelDiscount(
+    id: Id,
+    input: CancelDiscountInput,
     key: IdempotencyKey,
   ): Promise<ChargeAdjustment>;
   /** A family alert's preset on the child's tuition (same rights as addDiscount). */

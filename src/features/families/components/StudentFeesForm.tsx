@@ -18,6 +18,7 @@ import { money } from "@/shared/money";
 import type { StudentFeesDraft } from "@/shared/schemas";
 import {
   linesOf,
+  payerPart,
   payerYearOf,
   studentNetOf,
   suggestionsOf,
@@ -116,6 +117,16 @@ export function StudentFeesFields({
                     </p>
                   )}
                 </div>
+                {f.frozenMinor > 0 && (
+                  <p className="col-span-full text-small text-muted-foreground">
+                    منها{" "}
+                    <MoneyText
+                      value={money(f.frozenMinor, cur)}
+                      className="font-medium text-foreground"
+                    />{" "}
+                    مسجّلة قبل تغيير ولي الأمر الدافع، ولا تتغيّر من هنا.
+                  </p>
+                )}
               </li>
             );
           })}
@@ -144,7 +155,7 @@ export function StudentFeesFields({
             {suggested.map((p) => {
               const on = accepted.includes(p.id);
               const amount = target
-                ? presetAmount(p, target.amountMinor ?? 0)
+                ? presetAmount(p, payerPart(target))
                 : 0;
               return (
                 <li

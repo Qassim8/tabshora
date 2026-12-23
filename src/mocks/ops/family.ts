@@ -7,6 +7,7 @@
 import {
   AddDiscountInput,
   CancelChargeInput,
+  CancelDiscountInput,
   ChangePayerInput,
   OpeningBalanceInput,
   SaveScheduleInput,
@@ -15,6 +16,8 @@ import {
   type Charge,
   type ChargeAdjustment,
   type CurrencyCode,
+  type DiscountSuggestionDismissal,
+  type DiscountSuggestionInput,
   type Enrollment,
   type FamilyAccount,
   type Id,
@@ -27,7 +30,13 @@ import { conflict, forbidden, notFound, validation } from "@/shared/errors";
 import {
   balanceOfCharge,
   comingDates,
-  currentFeeCharge,
+  belowFrozenMessage,
+  DISCOUNT_CANCELLED_MESSAGE,
+  feeParts,
+  FROZEN_CHARGE_MESSAGE,
+  isGrantedDiscount,
+  NOT_A_DISCOUNT_MESSAGE,
+  nothingLeftOnPayerMessage,
   familyAccountSummary,
   familyNetPaid as familyNetPaidOf,
   netOfCharge,
@@ -35,6 +44,7 @@ import {
   planFamilySettlement,
   rescheduleRemaining,
   suggestSchedule,
+  transferredOf,
   unallocatedCredit,
   validateAdjustment,
   validateChargeCancellation,
@@ -43,6 +53,7 @@ import {
   type AllocationLike,
   type OpenCharge,
 } from "@/shared/finance";
+import { formatMoney, money } from "@/shared/money";
 import { WITHDRAWAL_WAIVER_REASON } from "@/shared/lifecycle";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
@@ -314,6 +325,18 @@ export function assertMayGrantDiscount(db: MockDb, actorId: Id): void {
     throw forbidden("منح الخصومات مقصور على الأدوار المحددة في سياسات المالية");
 }
 
+/**
+ * A charge on a family that is not the student's current payer (DEC-044): what
+ * was paid before the change stays as it was, so nothing changes on it by hand.
+ */
+function assertNotFrozen(db: MockDb, charge: Charge): void {
+  if (
+    charge.studentId !== null &&
+    familyOfStudent(db, charge.studentId)?.id !== charge.familyAccountId
+  )
+    throw conflict(FROZEN_CHARGE_MESSAGE);
+}
+
 type DiscountSpec = Pick<
   AddDiscountInput,
   "kind" | "inputMode" | "amountMinor" | "percent" | "presetId" | "reason"
@@ -337,6 +360,7 @@ function pushDiscount(
   const { db } = ctx;
   if (charge.lifecycle === "cancelled")
     throw conflict("لا يُخصم على رسوم ملغاة");
+  assertNotFrozen(db, charge);
   if (spec.presetId && !db.discountPresets.some((p) => p.id === spec.presetId))
     throw notFound("الخصم الجاهز");
   const amountMinor = discountAmount(charge, spec);
@@ -362,6 +386,7 @@ function pushDiscount(
     percent: spec.inputMode === "percent" ? spec.percent : null,
     presetId: spec.presetId,
     reason: spec.reason,
+    reversesAdjustmentId: null,
     createdBy: ctx.actorId,
     createdAt: ctx.now,
     approvedBy: ctx.actorId,
@@ -393,6 +418,99 @@ export function addDiscount(
   return row;
 }
 
+export function adjustmentOrThrow(db: MockDb, id: Id): ChargeAdjustment {
+  const a = db.chargeAdjustments.find((x) => x.id === id);
+  if (!a) throw notFound("الخصم");
+  return a;
+}
+
+/**
+ * Cancelling a discount (DEC-044): one opposite row on the same charge, once.
+ * A sibling preset is also remembered as ignored, so its suggestion does not
+ * come back by itself; adding it again is a choice.
+ */
+export function cancelDiscount(
+  ctx: OpContext,
+  adjustmentId: Id,
+  raw: CancelDiscountInput,
+): ChargeAdjustment {
+  const parsed = CancelDiscountInput.safeParse(raw);
+  if (!parsed.success) throw validation("سبب إلغاء الخصم مطلوب");
+  const { db } = ctx;
+  assertMayGrantDiscount(db, ctx.actorId);
+  const discount = adjustmentOrThrow(db, adjustmentId);
+  const charge = chargeOrThrow(db, discount.chargeId);
+  if (!isGrantedDiscount(discount)) throw conflict(NOT_A_DISCOUNT_MESSAGE);
+  if (db.chargeAdjustments.some((a) => a.reversesAdjustmentId === discount.id))
+    throw conflict(DISCOUNT_CANCELLED_MESSAGE);
+  if (charge.lifecycle === "cancelled")
+    throw conflict("لا يُلغى خصم على رسوم ملغاة");
+  assertNotFrozen(db, charge);
+  const row: ChargeAdjustment = {
+    id: ctx.newId(),
+    chargeId: charge.id,
+    kind: discount.kind,
+    amountMinor: -discount.amountMinor,
+    inputMode: "amount",
+    percent: null,
+    presetId: null,
+    reason: parsed.data.reason,
+    reversesAdjustmentId: discount.id,
+    createdBy: ctx.actorId,
+    createdAt: ctx.now,
+    approvedBy: ctx.actorId,
+  };
+  db.chargeAdjustments.push(row);
+  const preset = db.discountPresets.find((p) => p.id === discount.presetId);
+  if (preset && preset.siblingOrderAtLeast !== null && charge.studentId && charge.academicYearId)
+    rememberDismissal(ctx, {
+      familyAccountId: charge.familyAccountId,
+      studentId: charge.studentId,
+      presetId: preset.id,
+      academicYearId: charge.academicYearId,
+    });
+  // Under family_credit, unallocated money covers what reopened.
+  settleFamily(ctx, charge.familyAccountId, charge.currency);
+  writeAudit(ctx, {
+    action: "charge.adjust_cancel",
+    entityType: "charge",
+    entityId: charge.id,
+    branchId: charge.branchId,
+    before: discount,
+    after: row,
+    reason: row.reason,
+  });
+  return row;
+}
+
+/** One ignored suggestion per student, preset and year, for the payer of now. */
+export function rememberDismissal(
+  ctx: OpContext,
+  input: DiscountSuggestionInput,
+): DiscountSuggestionDismissal {
+  const rows = ctx.db.discountSuggestionDismissals;
+  const existing = rows.find(
+    (d) =>
+      d.studentId === input.studentId &&
+      d.presetId === input.presetId &&
+      d.academicYearId === input.academicYearId,
+  );
+  if (existing) {
+    existing.familyAccountId = input.familyAccountId;
+    existing.updatedAt = ctx.now;
+    return existing;
+  }
+  const row: DiscountSuggestionDismissal = {
+    id: ctx.newId(),
+    ...input,
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+    createdBy: ctx.actorId,
+  };
+  rows.push(row);
+  return row;
+}
+
 /** Cancelling (never deleting); paid money on it moves to the siblings. */
 export function cancelCharge(
   ctx: OpContext,
@@ -403,6 +521,7 @@ export function cancelCharge(
   if (!parsed.success) throw validation("سبب الإلغاء مطلوب");
   const { db } = ctx;
   const charge = chargeOrThrow(db, chargeId);
+  assertNotFrozen(db, charge);
   const { adjustments } = ledgerOf(db, charge.familyAccountId);
   const family = familyNetPaid(db, charge.familyAccountId, charge.currency);
   try {
@@ -599,14 +718,14 @@ export function redistributeSchedule(
 
 /* ---------- student fees agreement ---------- */
 
-const activeFeeCharge = (
+const feePartsOf = (
   db: MockDb,
   studentId: Id,
   feeItemId: Id,
   academicYearId: Id,
   currency: CurrencyCode,
 ) =>
-  currentFeeCharge(
+  feeParts(
     db.charges.filter(
       (c) =>
         c.studentId === studentId &&
@@ -617,6 +736,7 @@ const activeFeeCharge = (
         c.lifecycle === "active",
     ),
     familyOfStudent(db, studentId)?.id ?? null,
+    db.chargeAdjustments,
   );
 
 export type FeesResult = { familyAccountId: Id; chargeIds: Id[] };
@@ -624,7 +744,9 @@ export type FeesResult = { familyAccountId: Id; chargeIds: Id[] };
 /**
  * One yearly charge per student, fee item and year: new items are added,
  * changed amounts are updated (audited); discounts and the schedule follow.
- * Items left out are untouched (removing one is a cancellation).
+ * Items left out are untouched (removing one is a cancellation). An amount is
+ * the student's whole yearly fee: after a payer change, what was billed before
+ * it is frozen and only the difference is on the current payer (DEC-044).
  */
 export function setStudentFees(
   ctx: OpContext,
@@ -654,31 +776,35 @@ export function setStudentFees(
   for (const item of input.items) {
     const fee = db.feeItems.find((f) => f.id === item.feeItemId);
     if (!fee) throw notFound("نوع الرسوم");
-    const existing = activeFeeCharge(
+    const { own, previous, ownMinor, frozenMinor } = feePartsOf(
       db,
       input.studentId,
       fee.id,
       enrollment.academicYearId,
       currency,
     );
-    if (existing) {
-      touched.push(existing.id);
-      if (existing.amountMinor === item.amountMinor) continue;
+    const nextMinor = item.amountMinor - frozenMinor;
+    if (nextMinor < 0)
+      throw validation(belowFrozenMessage(fee.name, formatMoney(money(frozenMinor, currency))));
+    if (own) {
+      touched.push(own.id);
+      if (nextMinor === ownMinor) continue;
+      if (nextMinor === 0) throw validation(nothingLeftOnPayerMessage(fee.name));
+      // What a payer change moved away from this charge stays moved.
+      const amountMinor = nextMinor - transferredOf(own.id, db.chargeAdjustments);
       const adj = db.chargeAdjustments
-        .filter((a) => a.chargeId === existing.id)
+        .filter((a) => a.chargeId === own.id)
         .reduce((s, a) => s + a.amountMinor, 0);
-      if (item.amountMinor + adj < 0)
+      if (amountMinor + adj < 0)
         throw validation(`مبلغ «${fee.name}» أقل من الخصومات المسجلة عليه`);
-      changes.push({
-        chargeId: existing.id,
-        before: existing.amountMinor,
-        after: item.amountMinor,
-      });
-      existing.amountMinor = item.amountMinor;
-      existing.updatedAt = ctx.now;
+      changes.push({ chargeId: own.id, before: own.amountMinor, after: amountMinor });
+      own.amountMinor = amountMinor;
+      own.updatedAt = ctx.now;
       continue;
     }
-    if (fee.archivedAt)
+    // All of it was billed before the payer changed: nothing on this one.
+    if (nextMinor === 0) continue;
+    if (fee.archivedAt && !previous)
       throw conflict(`نوع الرسوم «${fee.name}» مؤرشف؛ اختر نوعاً آخر`);
     const charge: Charge = {
       id: ctx.newId(),
@@ -690,7 +816,7 @@ export function setStudentFees(
       feeItemId: fee.id,
       kind: "fee",
       description: fee.name,
-      amountMinor: item.amountMinor,
+      amountMinor: nextMinor,
       currency,
       chargedOn: ctx.today,
       lifecycle: "active",
@@ -706,14 +832,14 @@ export function setStudentFees(
     changes.push({
       chargeId: charge.id,
       before: null,
-      after: item.amountMinor,
+      after: nextMinor,
     });
   }
 
   if (input.discounts.length > 0) assertMayGrantDiscount(db, ctx.actorId);
   const discounts: ChargeAdjustment[] = [];
   for (const d of input.discounts) {
-    const charge = activeFeeCharge(
+    const { own: charge } = feePartsOf(
       db,
       input.studentId,
       d.feeItemId,
@@ -863,6 +989,7 @@ export function changePayer(
       percent: null,
       presetId: null,
       reason: `نقل إلى حساب أسرة أخرى: ${reason}`,
+      reversesAdjustmentId: null,
       createdBy: ctx.actorId,
       createdAt: ctx.now,
       approvedBy: ctx.actorId,
@@ -942,6 +1069,7 @@ export function applyWithdrawalWaiver(
       percent: null,
       presetId: null,
       reason: WITHDRAWAL_WAIVER_REASON,
+      reversesAdjustmentId: null,
       createdBy: ctx.actorId,
       createdAt: ctx.now,
       approvedBy: ctx.actorId,

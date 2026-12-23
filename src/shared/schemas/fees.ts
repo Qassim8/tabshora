@@ -143,6 +143,8 @@ export const ChargeAdjustment = z.object({
   percent: z.number().nullable().default(null),
   presetId: Id.nullable().default(null),
   reason: z.string().min(1),
+  /** The discount this row gives back (DEC-044): cancelled by an opposite row, never edited. */
+  reversesAdjustmentId: Id.nullable().default(null),
   createdBy: Id,
   createdAt: IsoDateTime,
   approvedBy: Id.nullable(),
@@ -171,6 +173,12 @@ export const AddDiscountInput = z
     },
   );
 export type AddDiscountInput = z.infer<typeof AddDiscountInput>;
+
+/** Cancelling a discount granted by hand or from a preset (DEC-044). */
+export const CancelDiscountInput = z.object({
+  reason: z.string().trim().min(3, "اكتب السبب (3 أحرف على الأقل)"),
+});
+export type CancelDiscountInput = z.infer<typeof CancelDiscountInput>;
 
 export const CancelChargeInput = z.object({
   reason: z.string().trim().min(3),

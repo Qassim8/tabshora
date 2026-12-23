@@ -68,7 +68,10 @@ function discountable(family: FamilyDetail) {
       c.charges.map((v) => ({ view: v, childName: c.fullName })),
     ),
     ...family.openingBalances.map((v) => ({ view: v, childName: null })),
-  ].filter((x) => x.view.charge.lifecycle === "active" && x.view.netMinor > 0);
+  ].filter(
+    ({ view }) =>
+      view.charge.lifecycle === "active" && view.netMinor > 0 && !view.frozen,
+  );
 }
 
 /**

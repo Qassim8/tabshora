@@ -102,6 +102,9 @@ export function registerFeesRoutes(app: FastifyInstance, db: Db, clock: () => Da
   api.post("/api/v1/discounts", async (req, reply) =>
     reply.code(201).send(await write.addDiscount(ctxOf(req), keyOf(req), req.body)),
   );
+  api.post("/api/v1/discounts/:id/cancel", { schema: { params: IdParam } }, async (req) =>
+    write.cancelDiscount(ctxOf(req), keyOf(req), req.params.id, req.body),
+  );
   api.post("/api/v1/discount-suggestions/apply", async (req, reply) =>
     reply.code(201).send(await write.applySuggestedDiscount(ctxOf(req), keyOf(req), req.body)),
   );

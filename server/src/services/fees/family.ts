@@ -17,15 +17,19 @@ import {
 import type { Charge } from "@/shared/schemas";
 import {
   comingDates,
-  currentFeeCharge,
+  belowFrozenMessage,
+  feeParts,
   familyNetPaid as familyNetPaidOf,
   netOfCharge,
   percentOf,
   rescheduleRemaining,
+  nothingLeftOnPayerMessage,
   suggestSchedule,
+  transferredOf,
   validateAdjustment,
   yearNetPaid as yearNetPaidOf,
 } from "@/shared/finance";
+import { formatMoney, money } from "@/shared/money";
 import type { Tx } from "../../db";
 import { writeAudit } from "../audit";
 import { parse, type Ctx } from "../setup/common";
@@ -33,6 +37,7 @@ import { ensureFamilyAccount, todayFor } from "../students/common";
 import {
   adjustmentOf,
   assertMayGrantDiscount,
+  assertNotFrozen,
   branchCurrencyOf,
   chargeOf,
   familyLedger,
@@ -61,6 +66,7 @@ function discountAmount(charge: Charge, spec: DiscountSpec): number {
 /** One discount row on a charge, checked against the net and the family's paid. */
 async function pushDiscount(tx: Tx, ctx: Ctx, charge: Charge, spec: DiscountSpec): Promise<ChargeAdjustment> {
   if (charge.lifecycle === "cancelled") throw conflict("لا يُخصم على رسوم ملغاة");
+  await assertNotFrozen(tx, charge);
   if (spec.presetId) {
     const p = await tx.selectFrom("discountPresets").select("id").where("id", "=", spec.presetId).executeTakeFirst();
     if (!p) throw notFound("الخصم الجاهز");
@@ -177,7 +183,7 @@ async function redistributeSchedule(tx: Tx, ctx: Ctx, familyId: Id, academicYear
 
 /* ---------- a student's fees ---------- */
 
-const activeFeeCharge = async (tx: Tx, studentId: Id, feeItemId: Id, academicYearId: Id, currency: CurrencyCode, familyId: Id) => {
+const feePartsOf = async (tx: Tx, studentId: Id, feeItemId: Id, academicYearId: Id, currency: CurrencyCode, familyId: Id) => {
   const rows = await tx
     .selectFrom("charges")
     .selectAll()
@@ -188,7 +194,10 @@ const activeFeeCharge = async (tx: Tx, studentId: Id, feeItemId: Id, academicYea
     .where("kind", "=", "fee")
     .where("lifecycle", "=", "active")
     .execute();
-  return currentFeeCharge(rows.map(chargeOf), familyId);
+  const adjustments = rows.length
+    ? (await tx.selectFrom("chargeAdjustments").selectAll().where("chargeId", "in", rows.map((r) => r.id)).execute()).map(adjustmentOf)
+    : [];
+  return { ...feeParts(rows.map(chargeOf), familyId, adjustments), adjustments };
 };
 
 export type FeesResult = { familyAccountId: Id; chargeIds: Id[] };
@@ -196,7 +205,9 @@ export type FeesResult = { familyAccountId: Id; chargeIds: Id[] };
 /**
  * One yearly charge per student, fee item and year: new items are added,
  * changed amounts are updated (audited); discounts and the schedule follow.
- * Items left out are untouched (removing one is a cancellation).
+ * Items left out are untouched (removing one is a cancellation). An amount is
+ * the student's whole yearly fee: after a payer change, what was billed before
+ * it is frozen and only the difference is on the current payer (DEC-044).
  */
 export async function setStudentFees(
   tx: Tx,
@@ -225,17 +236,24 @@ export async function setStudentFees(
   for (const item of input.items) {
     const fee = await tx.selectFrom("feeItems").selectAll().where("id", "=", item.feeItemId).executeTakeFirst();
     if (!fee) throw notFound("نوع الرسوم");
-    const existing = await activeFeeCharge(tx, input.studentId, fee.id, enr.academicYearId, currency, familyId);
-    if (existing) {
-      touched.push(existing.id);
-      if (existing.amountMinor === item.amountMinor) continue;
-      const adj = await sql<{ s: string | null }>`select sum(amount_minor)::text as s from charge_adjustments where charge_id = ${existing.id}`.execute(tx);
-      if (item.amountMinor + Number(adj.rows[0]?.s ?? 0) < 0) throw validation(`مبلغ «${fee.name}» أقل من الخصومات المسجلة عليه`);
-      changes.push({ chargeId: existing.id, before: existing.amountMinor, after: item.amountMinor });
-      await tx.updateTable("charges").set({ amountMinor: item.amountMinor, updatedAt: ctx.now }).where("id", "=", existing.id).execute();
+    const { own, previous, ownMinor, frozenMinor, adjustments } = await feePartsOf(tx, input.studentId, fee.id, enr.academicYearId, currency, familyId);
+    const nextMinor = item.amountMinor - frozenMinor;
+    if (nextMinor < 0) throw validation(belowFrozenMessage(fee.name, formatMoney(money(frozenMinor, currency))));
+    if (own) {
+      touched.push(own.id);
+      if (nextMinor === ownMinor) continue;
+      if (nextMinor === 0) throw validation(nothingLeftOnPayerMessage(fee.name));
+      // What a payer change moved away from this charge stays moved.
+      const amountMinor = nextMinor - transferredOf(own.id, adjustments);
+      const adj = adjustments.filter((a) => a.chargeId === own.id).reduce((s, a) => s + a.amountMinor, 0);
+      if (amountMinor + adj < 0) throw validation(`مبلغ «${fee.name}» أقل من الخصومات المسجلة عليه`);
+      changes.push({ chargeId: own.id, before: own.amountMinor, after: amountMinor });
+      await tx.updateTable("charges").set({ amountMinor, updatedAt: ctx.now }).where("id", "=", own.id).execute();
       continue;
     }
-    if (fee.archivedAt) throw conflict(`نوع الرسوم «${fee.name}» مؤرشف؛ اختر نوعاً آخر`);
+    // All of it was billed before the payer changed: nothing on this one.
+    if (nextMinor === 0) continue;
+    if (fee.archivedAt && !previous) throw conflict(`نوع الرسوم «${fee.name}» مؤرشف؛ اختر نوعاً آخر`);
     const made = await tx
       .insertInto("charges")
       .values({
@@ -247,10 +265,12 @@ export async function setStudentFees(
         feeItemId: fee.id,
         kind: "fee",
         description: fee.name,
-        amountMinor: item.amountMinor,
+        amountMinor: nextMinor,
         currency,
         chargedOn: today,
         lifecycle: "active",
+        // The difference comes from the former payer's charge: outside the one-fee index.
+        movedFromChargeId: previous?.id ?? null,
         createdBy: ctx.actor.userId,
         createdAt: ctx.now,
         updatedAt: ctx.now,
@@ -258,13 +278,13 @@ export async function setStudentFees(
       .returning("id")
       .executeTakeFirstOrThrow();
     touched.push(made.id);
-    changes.push({ chargeId: made.id, before: null, after: item.amountMinor });
+    changes.push({ chargeId: made.id, before: null, after: nextMinor });
   }
 
   if (input.discounts.length > 0) await assertMayGrantDiscount(tx, ctx);
   const discounts: ChargeAdjustment[] = [];
   for (const d of input.discounts) {
-    const charge = await activeFeeCharge(tx, input.studentId, d.feeItemId, enr.academicYearId, currency, familyId);
+    const { own: charge } = await feePartsOf(tx, input.studentId, d.feeItemId, enr.academicYearId, currency, familyId);
     if (!charge) throw validation("الخصم على رسوم غير موجودة للطالب");
     discounts.push(await pushDiscount(tx, ctx, charge, d));
   }

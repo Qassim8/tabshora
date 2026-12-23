@@ -28,6 +28,8 @@ const FeesForm = z
         included: z.boolean(),
         /** Already charged: it can be changed, not removed here. */
         locked: z.boolean(),
+        /** Billed before a payer change: part of the amount, never changed here. */
+        frozenMinor: z.int(),
         amountMinor: z.int().nullable(),
       }),
     ),
@@ -43,16 +45,27 @@ const FeesForm = z
           path: ["items", i, "amountMinor"],
           message: "اكتب المبلغ، أو أزل علامة الاختيار عن هذه الرسوم",
         });
+      else if (item.included && (item.amountMinor ?? 0) < item.frozenMinor)
+        ctx.addIssue({
+          code: "custom",
+          path: ["items", i, "amountMinor"],
+          message:
+            "المبلغ أقل من المسجّل قبل تغيير ولي الأمر الدافع؛ اكتب مثله أو أكثر",
+        });
     });
   });
 export type FeesFormValues = z.infer<typeof FeesForm>;
 
+/** The current payer's part of an item: a new discount is on it alone. */
+export const payerPart = (i: FeesFormValues["items"][number]) =>
+  (i.amountMinor ?? 0) - i.frozenMinor;
+
 /** The item a sibling/scholarship preset applies to: tuition, else the largest. */
 export function targetItem(items: FeesFormValues["items"]) {
-  const included = items.filter((i) => i.included && (i.amountMinor ?? 0) > 0);
+  const included = items.filter((i) => i.included && payerPart(i) > 0);
   return (
     included.find((i) => i.kind === "tuition") ??
-    [...included].sort((a, b) => (b.amountMinor ?? 0) - (a.amountMinor ?? 0))[0]
+    [...included].sort((a, b) => payerPart(b) - payerPart(a))[0]
   );
 }
 
@@ -64,22 +77,28 @@ export const suggestionsOf = (draft: StudentFeesDraft) =>
 
 type FeesValuesLike = Pick<FeesFormValues, "items" | "acceptedPresetIds">;
 
-/** What this student will owe for the year: the chosen fees after the discount. */
+/**
+ * What this student will owe for the year: what they owe now, plus what the
+ * step changes (discounts granted before are already in the first part).
+ */
 export function studentNetOf(v: FeesValuesLike, draft: StudentFeesDraft) {
-  const gross = v.items
+  const before = new Map(draft.items.map((i) => [i.feeItemId, i.currentMinor ?? 0]));
+  const change = v.items
     .filter((i) => i.included)
-    .reduce((s, i) => s + (i.amountMinor ?? 0), 0);
+    .reduce(
+      (s, i) => s + (i.amountMinor ?? 0) - (before.get(i.feeItemId) ?? 0),
+      0,
+    );
   const target = targetItem(v.items);
   const discount =
     target && draft.canGrantDiscount
       ? suggestionsOf(draft)
           .filter((p) => v.acceptedPresetIds.includes(p.id))
-          .reduce((s, p) => s + presetAmount(p, target.amountMinor ?? 0), 0)
+          .reduce((s, p) => s + presetAmount(p, payerPart(target)), 0)
       : 0;
   return {
-    grossMinor: gross,
     discountMinor: discount,
-    netMinor: gross + discount,
+    netMinor: draft.studentNetMinor + change + discount,
   };
 }
 
@@ -152,6 +171,7 @@ export function useStudentFeesForm(draft: StudentFeesDraft) {
         kind: i.kind,
         included: i.currentMinor !== null || i.priceMinor !== null,
         locked: i.currentMinor !== null,
+        frozenMinor: i.frozenMinor,
         amountMinor: i.currentMinor ?? i.priceMinor,
       })),
       acceptedPresetIds: [],

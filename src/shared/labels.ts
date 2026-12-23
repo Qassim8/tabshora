@@ -334,6 +334,7 @@ export const auditActionLabels: Record<string, string> = {
   "student.import": "استورد طلاباً من ملف Excel",
   "enrollment.withdraw": "سجّل انسحاب طالب",
   "charge.adjust": "أضاف خصماً أو غرامة على رسوم طالب",
+  "charge.adjust_cancel": "ألغى خصماً على رسوم طالب",
   "charge.cancel": "ألغى رسوماً لطالب",
   "student.fees": "حدّد رسوم طالب",
   "student.payer_change": "غيّر الدافع ونقل الرسوم غير المدفوعة",

@@ -8,6 +8,7 @@ import { notFound, validation } from "@/shared/errors";
 import { can } from "@/shared/permissions";
 import { FamilyFeesParams, Id as IdSchema, type FamilyFeesDraft, type SiblingOrderBy } from "@/shared/schemas";
 import {
+  liveAdjustments,
   siblingDiscountAlerts,
   siblingOrder,
   suggestDiscounts,
@@ -109,7 +110,7 @@ export async function previewFamilyFees(ctx: Ctx, raw: unknown): Promise<FamilyF
     return {
       ...r,
       currency: charges[0]?.currency ?? null,
-      appliedPresetIds: (ledger?.adjustments ?? [])
+      appliedPresetIds: liveAdjustments(ledger?.adjustments ?? [])
         .filter((a) => a.presetId !== null && charges.some((c) => c.id === a.chargeId))
         .map((a) => a.presetId ?? ""),
     };

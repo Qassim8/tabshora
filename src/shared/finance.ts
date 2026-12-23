@@ -22,6 +22,7 @@ import type {
   ScheduleMode,
   SiblingOrderBy,
 } from "./schemas";
+import { DiscountKind } from "./schemas";
 import { validation } from "./errors";
 
 /* ---------- inputs ---------- */
@@ -30,7 +31,8 @@ export type ChargeLike = Pick<
   Charge,
   "id" | "amountMinor" | "currency" | "lifecycle" | "kind" | "chargedOn"
 > & { academicYearId?: Id };
-export type AdjustmentLike = Pick<ChargeAdjustment, "chargeId" | "amountMinor">;
+export type AdjustmentLike = Pick<ChargeAdjustment, "chargeId" | "amountMinor"> &
+  Partial<Pick<ChargeAdjustment, "reversesAdjustmentId">>;
 /** An effective allocation row; `receivedOn` is its payment's date. */
 export type AllocationLike = {
   chargeId: Id;
@@ -115,22 +117,73 @@ export function yearNetPaid(
 
 /* ---------- one charge ---------- */
 
-/** Gross + adjustments (discounts negative, late fees positive); 0 when cancelled. */
+/** What payer changes moved away from the charge (0 or negative). */
+export const transferredOf = (
+  chargeId: Id,
+  adjustments: readonly { chargeId: Id; kind: string; amountMinor: number }[],
+): number =>
+  total(forCharge(adjustments, chargeId).filter((a) => a.kind === "payer_transfer"));
+
 /**
- * The charge the fees step edits, among the active ones of one student, fee
- * type, year and currency: the newest one of the current payer's family, else
- * the newest of any (after a payer change the former family keeps its paid part).
+ * The live charges of one student, fee type, year and currency (DEC-044):
+ * `own`, the current payer's newest one, is what the fees step edits; the
+ * others were billed before a payer change and are `frozen` at what a transfer
+ * left on them. The amount in the fees step is the two together.
  */
-export function currentFeeCharge<T extends { familyAccountId: string; createdAt: string }>(
+export function feeParts<
+  T extends { id: Id; familyAccountId: Id; createdAt: string; amountMinor: number },
+>(
   matches: readonly T[],
-  familyId: string | null,
-): T | undefined {
-  return [...matches].sort(
-    (a, b) =>
-      Number(b.familyAccountId === familyId) - Number(a.familyAccountId === familyId) ||
-      b.createdAt.localeCompare(a.createdAt),
-  )[0];
+  familyId: Id | null,
+  adjustments: readonly { chargeId: Id; kind: string; amountMinor: number }[],
+): {
+  own: T | undefined;
+  /** The newest of the others: what a new charge for the difference comes from. */
+  previous: T | undefined;
+  ownMinor: number;
+  frozenMinor: number;
+} {
+  const newest = [...matches].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const own = newest.find((c) => c.familyAccountId === familyId);
+  const others = newest.filter((c) => c !== own);
+  const billed = (c: T) => c.amountMinor + transferredOf(c.id, adjustments);
+  return {
+    own,
+    previous: others[0],
+    ownMinor: own ? billed(own) : 0,
+    frozenMinor: others.reduce((s, c) => s + billed(c), 0),
+  };
 }
+
+export const belowFrozenMessage = (feeName: string, frozen: string) =>
+  `مبلغ «${feeName}» أقل من المسجّل قبل تغيير ولي الأمر الدافع (${frozen})؛ اكتب ${frozen} أو أكثر`;
+export const nothingLeftOnPayerMessage = (feeName: string) =>
+  `هذا المبلغ لا يُبقي شيئاً من «${feeName}» على ولي الأمر الحالي؛ ألغِ رسومه من صفحته بدلاً من ذلك`;
+export const FROZEN_CHARGE_MESSAGE =
+  "هذه الرسوم على ولي أمر سابق ولا تتغيّر؛ عدّل رسوم ولي الأمر الدافع الحالي";
+
+/* ---------- cancelled discounts (DEC-044) ---------- */
+
+export const NOT_A_DISCOUNT_MESSAGE = "لا يُلغى إلا خصم منحه مستخدم";
+export const DISCOUNT_CANCELLED_MESSAGE = "الخصم ملغى من قبل";
+
+/** Without the cancelled discounts and the rows that cancelled them. */
+export function liveAdjustments<T extends { id: Id; reversesAdjustmentId: Id | null }>(
+  adjustments: readonly T[],
+): T[] {
+  const gone = new Set(adjustments.map((a) => a.reversesAdjustmentId));
+  return adjustments.filter((a) => a.reversesAdjustmentId === null && !gone.has(a.id));
+}
+
+/** A discount someone granted: not a waiver, a transfer, a late fee or a reversal. */
+export const isGrantedDiscount = (a: {
+  kind: string;
+  amountMinor: number;
+  reversesAdjustmentId: Id | null;
+}): boolean =>
+  DiscountKind.safeParse(a.kind).success && a.amountMinor < 0 && a.reversesAdjustmentId === null;
+
+/** Gross + adjustments (discounts negative, late fees positive); 0 when cancelled. */
 
 export function netOfCharge(
   charge: ChargeLike,
@@ -837,8 +890,10 @@ export function chargeTotals(
     const t = by.get(c.currency) ?? emptyTotals(c.currency);
     const adj = forCharge(adjustments, c.id);
     t.grossMinor += c.amountMinor;
-    t.discountMinor += -total(adj.filter((a) => a.amountMinor < 0));
-    t.surchargeMinor += total(adj.filter((a) => a.amountMinor > 0));
+    // A cancelled discount gives back a discount; it is no surcharge.
+    const discounts = adj.filter((a) => a.amountMinor < 0 || Boolean(a.reversesAdjustmentId));
+    t.discountMinor += -total(discounts);
+    t.surchargeMinor += total(adj) - total(discounts);
     t.netMinor += netOfCharge(c, adjustments);
     t.paidMinor += paidOnCharge(c, allocations);
     t.remainingMinor += balanceOfCharge(c, adjustments, allocations);
