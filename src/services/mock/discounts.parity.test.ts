@@ -307,11 +307,13 @@ describe.each(parityTargets)("discounts and frozen fees (%s)", (_kind, make) => 
     it("back with the first payer, a new amount leaves what moved away where it went", async () => {
       const { student, first, asked } = await changed();
       const moved = await svc().finance.getStudentFeesDraft(student, year());
-      await pay(moved.familyAccountId!, 1000);
+      // The second payer paid all of it, so nothing comes back: the first one's own charge is still less the transfer.
+      await pay(moved.familyAccountId!, await remaining(moved.familyAccountId!));
       await svc().finance.changePayer(student, { guardianId: first, reason: "عاد الأب للسداد" }, key());
-      // Theirs now is the old charge, less the transfer, and a new one: edit the one that was theirs.
       const now = await svc().finance.getStudentFeesDraft(student, year());
-      const item = now.items.find((i) => i.currentMinor !== null)!;
+      const item = now.items.find((i) => i.frozenMinor > 0)!;
+      const own = (await views(now.familyAccountId!)).find((v) => v.charge.studentId === student && v.charge.feeItemId === item.feeItemId);
+      expect(own?.adjustments.some((a) => a.kind === "payer_transfer")).toBe(true);
       const before = await remaining(now.familyAccountId!);
       for (const raise of [3000, 7000]) {
         await save(student, [{ feeItemId: item.feeItemId, amountMinor: item.currentMinor! + raise }]);
