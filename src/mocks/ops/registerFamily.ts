@@ -143,13 +143,9 @@ export function familyFeesDraft(
     earlierWithFees,
     db.discountPresets,
     orderBy,
-    family
-      ? db.discountSuggestionDismissals.filter(
-          (d) =>
-            d.familyAccountId === family.id &&
-            d.academicYearId === p.academicYearId,
-        )
-      : [],
+    db.discountSuggestionDismissals.filter(
+      (d) => d.academicYearId === p.academicYearId,
+    ),
   ).filter((a) => earlierIds.has(a.studentId));
   const schedule = family
     ? scheduleOf(db, family.id, p.academicYearId, currency)

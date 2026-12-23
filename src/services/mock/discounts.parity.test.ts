@@ -176,6 +176,68 @@ describe.each(parityTargets)("discounts and frozen fees (%s)", (_kind, make) => 
     });
   });
 
+  /** A child with a sibling discount, and what its presets are. */
+  const discounted = async (id: Id) => {
+    const sibling = h.seed.db.discountPresets.filter((p) => p.siblingOrderAtLeast !== null);
+    for (const v of await views(id))
+      for (const a of v.adjustments) {
+        const preset = sibling.find((p) => p.id === a.presetId);
+        if (preset) return { v, a, preset, student: v.charge.studentId! };
+      }
+    throw new Error("seed: no sibling discount");
+  };
+
+  it("a cancelled discount no longer counts as applied: a new ready discount is suggested, on the page and when registering", async () => {
+    const id = fam().threeKids;
+    const { a, preset, student } = await discounted(id);
+    await cancel(a.id);
+    const { id: added } = await svc().financeSettings.saveDiscountPreset(null, {
+      name: "خصم إخوة جديد", kind: "sibling", type: "percent", value: 5, currency: null, siblingOrderAtLeast: preset.siblingOrderAtLeast,
+    });
+    const mine = (list: readonly { studentId: Id; presetId: Id }[]) => list.filter((x) => x.studentId === student).map((x) => x.presetId);
+    const page = await family(id);
+    expect(mine(page.discountAlerts)).toEqual([added]);
+    const section = h.seed.db.sections.find((s) => s.branchId === page.children[0]?.charges[0]?.charge.branchId && s.academicYearId === year());
+    const guardianId = h.seed.db.familyAccounts.find((f) => f.id === id)!.guardianId;
+    const preview = await svc().finance.previewFamilyFees({ academicYearId: year(), guardianId, children: [{ sectionId: section!.id, birthDate: "2020-01-01" }] });
+    expect(preview.earlierChildren.find((c) => c.studentId === student)?.newlyEligiblePresetIds).toEqual([added]);
+  });
+
+  it("family_credit: unused money covers what cancelling a discount reopened", async () => {
+    const id = fam().threeKids;
+    const [v] = await views(id);
+    const d = await give(v!.charge.id, 1000);
+    await h.arrange.financePolicy({ refundPolicy: "family_credit" });
+    const p = await pay(id, (await remaining(id)) + 5000);
+    const used = async () =>
+      (await h.probe.rows<{ amountMinor: number }>("paymentAllocations", { paymentId: p.id })).reduce((s, x) => s + x.amountMinor, 0);
+    const before = await used();
+    await cancel(d.id);
+    expect(await used()).toBe(before + 1000);
+  });
+
+  it("an ignored suggestion stays ignored when another guardian of the same children pays, and is one row", async () => {
+    const id = fam().threeKids;
+    const { a, student, preset } = await discounted(id);
+    const father = h.seed.db.familyAccounts.find((f) => f.id === id)!.guardianId;
+    const other = h.seed.db.guardians.find((g) => !h.seed.db.familyAccounts.some((f) => f.guardianId === g.id) && g.id !== father)!;
+    const kids = h.seed.db.studentGuardians.filter((l) => l.guardianId === father && l.isPayer).map((l) => l.studentId);
+    await cancel(a.id);
+    for (const studentId of kids) {
+      await svc().students.linkGuardian(studentId, { guardian: { mode: "existing", guardianId: other.id }, relation: "mother", isPrimaryContact: false });
+      await svc().finance.changePayer(studentId, { guardianId: other.id, reason: "الأم تسدد من الآن" }, key());
+    }
+    const now = (await svc().finance.getStudentFeesDraft(student, year())).familyAccountId!;
+    expect(now).not.toBe(id);
+    expect((await family(now)).discountAlerts.filter((x) => x.studentId === student)).toEqual([]);
+    const kid = h.seed.db.enrollments.find((e) => e.studentId === student && e.academicYearId === year())!;
+    const preview = await svc().finance.previewFamilyFees({ academicYearId: year(), guardianId: other.id, children: [{ sectionId: kid.sectionId, birthDate: "2020-01-01" }] });
+    expect(preview.earlierChildren.find((c) => c.studentId === student)?.newlyEligiblePresetIds).toEqual([]);
+    const v = (await views(now)).find((x) => x.charge.studentId === student && x.remainingMinor > 100)!;
+    await cancel((await give(v.charge.id, 100, { kind: "sibling", presetId: preset.id })).id);
+    expect(await dismissals()).toEqual([expect.objectContaining({ studentId: student, presetId: preset.id, familyAccountId: now })]);
+  });
+
   /** A student with unpaid fees whose payer has just changed. */
   async function changed() {
     const links = h.seed.db.studentGuardians;
@@ -240,6 +302,34 @@ describe.each(parityTargets)("discounts and frozen fees (%s)", (_kind, make) => 
       await refused(save(student, [{ feeItemId: item.feeItemId, amountMinor: item.frozenMinor - 1 }]), "validation", "قبل تغيير ولي الأمر الدافع");
       await refused(save(student, [{ feeItemId: item.feeItemId, amountMinor: item.frozenMinor }]), "validation", "لا يُبقي شيئاً");
       expect(await remaining(now)).toBe(mine + 20000);
+    });
+
+    it("back with the first payer, a new amount leaves what moved away where it went", async () => {
+      const { student, first, asked } = await changed();
+      const moved = await svc().finance.getStudentFeesDraft(student, year());
+      await pay(moved.familyAccountId!, 1000);
+      await svc().finance.changePayer(student, { guardianId: first, reason: "عاد الأب للسداد" }, key());
+      // Theirs now is the old charge, less the transfer, and a new one: edit the one that was theirs.
+      const now = await svc().finance.getStudentFeesDraft(student, year());
+      const item = now.items.find((i) => i.currentMinor !== null)!;
+      const before = await remaining(now.familyAccountId!);
+      for (const raise of [3000, 7000]) {
+        await save(student, [{ feeItemId: item.feeItemId, amountMinor: item.currentMinor! + raise }]);
+        expect(await remaining(now.familyAccountId!)).toBe(before + raise);
+      }
+      expect(asked.items.find((i) => i.feeItemId === item.feeItemId)?.currentMinor).toBe(item.currentMinor);
+    });
+
+    it("an archived fee type can still be raised after a payer change", async () => {
+      const { student, draft, item } = await setUp();
+      const now = draft.familyAccountId!;
+      for (const v of await views(now))
+        if (v.charge.studentId === student && v.charge.feeItemId === item.feeItemId && !v.frozen)
+          await svc().finance.cancelCharge(v.charge.id, { reason: "أُعيد الاتفاق" }, key());
+      await svc().financeSettings.archiveFeeItem(item.feeItemId);
+      const before = await remaining(now);
+      await save(student, [{ feeItemId: item.feeItemId, amountMinor: item.frozenMinor + 7000 }]);
+      expect(await remaining(now)).toBe(before + 7000);
     });
 
     it("with nothing left on the current payer, a raise is a new charge for the difference", async () => {

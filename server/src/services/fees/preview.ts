@@ -116,11 +116,11 @@ export async function previewFamilyFees(ctx: Ctx, raw: unknown): Promise<FamilyF
     };
   });
   const earlierIds = new Set(earlier.map((e) => e.studentId));
-  const dismissals = family
+  const dismissals = earlier.length
     ? await db
         .selectFrom("discountSuggestionDismissals")
         .select(["studentId", "presetId"])
-        .where("familyAccountId", "=", family.id)
+        .where("studentId", "in", earlier.map((e) => e.studentId))
         .where("academicYearId", "=", academicYearId)
         .execute()
     : [];

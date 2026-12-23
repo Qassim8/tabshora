@@ -340,6 +340,19 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
         expect((await allocationsOf(id)).reduce((s, a) => s + a.amountMinor, 0)).toBe(0);
     });
 
+    it("family_credit: another receipt's unused money covers what cancelling reopened", async () => {
+      const family = fam().threeKids;
+      const used = async (id: Id) => (await allocationsOf(id)).reduce((sum, x) => sum + x.amountMinor, 0);
+      await h.arrange.financePolicy({ refundPolicy: "family_credit" });
+      const first = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: 5000 }]));
+      const rest = (await summary(family)).remainingMinor;
+      const second = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: rest + 2000 }]));
+      expect(await used(second.id)).toBe(rest);
+      await cancel(first.id);
+      expect(await used(first.id)).toBe(0);
+      expect(await used(second.id)).toBe(rest + 2000);
+    });
+
     it("another branch's receipt is not found, and a role without the right is refused", async () => {
       const p = await svc().finance.createPayment(input(fam().threeKids, [{ method: "cash", amountMinor: 1000 }]));
       await expectCode(cancel(crypto.randomUUID()), "not_found");

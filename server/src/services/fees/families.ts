@@ -199,7 +199,8 @@ export async function familyAlerts(q: Q, familyId: Id, guardianId: Id, academicY
   }
   const dismissals = await q.selectFrom("discountSuggestionDismissals")
     .select(["studentId", "presetId"])
-    .where("familyAccountId", "=", familyId)
+    // By the child: a suggestion once ignored stays so under another payer.
+    .where("studentId", "in", ranks.map((r) => r.studentId))
     .where("academicYearId", "=", academicYearId)
     .execute();
   return siblingDiscountAlerts(children, presets, (await financePolicyOf(q)).siblingOrderBy, dismissals);

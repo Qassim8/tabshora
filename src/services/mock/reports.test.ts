@@ -276,6 +276,21 @@ describe("discounts report", () => {
     expect(nobody.people.length).toBe(r.people.length);
   });
 
+  it("a cancelled discount leaves the report", async () => {
+    const c = firstCharge();
+    as("accountant");
+    const d = await svc.finance.addDiscount(
+      { chargeId: c.id, kind: "manual", inputMode: "amount", amountMinor: 1000, percent: null, presetId: null, reason: "مُنح خطأً" },
+      crypto.randomUUID(),
+    );
+    const read = () => svc.reports.discounts({ branchId: null, userId: null, ...range() });
+    const before = await read();
+    await svc.finance.cancelDiscount(d.id, { reason: "إلغاء" }, crypto.randomUUID());
+    const after = await read();
+    expect(after.rows).toHaveLength(before.rows.length - 1);
+    expect(after.rows.some((x) => x.reason === "مُنح خطأً" || x.reason === "إلغاء")).toBe(false);
+  });
+
   it("a late fee or a payer transfer is not a discount", async () => {
     const r = await svc.reports.discounts({
       branchId: null,

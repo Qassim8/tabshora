@@ -171,6 +171,19 @@ describe("undoing money on the server", () => {
     });
   });
 
+  it("the policies saved while a Bankak payment writes its rate: neither undoes the other", async () => {
+    const school = async () => (await raw().query("select id, finance_policy as p from school_settings")).rows[0] as { id: Id; p: Record<string, unknown> };
+    const { id } = await school();
+    const all = await together(
+      "select id from school_settings where id = $1 for update",
+      id,
+      () => [h.services.financeSettings.updatePolicy({ refundPolicy: "none" })],
+      (c) => c.query(`update school_settings set finance_policy = jsonb_set(finance_policy, '{lastBankakRate}', '"777"')`),
+    );
+    expect(outcome(all)).toEqual({ ok: 1, codes: [] });
+    expect((await school()).p).toMatchObject({ refundPolicy: "none", lastBankakRate: "777" });
+  });
+
   describe("a day already closed", () => {
     it("today: no cash goes out, whoever asks; a transfer still can", async () => {
       const cash = await pay(5000);

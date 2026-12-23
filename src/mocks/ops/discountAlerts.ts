@@ -100,9 +100,9 @@ export function familyDiscountAlerts(
     children,
     db.discountPresets,
     db.school.financePolicy.siblingOrderBy,
+    // By the child: a suggestion once ignored stays so under another payer.
     db.discountSuggestionDismissals.filter(
-      (d) =>
-        d.familyAccountId === family.id && d.academicYearId === academicYearId,
+      (d) => d.academicYearId === academicYearId,
     ),
   );
 }
