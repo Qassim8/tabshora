@@ -1,0 +1,101 @@
+# Tabshora: one origin for the web app and the API (docs/server/06-deploy.md §8).
+# Needs Caddy 2.8 or later (log_skip, trusted_proxies_strict).
+#
+# TABSHORA_DOMAIN comes from /etc/tabshora/caddy.env (see tabshora.conf, the
+# drop-in of caddy.service). Without it Caddy refuses to load this file.
+
+{
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 2m
+			idle 2m
+		}
+
+		# Only when a proxy or CDN stands before this machine. Without this every
+		# visitor has the CDN's address and they all share one limit; with it and
+		# without `strict` a visitor can write their own address.
+		# trusted_proxies static <the CDN's ranges>
+		# trusted_proxies_strict
+	}
+
+	# Everything Caddy writes goes through this one filter to the journal: the
+	# access log (`log` below) and also errors, which carry the address of the
+	# request (a 502 while the server restarts is one). So the masking is here
+	# and not only at the access log.
+	#   - no headers: cookies, and a Referer that can be a receipt's link;
+	#   - no query string: names searched for, signatures of file links;
+	#   - the code of a receipt becomes *.
+	log default {
+		output stderr
+		format filter {
+			request>headers delete
+			resp_headers delete
+			request>uri regexp `(/r/|/public/receipts/)[^?]*|\?.*` `$1*`
+			wrap json
+		}
+	}
+}
+
+{$TABSHORA_DOMAIN} {
+	# The public check of a receipt is not in the access log at all: the page,
+	# and the request that the page makes. Whoever has the code sees the receipt.
+	@receiptCode path /r/* /api/v1/public/receipts/*
+	log_skip @receiptCode
+	log
+
+	encode zstd gzip
+
+	# `?` = only when the answer has none: the API sets stricter values for the
+	# public check and for stored files, and those must win.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		?X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?X-Robots-Tag "noindex, nofollow"
+		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	}
+	# Apart: a deletion delays its whole block, and then an error page would
+	# miss the headers above that are set at once.
+	header -Server
+
+	root * /opt/tabshora/current/dist
+
+	handle /api/* {
+		# The server has its own smaller limits (100 KB, 1.5 MB, 3 MB for an import).
+		request_body {
+			max_size 4MB
+		}
+		reverse_proxy 127.0.0.1:3000 {
+			# Exactly one address, the visitor's, replacing whatever was sent. The
+			# server trusts this header (NODE_ENV=production) and counts sign-in
+			# attempts and receipt checks by it.
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	# File names carry a hash of their content. A missing one is a 404, never
+	# index.html: a tab opened before a new release must not get HTML as a script.
+	handle /assets/* {
+		@exists file
+		header @exists Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# The page of a receipt's code: not kept, and its address is not passed on.
+	handle /r/* {
+		header Cache-Control "no-store"
+		header Referrer-Policy "no-referrer"
+		rewrite * /index.html
+		file_server
+	}
+
+	# Every other address belongs to the web app's own router.
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

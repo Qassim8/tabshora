@@ -1,0 +1,11 @@
+[Unit]
+Description=Tabshora differential database backup, the other nights
+
+[Timer]
+OnCalendar=Mon..Sat *-*-* 02:00:00
+RandomizedDelaySec=10min
+Persistent=true
+Unit=tabshora-db-backup@diff.service
+
+[Install]
+WantedBy=timers.target

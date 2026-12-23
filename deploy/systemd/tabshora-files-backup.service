@@ -1,0 +1,43 @@
+[Unit]
+Description=Tabshora backup of the attachment files and the secrets (restic)
+After=network-online.target
+Wants=network-online.target
+OnFailure=tabshora-alert@%n.service
+
+[Service]
+Type=oneshot
+# root, but only to read: the files are tabshora's and the secrets are root's.
+User=root
+EnvironmentFile=/etc/tabshora/restic.env
+Environment=RESTIC_CACHE_DIR=/var/cache/tabshora-restic
+CacheDirectory=tabshora-restic
+CacheDirectoryMode=0700
+ExecStart=/opt/tabshora/current/deploy/backup/files-backup.sh
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM

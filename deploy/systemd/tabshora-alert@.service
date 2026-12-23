@@ -1,0 +1,34 @@
+[Unit]
+Description=Tabshora alert: %i failed
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+# ALERT_URLS, root:root 0600. Without it the alert is only in the journal.
+EnvironmentFile=-/etc/tabshora/alert.env
+StateDirectory=tabshora-alert
+ExecStart=/opt/tabshora/current/deploy/bin/alert.sh %i
+TimeoutStartSec=2min
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
