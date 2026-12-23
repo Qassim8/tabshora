@@ -649,15 +649,17 @@ function PastPayments({
                     <PrinterIcon />
                     طباعة
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`إرسال الإيصال ${p.number}`}
-                    onClick={() => setOpen({ id: p.id, intent: "send" })}
-                  >
-                    <SendIcon />
-                    إرسال
-                  </Button>
+                  {!cancelled && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`إرسال الإيصال ${p.number}`}
+                      onClick={() => setOpen({ id: p.id, intent: "send" })}
+                    >
+                      <SendIcon />
+                      إرسال
+                    </Button>
+                  )}
                 </span>
               )}
             </li>

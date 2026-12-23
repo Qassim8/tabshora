@@ -219,6 +219,20 @@ describe("families pages", () => {
     });
   });
 
+  it("offers to send an approved receipt, never a cancelled one", async () => {
+    const payments = seed.db.payments.filter(
+      (p) => p.familyAccountId === seed.scenarios.families.threeKids && p.status === "approved" && p.number,
+    );
+    const [cancelled] = payments;
+    if (!cancelled) throw new Error("seed: no receipt");
+    cancelled.status = "cancelled";
+    show(`/families/${cancelled.familyAccountId}`);
+    await screen.findByRole("button", { name: `طباعة الإيصال ${cancelled.number}` });
+    expect(screen.queryByRole("button", { name: `إرسال الإيصال ${cancelled.number}` })).not.toBeInTheDocument();
+    if (payments[1])
+      expect(screen.getByRole("button", { name: `إرسال الإيصال ${payments[1].number}` })).toBeInTheDocument();
+  });
+
   it("cancels a discount with a reason; it leaves the table and stays in the log", async () => {
     const user = userEvent.setup();
     const family = seed.scenarios.families.threeKids;
