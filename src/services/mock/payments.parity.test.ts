@@ -213,12 +213,12 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
       const family = fam().threeKids;
       const cur = h.seed.db.academicYears.find((y) => y.isCurrent);
       if (!cur) throw new Error("no current year");
-      // The current year starts today; the previous one ended 10 days ago.
-      const { createdBy } = cur;
-      const previous = { id: crypto.randomUUID(), name: "عام سابق تجريبي", isCurrent: false, startDate: addDays(SEED_TODAY, -400), endDate: addDays(SEED_TODAY, -10), createdBy };
-      const seededLast = h.seed.db.paymentSequences[counterKey(boxFor(family).branchId, cur.id)] ?? 0;
+      const previous = h.seed.db.academicYears.find((y) => y.id === h.seed.scenarios.previousYear);
+      if (!previous) throw new Error("no previous year");
+      // The current year starts today, so yesterday falls between the two years.
+      // Read now: the mock's own counters move with the payments below.
+      const [lastOld, lastCur] = [previous, cur].map((y) => h.seed.db.paymentSequences[counterKey(boxFor(family).branchId, y.id)] ?? 0) as [number, number];
       await h.arrange.update("academicYears", cur.id, { startDate: SEED_TODAY });
-      await h.arrange.insert("academicYears", { ...previous, archivedAt: null });
       const yesterday = addDays(SEED_TODAY, -1); // in the gap
       const lines: Line[] = [{ method: "cash", amountMinor: 1000 }];
       const pay = (receivedOn: string) => svc().finance.createPayment(input(family, lines, { receivedOn }));
@@ -229,8 +229,8 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
       const curCode = yearCode({ startDate: SEED_TODAY, endDate: cur.endDate });
       expect(yearCode(previous)).not.toBe(curCode);
       expect([a, b, c].map((p) => parts(p.number)[2])).toEqual([yearCode(previous), curCode, yearCode(previous)]);
-      // Independent counters: the old year starts at 1, the current one goes on.
-      expect([a, b, c].map((p) => Number(parts(p.number)[3]))).toEqual([1, seededLast + 1, 2]);
+      // Independent counters: each year goes on from its own last number.
+      expect([a, b, c].map((p) => Number(parts(p.number)[3]))).toEqual([lastOld + 1, lastCur + 1, lastOld + 2]);
     });
   });
 });

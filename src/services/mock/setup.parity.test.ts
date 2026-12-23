@@ -342,6 +342,20 @@ describe.each(parityTargets)("school setup (%s)", (_kind, make) => {
       ).toBe("validation");
     });
 
+    it("refuses a year whose receipt code another year has, on create and on edit (DEC-045)", async () => {
+      const cur = h.seed.db.academicYears.find((y) => y.isCurrent);
+      const [from] = (cur?.startDate ?? "").split("-");
+      const summer = { name: "فترة صيفية", startDate: `${from}-07-01`, endDate: `${from}-08-15` };
+      const refused = { code: "validation", message: expect.stringContaining(`«${cur?.name}»`) as string };
+      await expect(svc().academic.createYear(yearInput(summer))).rejects.toMatchObject(refused);
+      // Editing another year into the same code is refused; the year itself stays editable.
+      const next = await svc().academic.createYear(yearInput());
+      await expect(svc().academic.updateYear(next.id, yearInput(summer))).rejects.toMatchObject(refused);
+      const renamed = await svc().academic.updateYear(next.id, yearInput({ name: "العام القادم" }));
+      expect(renamed).toMatchObject({ name: "العام القادم", startDate: next.startDate });
+      expect(await h.probe.rows("academicYears", { name: "فترة صيفية" })).toHaveLength(0);
+    });
+
     it("the current year is not archived; an archived year is read only", async () => {
       const cur = h.seed.db.academicYears.find((y) => y.isCurrent);
       expect(await codeOf(svc().academic.archiveYear(cur?.id ?? ""))).toBe("conflict");

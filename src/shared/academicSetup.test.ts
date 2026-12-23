@@ -46,6 +46,17 @@ describe("year rules", () => {
     );
   });
 
+  it("a receipt code of its own: a summer year beside 2026/27 is refused, the years around it are not", () => {
+    const summer = input({ name: "صيف 2026", startDate: "2026-06-15", endDate: "2026-08-15" });
+    expect(messages(summer)).toEqual([expect.stringContaining("رمز العام 2627، وهو رمز «2026–2027»")]);
+    expect(messages(input({ name: "2025–2026", startDate: "2025-08-31", endDate: "2026-06-11" }))).toEqual([]);
+    expect(messages(input({ name: "صيف 2027", startDate: "2027-06-15", endDate: "2027-08-15" }))).toEqual([]);
+    // An overlap is said once, as an overlap.
+    expect(messages(input({ name: "داخله", startDate: "2026-09-01", endDate: "2027-05-01" }))).toEqual([
+      "يتداخل العام مع «2026–2027»",
+    ]);
+  });
+
   it("terms stay inside the year and do not overlap (touching dates overlap)", () => {
     expect(
       messages(

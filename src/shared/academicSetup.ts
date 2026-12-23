@@ -4,6 +4,7 @@
  * service would refuse.
  */
 import { z } from "zod";
+import { yearCode } from "./receiptNumber";
 import { AcademicYearInput, type IsoDate } from "./schemas";
 
 const rangesOverlap = (
@@ -20,8 +21,9 @@ export type YearLike = {
 
 /**
  * The year form's schema for the years that already exist: dates in order,
- * no overlap with another year, no duplicate name, and terms that sit inside
- * the year without overlapping each other.
+ * no overlap with another year, no duplicate name, a receipt code of its own
+ * (DEC-045: two years with one code would give two receipts the same number),
+ * and terms that sit inside the year without overlapping each other.
  */
 export function yearInputSchema(others: readonly YearLike[]) {
   return AcademicYearInput.superRefine((year, ctx) => {
@@ -36,6 +38,12 @@ export function yearInputSchema(others: readonly YearLike[]) {
     if (datesOk) {
       const clash = others.find((o) => rangesOverlap(o, year));
       if (clash) add(["startDate"], `يتداخل العام مع «${clash.name}»`);
+      const sameCode = clash ? undefined : others.find((o) => yearCode(o) === yearCode(year));
+      if (sameCode)
+        add(
+          ["startDate"],
+          `أرقام الإيصالات تحمل رمز العام ${yearCode(year)}، وهو رمز «${sameCode.name}»؛ اجعل هذه الفترة ضمن ذلك العام، أو صحّح التواريخ`,
+        );
     }
 
     year.terms.forEach((t, i) => {
