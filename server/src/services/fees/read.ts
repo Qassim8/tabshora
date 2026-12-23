@@ -15,7 +15,6 @@ import {
   familySearch,
   feesDraft,
   byChargeOrder,
-  matchesFamilyFilter,
   NEW_STUDENT_ID,
   newStudentRank,
   sharesOf,
@@ -34,7 +33,6 @@ import type {
   Id,
   IsoDate,
   MonthCollection,
-  MonthCollectionRow,
   StudentAccount,
   StudentFeesDraft,
 } from "@/shared/schemas";
@@ -55,6 +53,7 @@ import {
   presetOf,
   siblingRanksOf,
 } from "./common";
+import { familyCounts, familyPage, monthFacts, type FamilyRowsQuery } from "./collectionSql";
 import { scheduleStartOf } from "./family";
 import {
   familyAlerts,
@@ -116,23 +115,24 @@ export async function reachableFamily(q: Db | Tx, id: Id, f: AccessFilter): Prom
 
 type ListFilterParams = Omit<FamilyListParams, "filter" | "sortBy" | "sortDir" | "page" | "pageSize">;
 
-/** Families with a child the caller may see in the year, before the status filter. */
-async function familyRows(ctx: Ctx, tx: Tx, params: ListFilterParams): Promise<FamilyListItem[]> {
-  const f = listAccess(ctx.actor, "view", "fees");
-  const asOf = await todayFor(tx, ctx.now, params.branchId);
-  const yearId = params.academicYearId;
-  const search = params.search?.trim() ?? "";
-  const inYear = await sql<{ id: Id }>`
-    select fa.id from family_accounts fa
-    where exists (select 1 from student_guardians sg join enrollments e on e.student_id = sg.student_id
-                  where sg.guardian_id = fa.guardian_id and sg.is_payer and e.academic_year_id = ${yearId})
-       or exists (select 1 from charges c where c.family_account_id = fa.id and c.academic_year_id = ${yearId})`.execute(tx);
-  const families = await loadFamilies(tx, inYear.rows.map((r) => r.id));
+/** What the lists ask SQL for: who the caller sees, in which year and branch, on today. */
+async function rowsQuery(ctx: Ctx, tx: Tx, params: ListFilterParams): Promise<FamilyRowsQuery> {
+  return {
+    f: listAccess(ctx.actor, "view", "fees"),
+    yearId: params.academicYearId,
+    branchId: params.branchId,
+    search: params.search?.trim() ?? "",
+    asOf: await todayFor(tx, ctx.now, params.branchId),
+  };
+}
 
-  const kidIds = [...new Set(families.flatMap((x) => [...x.kidIds]))];
+/** The rows of one page, in its order: the figures come from the shared functions. */
+async function familyItems(tx: Tx, ids: readonly Id[], { yearId, search, asOf }: FamilyRowsQuery): Promise<FamilyListItem[]> {
+  const families = new Map((await loadFamilies(tx, ids)).map((x) => [x.account.id, x]));
+  const kidIds = [...new Set([...families.values()].flatMap((x) => [...x.kidIds]))];
   const students = kidIds.length
     ? (await tx.selectFrom("students").select(["id", "fullName", "studentNumber", "birthDate"]).where("id", "in", kidIds).orderBy("birthDate").orderBy("id").execute()).map(
-        (s) => ({ id: s.id, fullName: s.fullName ?? "", studentNumber: s.studentNumber, birthDate: day(s.birthDate) }),
+        (s) => ({ id: s.id, fullName: s.fullName ?? "", studentNumber: s.studentNumber }),
       )
     : [];
   const others = search && kidIds.length
@@ -145,17 +145,12 @@ async function familyRows(ctx: Ctx, tx: Tx, params: ListFilterParams): Promise<F
         .orderBy("l.id")
         .execute()
     : [];
-
-  const rows: FamilyListItem[] = [];
-  for (const x of families) {
-    if (!sees(f, x)) continue;
-    const yearKids = x.enrollments.filter((e) => e.academicYearId === yearId);
-    const yearCharges = x.charges.filter((c) => c.academicYearId === yearId);
-    if (params.branchId !== null && !yearKids.some((e) => e.branchId === params.branchId) && !yearCharges.some((c) => c.branchId === params.branchId))
-      continue;
-    const yearKidIds = new Set(yearKids.map((e) => e.studentId));
+  return ids.flatMap((id) => {
+    const x = families.get(id);
+    if (!x) return [];
+    const yearKidIds = new Set(x.enrollments.filter((e) => e.academicYearId === yearId).map((e) => e.studentId));
     const children = students.filter((s) => yearKidIds.has(s.id)).map((s) => ({ id: s.id, fullName: s.fullName }));
-    const { hit, matchedVia } = familySearch(
+    const { matchedVia } = familySearch(
       search,
       x.guardian,
       students.filter((s) => x.kidIds.has(s.id)),
@@ -163,9 +158,8 @@ async function familyRows(ctx: Ctx, tx: Tx, params: ListFilterParams): Promise<F
         .filter((o) => x.kidIds.has(o.studentId) && o.guardianId !== x.guardian.id)
         .map((o) => ({ fullName: o.fullName, phone: o.phone, altPhone: o.altPhone, relation: o.relation as never })),
     );
-    if (!hit) continue;
     const summaries = summariesOf(x, asOf, yearId);
-    rows.push({
+    return [{
       familyAccountId: x.account.id,
       guardianId: x.guardian.id,
       guardianName: x.guardian.fullName,
@@ -177,33 +171,22 @@ async function familyRows(ctx: Ctx, tx: Tx, params: ListFilterParams): Promise<F
       standing: familyStanding(summaries),
       hasSchedule: summaries.some((s) => s.hasSchedule),
       lastPaymentOn: x.money.payments.map((p) => p.receivedOn).sort().at(-1) ?? null,
-    });
-  }
-  return rows;
+    }];
+  });
 }
 
-const total = (r: FamilyListItem, key: "remainingMinor" | "overdueMinor") => r.summaries.reduce((s, x) => s + x[key], 0);
-
-export async function listFamilies(ctx: Ctx, params: FamilyListParams) {
-  const rows = (await snapshot(ctx, (tx) => familyRows(ctx, tx, params))).filter((r) => matchesFamilyFilter(r, params.filter));
-  const sortBy = params.sortBy ?? "guardianName";
-  const dir = params.sortDir === "desc" ? -1 : 1;
-  const compare: Record<string, (a: FamilyListItem, b: FamilyListItem) => number> = {
-    guardianName: (a, b) => a.guardianName.localeCompare(b.guardianName, "ar"),
-    remaining: (a, b) => total(a, "remainingMinor") - total(b, "remainingMinor"),
-    overdue: (a, b) => total(a, "overdueMinor") - total(b, "overdueMinor"),
-  };
-  const by = compare[sortBy] ?? compare.guardianName!;
-  rows.sort((a, b) => dir * by(a, b));
-  const pageSize = params.pageSize ?? 20;
-  const page = params.page ?? 1;
-  return { items: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length, page, pageSize };
+/** SQL filters, sorts and counts the families; only the page's are loaded. */
+export function listFamilies(ctx: Ctx, params: FamilyListParams) {
+  return snapshot(ctx, async (tx) => {
+    const { filter, sortBy, sortDir, page = 1, pageSize = 20 } = params;
+    const query = await rowsQuery(ctx, tx, params);
+    const { ids, total } = await familyPage(tx, { ...query, filter, sortBy, sortDir, page, pageSize });
+    return { items: await familyItems(tx, ids, query), total, page, pageSize };
+  });
 }
 
-export async function countFamilies(ctx: Ctx, params: ListFilterParams) {
-  const rows = await snapshot(ctx, (tx) => familyRows(ctx, tx, params));
-  const count = (f: "overdue" | "remaining" | "paid") => rows.filter((r) => matchesFamilyFilter(r, f)).length;
-  return { all: rows.length, overdue: count("overdue"), remaining: count("remaining"), paid: count("paid") };
+export function countFamilies(ctx: Ctx, params: ListFilterParams) {
+  return snapshot(ctx, async (tx) => familyCounts(tx, await rowsQuery(ctx, tx, params)));
 }
 
 /* ---------- «تحصيل الشهر» (DEC-036) ---------- */
@@ -213,43 +196,16 @@ export async function monthCollection(ctx: Ctx, params: { branchId: Id | null; a
   return snapshot(ctx, async (tx) => {
     const asOf = await todayFor(tx, ctx.now, params.branchId);
     const { from, to } = monthBounds(asOf);
-    const withDates = await sql<{ id: Id }>`
-      select distinct s.family_account_id as id from payment_schedules s
-      where s.academic_year_id = ${params.academicYearId}
-        and exists (select 1 from payment_schedule_lines l where l.schedule_id = s.id)`.execute(tx);
-    const families = await loadFamilies(tx, withDates.rows.map((r) => r.id));
-    const ids = families.map((x) => x.account.id);
-    const reminders = ids.length
-      ? await sql<{ entityId: Id; at: Date; name: string | null }>`
-          select distinct on (a.entity_id) a.entity_id as "entityId", a.at, u.full_name as name
-          from audit_logs a left join users u on u.id = a.actor_id
-          where a.action = 'family.remind' and a.entity_id = any(${ids}::uuid[])
-          order by a.entity_id, a.at desc, a.id`.execute(tx)
-      : { rows: [] };
-    const lastOf = new Map(reminders.rows.map((r) => [r.entityId, r]));
-
-    const rows: MonthCollectionRow[] = [];
-    for (const x of families) {
-      if (!sees(f, x)) continue;
-      if (params.branchId !== null && !x.branches.has(params.branchId)) continue;
-      const childrenCount = x.enrollments.filter((e) => e.academicYearId === params.academicYearId && e.status === "active").length;
-      const last = lastOf.get(x.account.id);
-      for (const schedule of x.schedules) {
-        if (schedule.academicYearId !== params.academicYearId || schedule.lines.length === 0) continue;
-        const { netMinor, paidMinor } = yearNetPaid(ledgerOfLoaded(x), params.academicYearId, schedule.currency, asOf);
-        const row = monthRow({
-          familyAccountId: x.account.id,
-          currency: schedule.currency,
-          guardianName: x.guardian.fullName,
-          guardianPhone: x.guardian.phone,
-          childrenCount,
-          due: monthDue(schedule.lines, netMinor, paidMinor, asOf),
-          lastReminderAt: last ? last.at.toISOString() : null,
-          lastReminderByName: last?.name ?? null,
-        });
-        if (row) rows.push(row);
-      }
-    }
+    const facts = await monthFacts(tx, { f, yearId: params.academicYearId, branchId: params.branchId, asOf, to });
+    const rows = facts.flatMap(({ lines, netMinor, paidMinor, remindedAt, remindedBy, ...family }) => {
+      const row = monthRow({
+        ...family,
+        due: monthDue(lines, netMinor, paidMinor, asOf),
+        lastReminderAt: remindedAt?.toISOString() ?? null,
+        lastReminderByName: remindedBy,
+      });
+      return row ? [row] : [];
+    });
     return { today: asOf, from, to, rows: sortMonthRows(rows) };
   });
 }

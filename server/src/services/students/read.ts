@@ -9,8 +9,7 @@ import { sql, type Expression, type RawBuilder, type SqlBool } from "kysely";
 import { notFound } from "@/shared/errors";
 import { normalizeDocumentNumber } from "@/shared/identity";
 import { accessFilter, can, type AccessFilter } from "@/shared/permissions";
-import { looksLikePhone, normalizePhone, phoneSearchDigits } from "@/shared/phone";
-import { normalizeArabic } from "@/shared/text";
+import { normalizePhone } from "@/shared/phone";
 import type {
   ChildRef,
   DuplicateStudentCheck,
@@ -30,6 +29,7 @@ import type {
 } from "@/shared/schemas";
 import type { Db, Tx } from "../../db";
 import { listAccess, requirePermission, requireModule, scopeCondition } from "../access";
+import { phoneHas, wordsIn } from "../search";
 import { standingsOf, summariesOf, loadFamilies } from "../fees/families";
 import { readPage, type PageSpec } from "../paging";
 import { day, type Ctx } from "../setup/common";
@@ -50,25 +50,6 @@ import {
 } from "./common";
 
 type Q = Db | Tx;
-
-/* ---------- search ---------- */
-
-/** Every word of the query inside the (folded) text, in any order. */
-const wordsIn = (query: string, haystack: Expression<string | null>): Expression<SqlBool> => {
-  const words = normalizeArabic(query).split(" ").filter(Boolean);
-  if (words.length === 0) return sql<SqlBool>`true`;
-  return sql<SqlBool>`(${sql.join(
-    words.map((w) => sql<SqlBool>`position(${w} in arabic_norm(coalesce(${haystack}, ''))) > 0`),
-    sql` and `,
-  )})`;
-};
-
-/** A phone search ("0501…") matches a stored E.164 number that holds the digits. */
-const phoneHas = (query: string, column: string): Expression<SqlBool> => {
-  const digits = phoneSearchDigits(query);
-  if (!looksLikePhone(query) || digits.length < 3) return sql<SqlBool>`false`;
-  return sql<SqlBool>`position(${digits} in regexp_replace(${sql.ref(column)}, '\\D', '', 'g')) > 0`;
-};
 
 /* ---------- students ---------- */
 

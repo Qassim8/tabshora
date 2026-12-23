@@ -17,6 +17,7 @@
     "codegen": "tsx scripts/codegen.ts",
     "admin": "tsx --env-file=.env src/cli/main.ts",
     "load-seed": "tsx --env-file-if-exists=.env --tsconfig tsconfig.parity.json scripts/load-seed.ts",
+    "bench": "vitest run --config vitest.bench.config.ts",
     "smoke": "tsx scripts/smoke/run.ts"
   },
   "dependencies": {
