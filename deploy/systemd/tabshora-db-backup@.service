@@ -1,0 +1,41 @@
+[Unit]
+Description=Tabshora database backup (pgBackRest, %i)
+After=network-online.target postgresql@17-main.service
+Wants=network-online.target
+OnFailure=tabshora-alert@%n.service
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+# %i is full or diff. Old backups expire after a successful one (repo1-retention-full).
+ExecStart=/usr/bin/pgbackrest --stanza=tabshora --type=%i backup
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=idle
+# No PrivateTmp: pgBackRest's locks, and its stop file, are in /tmp/pgbackrest
+# and must be the same for this service, archive_command and a person's shell.
+ReadWritePaths=/tmp /var/log/pgbackrest /var/spool/pgbackrest
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM

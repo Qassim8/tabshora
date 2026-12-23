@@ -1,0 +1,2 @@
+# These files run on Linux: never CRLF, also in a checkout or archive made on Windows.
+* text eol=lf
