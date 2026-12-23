@@ -256,13 +256,78 @@ const steps: Step[] = [
       say(`a price changed from ${before} to ${after} and stayed after a reload`);
     },
   },
+  {
+    name: "users",
+    run: async (page, stack, say) => {
+      await open(page, stack, "/settings/users");
+      const name = "ليلى تجربة";
+      const email = `smoke.${Date.now()}@school.example`;
+      const card = page.locator("main li").filter({ hasText: name });
+      const shown = page.getByRole("dialog").locator("dd").last();
+
+      await page.getByRole("button", { name: "مستخدم جديد" }).click();
+      const sheet = page.getByRole("dialog").first();
+      await sheet.getByLabel(/الاسم/).fill(name);
+      await sheet.getByLabel(/البريد الإلكتروني/).fill(email);
+      await sheet.getByRole("combobox", { name: /الدور/ }).click();
+      await page.getByRole("option", { name: "المحاسب" }).click();
+      // One branch: it is filled in, with no field for it.
+      const everywhere = sheet.getByLabel("كل الفروع");
+      if (await everywhere.count()) await everywhere.click();
+      await write(page, /\/users$/, () => sheet.getByRole("button", { name: "حفظ" }).click());
+      await page.getByRole("heading", { name: `تمت إضافة ${name}` }).waitFor();
+      const first = (await shown.innerText()).trim();
+      await page.getByRole("button", { name: "تم، سلّمتها" }).click();
+      await card.waitFor();
+
+      /** The new user, on their own computer. */
+      const theirs = await page.context().browser()?.newContext({ locale: "ar" });
+      if (!theirs) throw new Error("no browser");
+      try {
+        const p = await theirs.newPage();
+        p.setDefaultTimeout(10_000);
+        const signIn = async (password: string) => {
+          await p.goto(`${stack.origin}/login`);
+          await p.getByLabel(/البريد الإلكتروني/).fill(email);
+          await p.getByLabel(/كلمة المرور/).fill(password);
+          await p.getByRole("button", { name: "دخول" }).click();
+        };
+        const mustChoose = () => p.getByRole("heading", { name: "اختر كلمة مرور جديدة" }).waitFor();
+        await signIn(first);
+        await mustChoose();
+        say("the new user signs in with the temporary password and must choose their own");
+
+        await card.getByRole("button", { name: "كلمة مرور جديدة" }).click();
+        await write(page, /\/reset-password$/, () =>
+          page.getByRole("alertdialog").getByRole("button", { name: "إنشاء كلمة مرور جديدة" }).click(),
+        );
+        await page.getByRole("heading", { name: `كلمة مرور جديدة لـ${name}` }).waitFor();
+        const second = (await shown.innerText()).trim();
+        if (second === first) throw new Error("the new password is the old one");
+        await page.getByRole("button", { name: "تم، سلّمتها" }).click();
+        await signIn(second);
+        await mustChoose();
+
+        await card.getByRole("button", { name: "تعطيل" }).click();
+        await write(page, /\/active$/, () =>
+          page.getByRole("alertdialog").getByRole("button", { name: "تعطيل الحساب" }).click(),
+        );
+        await p.reload();
+        await p.waitForURL(/\/login/);
+        await signIn(second);
+        await p.getByText(/معطّل/).first().waitFor();
+        say("a new password replaces the first; disabling signs them out and keeps them out");
+      } finally {
+        await theirs.close();
+      }
+    },
+  },
   ...(
     [
       ["month-collection", "/month-collection", true],
       ["receipts", "/payments", true],
       ["cash", "/cash", false],
       ["reports", "/reports", false],
-      ["users", "/settings/users", false],
       ["school", "/settings/school", true],
     ] as const
   ).map(([name, url, built]): Step => ({
