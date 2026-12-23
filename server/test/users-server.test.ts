@@ -250,6 +250,20 @@ describe("user accounts on the server", () => {
     expect(await count("users where email = 'layla@tabshora.example'")).toBe(0);
   });
 
+  it("the author whose role was taken while the request waited changes nothing", async () => {
+    const out = await while_(
+      async (c) => {
+        await holdUsers(c);
+        await c.query("update user_roles set role_id = (select id from roles where key = 'accountant') where user_id = $1", [
+          h.seed.users.owner,
+        ]);
+      },
+      () => [codeOf(users().create(input(), key()))],
+    );
+    expect(out).toEqual(["forbidden"]);
+    expect(await count("users where email = 'layla@tabshora.example'")).toBe(0);
+  });
+
   it("a temporary password is nowhere in the database or the log, in clear", async () => {
     const { user, temporaryPassword } = await users().create(input(), key());
     const reset = await users().resetPassword(user.id, key());

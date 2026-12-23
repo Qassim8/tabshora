@@ -228,6 +228,16 @@ describe.each(parityTargets)("users (%s)", (kind, make) => {
       expect(log?.after).toMatchObject({ roleKey: "branch_manager", allBranches: true });
     });
 
+    it("a role of a module still deferred stays beside the new one", async () => {
+      const id = h.seed.users.teacher;
+      expect((await rowOf(id)).roleKey).toBeNull();
+      const { email } = (await rowOf(id)).user;
+      await users().update(id, input({ email }), key());
+      const row = await rowOf(id);
+      expect(row.roleKey).toBe("accountant");
+      expect(row.roleNames).toHaveLength(2);
+    });
+
     it("the new role takes effect on their next request", async () => {
       const user = await joins({});
       const me = async () => (await h.services.session.me()).roles.map((r) => r.key);
