@@ -12,6 +12,6 @@
       "zod": ["./node_modules/zod"]
     }
   },
-  "include": ["test/support/parityHttp.ts", "test/support/seedToSql.ts", "test/support/globalSetup.ts", "test/parity", "test/setup-server.test.ts", "test/students-server.test.ts", "test/lifecycle-server.test.ts", "test/attachments-server.test.ts", "test/fees-server.test.ts", "test/payer-locks.test.ts", "test/payments-server.test.ts", "test/payments-read-server.test.ts", "test/year-code-server.test.ts", "../src/services/mock/family.parity.test.ts", "../src/services/mock/financeSettings.parity.test.ts", "scripts/load-seed.ts"],
+  "include": ["test/support/parityHttp.ts", "test/support/seedToSql.ts", "test/support/globalSetup.ts", "test/parity", "test/setup-server.test.ts", "test/students-server.test.ts", "test/lifecycle-server.test.ts", "test/attachments-server.test.ts", "test/fees-server.test.ts", "test/payer-locks.test.ts", "test/payments-server.test.ts", "test/undo-server.test.ts", "test/payments-read-server.test.ts", "test/year-code-server.test.ts", "../src/services/mock/family.parity.test.ts", "../src/services/mock/financeSettings.parity.test.ts", "scripts/load-seed.ts"],
   "exclude": []
 }
