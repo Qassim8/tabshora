@@ -20,6 +20,7 @@ import {
   useExpenseCategories,
   useUpdateExpense,
 } from "@/hooks/queries";
+import { useFormKey } from "@/hooks/useFormKey";
 import { cn } from "@/lib/utils";
 import { ExpenseMethod, type Expense, type IsoDate } from "@/shared/schemas";
 import {
@@ -51,6 +52,7 @@ export function ExpenseSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const categories = useExpenseCategories();
+  const key = useFormKey();
   const create = useCreateExpense();
   const update = useUpdateExpense();
   const schema = useMemo(() => expenseSchema(today), [today]);
@@ -77,10 +79,10 @@ export function ExpenseSheet({
       onSubmit={async (v) => {
         const input = toExpenseInput(v, cashboxId);
         if (expense) {
-          await update.mutateAsync({ id: expense.id, input });
+          await update.mutateAsync({ id: expense.id, input, key });
           toast.success("عُدّل المصروف");
         } else {
-          await create.mutateAsync(input);
+          await create.mutateAsync({ input, key });
           toast.success("سُجّل المصروف");
         }
         onOpenChange(false);

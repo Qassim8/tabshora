@@ -5,11 +5,16 @@
  * cards and payroll deductions are listed as «غير نقدي» and never counted.
  */
 import { formatDateAr } from "./dates";
+import { paymentMethodLabels } from "./labels";
+import { can } from "./permissions";
 import type {
   CashDayClosing,
+  CashDayEntry,
   CashDaySummary,
   CashMovement,
   CurrencyCode,
+  Expense,
+  Grant,
   Id,
   IsoDate,
   PaymentMethod,
@@ -17,6 +22,7 @@ import type {
 
 export type CashRow = Pick<
   CashMovement,
+  | "id"
   | "direction"
   | "kind"
   | "method"
@@ -24,6 +30,8 @@ export type CashRow = Pick<
   | "occurredOn"
   | "sourceType"
   | "sourceId"
+  | "reversesMovementId"
+  | "createdAt"
 >;
 export type ClosingRow = Pick<
   CashDayClosing,
@@ -160,7 +168,142 @@ export function closeBlocker(input: {
   return null;
 }
 
+/**
+ * What editing an expense leaves behind: each replaced movement and the
+ * reversal that undid it (movements are append-only, DEC-038). They cancel
+ * out on the same day in the same method, so the day neither lists nor
+ * counts them; only the expense's last movement, and its cancellation if
+ * there is one, says anything. A reversal whose original is not among `rows`
+ * is a cancellation and stays.
+ */
+export function editedAwayIds(
+  rows: readonly Pick<
+    CashRow,
+    "id" | "kind" | "sourceId" | "reversesMovementId" | "createdAt"
+  >[],
+): Set<Id> {
+  const reversalOf = new Map<Id, Id>();
+  const byExpense = new Map<Id, { id: Id; createdAt: string }[]>();
+  for (const m of rows) {
+    if (m.kind === "expense_reversal" && m.reversesMovementId)
+      reversalOf.set(m.reversesMovementId, m.id);
+    if (m.kind !== "expense" || !m.sourceId) continue;
+    const own = byExpense.get(m.sourceId);
+    if (own) own.push(m);
+    else byExpense.set(m.sourceId, [m]);
+  }
+  const gone = new Set<Id>();
+  for (const own of byExpense.values()) {
+    if (own.length < 2) continue;
+    const last =
+      own.find((m) => !reversalOf.has(m.id)) ??
+      [...own].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
+    for (const m of own) {
+      const back = reversalOf.get(m.id);
+      if (m === last || !back) continue;
+      gone.add(m.id);
+      gone.add(back);
+    }
+  }
+  return gone;
+}
+
 export type CategoryRef = { id: Id; name: string };
+
+/** «نقل» and « نقل » are one category name. */
+export const sameCategoryName = (a: string, b: string): boolean => {
+  const n = (x: string) => x.trim().replace(/\s+/g, " ").toLowerCase();
+  return n(a) === n(b);
+};
+
+/** Who may edit / cancel this expense now: who recorded it while its day is open, or `expenses:cancel`. */
+export function expenseRights(input: {
+  expense: Pick<Expense, "status" | "branchId" | "createdBy">;
+  dayClosed: boolean;
+  grants: readonly Grant[];
+  actorId: Id;
+}): { canEdit: boolean; canCancel: boolean } {
+  const { expense: e, dayClosed, grants, actorId } = input;
+  if (e.status !== "recorded") return { canEdit: false, canCancel: false };
+  const target = { branchId: e.branchId };
+  const anyone = can(grants, "cancel", "expenses", target);
+  const own =
+    e.createdBy === actorId && can(grants, "update", "expenses", target);
+  return {
+    canEdit: !dayClosed && (own || anyone),
+    canCancel: dayClosed ? anyone : own || anyone,
+  };
+}
+
+/** Why someone else's expense is refused, and a closed day's one. */
+export const EDIT_OWN_EXPENSE_ONLY = "يعدّل المصروفَ من سجّله، أو المحاسب";
+export const CANCEL_CLOSED_EXPENSE =
+  "أُقفل يوم هذا المصروف؛ يلغيه المحاسب أو المالك";
+
+/** A line of the day in plain words; no «حركة» or «قيد» (DEC-028). */
+export function cashDayEntry(
+  m: Pick<
+    CashMovement,
+    | "id"
+    | "createdAt"
+    | "kind"
+    | "direction"
+    | "method"
+    | "amountMinor"
+    | "sourceType"
+  >,
+  source: {
+    payment?: { id: Id; number: string | null; payerName: string | null };
+    expense?: {
+      row: Expense;
+      categoryName: string;
+      dayClosed: boolean;
+      rights: { canEdit: boolean; canCancel: boolean };
+    };
+  },
+): CashDayEntry {
+  const base = {
+    id: m.id,
+    at: m.createdAt,
+    kind: m.kind,
+    direction: m.direction,
+    method: m.method,
+    amountMinor: signed(m),
+    paymentId: null,
+    expense: null,
+  };
+  if (m.sourceType === "payment") {
+    const no = source.payment?.number ?? "";
+    const title =
+      m.kind === "payment_reversal"
+        ? `إلغاء الإيصال ${no}`
+        : m.kind === "refund"
+          ? `استرداد من الإيصال ${no}`
+          : `إيصال ${no}`;
+    return {
+      ...base,
+      title,
+      detail: source.payment?.payerName ?? null,
+      paymentId: source.payment?.id ?? null,
+    };
+  }
+  if (m.sourceType === "expense" && source.expense) {
+    const { row, categoryName, dayClosed, rights } = source.expense;
+    const cancelled = m.kind === "expense_reversal";
+    return {
+      ...base,
+      title: `${cancelled ? "إلغاء مصروف" : "مصروف"}: ${categoryName}`,
+      detail: row.description,
+      expense: {
+        ...row,
+        categoryName,
+        dayClosed,
+        ...(cancelled ? { canEdit: false, canCancel: false } : rights),
+      },
+    };
+  }
+  return { ...base, title: paymentMethodLabels[m.method], detail: null };
+}
 
 /**
  * Everything the closing and its statement show for one day. `categoryOf`
@@ -222,7 +365,10 @@ export function summarizeCashDay(input: {
     PaymentMethod,
     { count: number; inMinor: number; outMinor: number }
   >();
-  for (const m of day.filter((x) => !isCash(x))) {
+  // Cash nets an edited expense by itself (sum − reversals); here in and out
+  // are shown apart, so what the edit replaced is left out.
+  const edited = editedAwayIds(movements);
+  for (const m of day.filter((x) => !isCash(x) && !edited.has(x.id))) {
     const row = nonCash.get(m.method) ?? { count: 0, inMinor: 0, outMinor: 0 };
     row.count += 1;
     if (m.direction === "in") row.inMinor += m.amountMinor;

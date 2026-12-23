@@ -808,14 +808,14 @@ export interface CashRepository {
   setExpenseCategoryActive(id: Id, active: boolean): Promise<ExpenseCategory>;
   /** Only a category no expense used; a used one is switched off. */
   deleteExpenseCategory(id: Id): Promise<void>;
-  createExpense(input: CreateExpenseInput): Promise<Expense>;
+  createExpense(input: CreateExpenseInput, key: IdempotencyKey): Promise<Expense>;
   /** While the expense's day is open; by who recorded it (or the accountant). */
-  updateExpense(id: Id, input: UpdateExpenseInput): Promise<Expense>;
+  updateExpense(id: Id, input: UpdateExpenseInput, key: IdempotencyKey): Promise<Expense>;
   /** Before closing: who recorded it; after: the accountant, on today. */
-  cancelExpense(id: Id, input: CancelExpenseInput): Promise<Expense>;
-  closeDay(input: CloseCashDayInput): Promise<CashDayClosing>;
+  cancelExpense(id: Id, input: CancelExpenseInput, key: IdempotencyKey): Promise<Expense>;
+  closeDay(input: CloseCashDayInput, key: IdempotencyKey): Promise<CashDayClosing>;
   /** The last closed day only, with a reason. */
-  reopenDay(closingId: Id, input: ReopenCashDayInput): Promise<CashDayClosing>;
+  reopenDay(closingId: Id, input: ReopenCashDayInput, key: IdempotencyKey): Promise<CashDayClosing>;
 }
 
 /* ---------- attendance ---------- */

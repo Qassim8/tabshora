@@ -135,6 +135,7 @@ function CashDay({
   const [closing, setClosing] = useState(false);
   const [statement, setStatement] = useState(false);
   const [reopening, setReopening] = useState(false);
+  const [reopenKey, setReopenKey] = useState("");
   const reopen = useReopenCashDay();
   const isToday = view.date === view.today;
   const earlier = view.pendingDays.filter((d) => d < view.today);
@@ -221,7 +222,10 @@ function CashDay({
               size="lg"
               variant="outline"
               className="h-14 text-lead"
-              onClick={() => setReopening(true)}
+              onClick={() => {
+                setReopenKey(crypto.randomUUID());
+                setReopening(true);
+              }}
             >
               <LockOpenIcon aria-hidden />
               إعادة فتح اليوم
@@ -287,6 +291,7 @@ function CashDay({
             await reopen.mutateAsync({
               id: view.closing.id,
               input: { reason: reason ?? "" },
+              key: reopenKey,
             });
             toast.success("أُعيد فتح اليوم");
           } catch (err) {

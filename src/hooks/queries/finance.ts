@@ -481,23 +481,25 @@ const cashMutation = <T, R>(fn: (input: T) => Promise<R>) =>
     });
   };
 
-export const useCreateExpense = cashMutation((input: CreateExpenseInput) =>
-  services.cash.createExpense(input),
+export const useCreateExpense = cashMutation(
+  ({ input, key }: Keyed<{ input: CreateExpenseInput }>) =>
+    services.cash.createExpense(input, key),
 );
 export const useUpdateExpense = cashMutation(
-  ({ id, input }: { id: Id; input: UpdateExpenseInput }) =>
-    services.cash.updateExpense(id, input),
+  ({ id, input, key }: Keyed<{ id: Id; input: UpdateExpenseInput }>) =>
+    services.cash.updateExpense(id, input, key),
 );
 export const useCancelExpense = cashMutation(
-  ({ id, input }: { id: Id; input: CancelExpenseInput }) =>
-    services.cash.cancelExpense(id, input),
+  ({ id, input, key }: Keyed<{ id: Id; input: CancelExpenseInput }>) =>
+    services.cash.cancelExpense(id, input, key),
 );
-export const useCloseCashDay = cashMutation((input: CloseCashDayInput) =>
-  services.cash.closeDay(input),
+export const useCloseCashDay = cashMutation(
+  ({ input, key }: Keyed<{ input: CloseCashDayInput }>) =>
+    services.cash.closeDay(input, key),
 );
 export const useReopenCashDay = cashMutation(
-  ({ id, input }: { id: Id; input: ReopenCashDayInput }) =>
-    services.cash.reopenDay(id, input),
+  ({ id, input, key }: Keyed<{ id: Id; input: ReopenCashDayInput }>) =>
+    services.cash.reopenDay(id, input, key),
 );
 export const useCreateExpenseCategory = cashMutation(
   (input: ExpenseCategoryInput) => services.cash.createExpenseCategory(input),

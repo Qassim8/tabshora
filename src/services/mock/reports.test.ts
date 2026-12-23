@@ -154,7 +154,7 @@ describe("expenses by category and the cash-basis net", () => {
       amountMinor: 20_000,
       description: "إيجار ديسمبر",
       date: SEED_TODAY,
-    });
+    }, crypto.randomUUID());
     await svc.cash.createExpense({
       cashboxId: rydBox().id,
       categoryId: cat("قرطاسية"),
@@ -162,7 +162,7 @@ describe("expenses by category and the cash-basis net", () => {
       description: "أقلام",
       date: SEED_TODAY,
       method: "bank_transfer",
-    });
+    }, crypto.randomUUID());
     const r = await svc.reports.periodReport({ branchId: ryd(), ...range() });
     const b = r.expenses[0];
     const prev = before.expenses[0]?.totalMinor ?? 0;
@@ -181,10 +181,10 @@ describe("expenses by category and the cash-basis net", () => {
       amountMinor: 7_000,
       description: "مصروف للإلغاء",
       date: SEED_TODAY,
-    });
+    }, crypto.randomUUID());
     const base = (await svc.reports.periodReport({ branchId: ryd(), ...range() })).net.rows[0]
       ?.spentMinor;
-    await svc.cash.cancelExpense(e.id, { reason: "سُجّل بالخطأ" });
+    await svc.cash.cancelExpense(e.id, { reason: "سُجّل بالخطأ" }, crypto.randomUUID());
     const after = (await svc.reports.periodReport({ branchId: ryd(), ...range() })).net.rows[0]
       ?.spentMinor;
     expect((base ?? 0) - (after ?? 0)).toBe(7_000);

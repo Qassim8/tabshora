@@ -20,6 +20,7 @@ import {
   closingFigures,
   isCashDayLocked,
   reopenBlocker,
+  sameCategoryName,
   summarizeCashDay,
   type CategoryRef,
 } from "@/shared/cashDay";
@@ -327,16 +328,13 @@ export function cancelExpense(
 
 /* ---------- categories (school-wide) ---------- */
 
-const sameName = (a: string, b: string) =>
-  a.trim().replace(/\s+/g, " ") === b.trim().replace(/\s+/g, " ");
-
 export function createExpenseCategory(
   ctx: OpContext,
   raw: ExpenseCategoryInput,
 ): ExpenseCategory {
   const { name } = parse(ExpenseCategoryInput, raw);
   const { db } = ctx;
-  if (db.expenseCategories.some((c) => sameName(c.name, name)))
+  if (db.expenseCategories.some((c) => sameCategoryName(c.name, name)))
     throw conflict("يوجد تصنيف بهذا الاسم");
   const c: ExpenseCategory = {
     id: ctx.newId(),

@@ -4,6 +4,9 @@ import {
   closeBlocker,
   closingFigures,
   dayState,
+  editedAwayIds,
+  expenseRights,
+  sameCategoryName,
   daysToClose,
   isCashDayLocked,
   LOCKED_DAY_MESSAGE,
@@ -15,13 +18,18 @@ import {
   type ClosingRow,
 } from "./cashDay";
 import { formatDateAr } from "./dates";
+import type { Grant, PermissionAction } from "./schemas";
 
+let made = 0;
 const mv = (
   occurredOn: string,
   kind: CashRow["kind"],
   amountMinor: number,
   extra: Partial<CashRow> = {},
 ): CashRow => ({
+  id: `m${++made}`,
+  createdAt: `2026-12-14T08:00:00.${String(made).padStart(3, "0")}Z`,
+  reversesMovementId: null,
   occurredOn,
   kind,
   amountMinor,
@@ -99,6 +107,51 @@ describe("expected cash (DEC-030)", () => {
     ]);
     // A transfer on an earlier day does not move the next opening either.
     expect(openingOf("2026-12-15", movements, [])).toBe(100_000);
+  });
+
+  describe("an edited expense that was not cash", () => {
+    const transfer = { method: "bank_transfer", sourceId: "e1" } as const;
+    const first = mv("2026-12-14", "expense", 40_000, transfer);
+    const undone = mv("2026-12-14", "expense_reversal", 40_000, { ...transfer, reversesMovementId: first.id });
+    const second = mv("2026-12-14", "expense", 25_000, transfer);
+    const nonCashOf = (movements: CashRow[], date = "2026-12-14") =>
+      summarizeCashDay({ date, currency: "SAR", movements, closings: [], categoryOf }).nonCash;
+
+    it("counts once, with its last amount", () => {
+      expect(nonCashOf([first, undone, second])).toEqual([
+        { method: "bank_transfer", count: 1, inMinor: 0, outMinor: 25_000 },
+      ]);
+    });
+
+    it("moved to another day leaves nothing on the first one", () => {
+      const moved = { ...second, occurredOn: "2026-12-15" };
+      expect(nonCashOf([first, undone, moved])).toEqual([]);
+      expect(nonCashOf([first, undone, moved], "2026-12-15")).toEqual([
+        { method: "bank_transfer", count: 1, inMinor: 0, outMinor: 25_000 },
+      ]);
+    });
+
+    it("changed to cash leaves the transfers and enters the drawer", () => {
+      const cash = { ...second, method: "cash" as const };
+      const s = summarizeCashDay({ date: "2026-12-14", currency: "SAR", movements: [first, undone, cash], closings: [], categoryOf });
+      expect(s.nonCash).toEqual([]);
+      expect(s.expenses).toMatchObject({ count: 1, amountMinor: 25_000 });
+    });
+
+    it("then cancelled: its last amount out and back in, nothing of the edit", () => {
+      const back = mv("2026-12-14", "expense_reversal", 25_000, { ...transfer, reversesMovementId: second.id });
+      expect(nonCashOf([first, undone, second, back])).toEqual([
+        { method: "bank_transfer", count: 2, inMinor: 25_000, outMinor: 25_000 },
+      ]);
+      expect(editedAwayIds([first, undone, second, back])).toEqual(new Set([first.id, undone.id]));
+    });
+
+    it("a cancellation whose expense is on another day stays", () => {
+      const back = mv("2026-12-16", "expense_reversal", 25_000, { ...transfer, reversesMovementId: "elsewhere" });
+      expect(nonCashOf([back], "2026-12-16")).toEqual([
+        { method: "bank_transfer", count: 1, inMinor: 25_000, outMinor: 0 },
+      ]);
+    });
   });
 
   it("takes cancelled receipts and cancelled expenses of the day into account", () => {
@@ -299,4 +352,40 @@ describe("the collector's day state", () => {
     expect(dayState({ todayClosed: true, hasActivity: true })).toBe("closed");
     expect(dayState({ todayClosed: true, hasActivity: false })).toBe("closed");
   });
+});
+
+describe("who may touch an expense", () => {
+  const grant = (...actions: PermissionAction[]): Grant[] =>
+    actions.map((action) => ({ resource: "expenses", action, scopeType: "school", scopeId: null }));
+  const rights = (over: Partial<Parameters<typeof expenseRights>[0]> = {}) =>
+    expenseRights({
+      expense: { status: "recorded", branchId: "b1", createdBy: "me" },
+      dayClosed: false,
+      grants: grant("update"),
+      actorId: "me",
+      ...over,
+    });
+
+  it("who recorded it, while the day is open", () => {
+    expect(rights()).toEqual({ canEdit: true, canCancel: true });
+    expect(rights({ actorId: "other" })).toEqual({ canEdit: false, canCancel: false });
+    expect(rights({ dayClosed: true })).toEqual({ canEdit: false, canCancel: false });
+  });
+
+  it("with expenses:cancel, anyone's; after closing only cancelling", () => {
+    const grants = grant("cancel");
+    expect(rights({ grants, actorId: "other" })).toEqual({ canEdit: true, canCancel: true });
+    expect(rights({ grants, actorId: "other", dayClosed: true })).toEqual({ canEdit: false, canCancel: true });
+  });
+
+  it("nobody, once cancelled", () => {
+    expect(rights({ grants: grant("update", "cancel"), expense: { status: "cancelled", branchId: "b1", createdBy: "me" } }))
+      .toEqual({ canEdit: false, canCancel: false });
+  });
+});
+
+it("one category name, however it is spaced or cased", () => {
+  expect(sameCategoryName(" نقل  الطلاب ", "نقل الطلاب")).toBe(true);
+  expect(sameCategoryName("Fuel", "fuel")).toBe(true);
+  expect(sameCategoryName("نقل", "صيانة")).toBe(false);
 });

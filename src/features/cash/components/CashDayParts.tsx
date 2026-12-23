@@ -180,6 +180,7 @@ export function CashDayEntries({
   onOpenReceipt: (paymentId: string) => void;
 }) {
   const [cancelling, setCancelling] = useState<CashDayEntry | null>(null);
+  const [cancelKey, setCancelKey] = useState("");
   const cancel = useCancelExpense();
   const cur = view.cashbox.currency;
   return (
@@ -254,7 +255,10 @@ export function CashDayEntries({
                         variant="ghost"
                         size="sm"
                         className="text-destructive"
-                        onClick={() => setCancelling(e)}
+                        onClick={() => {
+                          setCancelKey(crypto.randomUUID());
+                          setCancelling(e);
+                        }}
                         aria-label={`إلغاء المصروف: ${e.detail ?? ""}`}
                       >
                         <XCircleIcon aria-hidden />
@@ -289,6 +293,7 @@ export function CashDayEntries({
             await cancel.mutateAsync({
               id: cancelling.expense.id,
               input: { reason: reason ?? "" },
+              key: cancelKey,
             });
             toast.success("أُلغي المصروف");
           } catch (err) {

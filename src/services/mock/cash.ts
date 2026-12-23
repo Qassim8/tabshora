@@ -6,6 +6,8 @@ import type {
   Expense,
   Grant,
   Id,
+  PermissionAction,
+  Resource,
 } from "@/shared/schemas";
 import type { CashRepository } from "../contracts";
 import { forbidden, notFound } from "@/shared/errors";
@@ -13,15 +15,19 @@ import { allows, can } from "@/shared/permissions";
 import { matchesSearch } from "@/shared/text";
 import { money } from "@/shared/money";
 import {
+  CANCEL_CLOSED_EXPENSE,
+  cashDayEntry,
   cashInOut,
   closeBlocker,
   daysToClose,
+  EDIT_OWN_EXPENSE_ONLY,
+  editedAwayIds,
+  expenseRights,
   lastClosing,
   liveClosings,
   openingOf,
 } from "@/shared/cashDay";
 import { addDays } from "@/shared/dates";
-import { paymentMethodLabels } from "@/shared/labels";
 import {
   cancelExpense,
   cashboxOrThrow,
@@ -41,9 +47,6 @@ import {
 import type { MockDb } from "@/mocks/types";
 import { byText, page, type Kernel } from "./kernel";
 
-const signed = (m: CashMovement) =>
-  m.direction === "in" ? m.amountMinor : -m.amountMinor;
-
 const userName = (db: MockDb, id: Id | null) =>
   (id && db.users.find((u) => u.id === id)?.fullName) || "";
 
@@ -54,88 +57,66 @@ const closingItem = (db: MockDb, c: CashDayClosing) => ({
 });
 
 /** Who may edit / cancel this expense now (the service enforces the same). */
-function expenseRights(db: MockDb, grants: Grant[], actorId: Id, e: Expense) {
-  const target = { branchId: e.branchId };
-  if (e.status !== "recorded") return { canEdit: false, canCancel: false };
-  const closed = expenseDayClosed(db, e);
-  const anyone = can(grants, "cancel", "expenses", target);
-  const own =
-    e.createdBy === actorId && can(grants, "update", "expenses", target);
-  return {
-    canEdit: !closed && (own || anyone),
-    canCancel: closed ? anyone : own || anyone,
-  };
-}
+const rightsOf = (db: MockDb, grants: Grant[], actorId: Id, e: Expense) =>
+  expenseRights({
+    expense: e,
+    dayClosed: expenseDayClosed(db, e),
+    grants,
+    actorId,
+  });
 
-/** A line of the day in plain words; no «حركة» or «قيد» (DEC-028). */
 function entryOf(
   db: MockDb,
   grants: Grant[],
   actorId: Id,
   m: CashMovement,
 ): CashDayEntry {
-  const base = {
-    id: m.id,
-    at: m.createdAt,
-    kind: m.kind,
-    direction: m.direction,
-    method: m.method,
-    amountMinor: signed(m),
-    paymentId: null,
-    expense: null,
-  };
-  if (m.sourceType === "payment") {
-    const p = db.payments.find((x) => x.id === m.sourceId);
-    const no = p?.number ?? "";
-    const payer = p?.receipt?.payer.fullName ?? null;
-    const title =
-      m.kind === "payment_reversal"
-        ? `إلغاء الإيصال ${no}`
-        : m.kind === "refund"
-          ? `استرداد من الإيصال ${no}`
-          : `إيصال ${no}`;
-    return { ...base, title, detail: payer, paymentId: p?.id ?? null };
-  }
-  if (m.sourceType === "expense") {
-    const e = db.expenses.find((x) => x.id === m.sourceId);
-    if (e) {
-      const categoryName =
-        db.expenseCategories.find((c) => c.id === e.categoryId)?.name ?? "";
-      return {
-        ...base,
-        title:
-          m.kind === "expense_reversal"
-            ? `إلغاء مصروف: ${categoryName}`
-            : `مصروف: ${categoryName}`,
-        detail: e.description,
-        expense: {
-          ...e,
-          categoryName,
-          dayClosed: expenseDayClosed(db, e),
-          ...(m.kind === "expense"
-            ? expenseRights(db, grants, actorId, e)
-            : { canEdit: false, canCancel: false }),
-        },
-      };
-    }
-  }
-  return {
-    ...base,
-    title: paymentMethodLabels[m.method],
-    detail: null,
-  };
+  const p = db.payments.find((x) => x.id === m.sourceId);
+  const e = db.expenses.find((x) => x.id === m.sourceId);
+  return cashDayEntry(m, {
+    payment: p && {
+      id: p.id,
+      number: p.number,
+      payerName: p.receipt?.payer.fullName ?? null,
+    },
+    expense: e && {
+      row: e,
+      categoryName:
+        db.expenseCategories.find((c) => c.id === e.categoryId)?.name ?? "",
+      dayClosed: expenseDayClosed(db, e),
+      rights: rightsOf(db, grants, actorId, e),
+    },
+  });
 }
 
 export function mockCash(k: Kernel): CashRepository {
+  /**
+   * Forbidden without the permission anywhere, not found when the row is
+   * outside the caller's branches (02-api §4; the server does the same).
+   */
+  const onBranch = (
+    action: PermissionAction,
+    resource: Resource,
+    branchId: Id,
+    what: string,
+  ) => {
+    k.access(action, resource);
+    k.requireRow(action, resource, { branchId }, what);
+  };
   /** The cashbox, after checking the caller may see its branch. */
-  const visibleBox = (id: Id): Cashbox => {
+  const visibleBox = (
+    id: Id,
+    action: PermissionAction = "view",
+    resource: Resource = "cashboxes",
+  ): Cashbox => {
     const box = cashboxOrThrow(k.db(), id);
-    k.require("view", "cashboxes", { branchId: box.branchId });
+    onBranch(action, resource, box.branchId, "الصندوق");
     return box;
   };
   const expenseOrThrow = (id: Id): Expense => {
     const e = k.db().expenses.find((x) => x.id === id);
     if (!e) throw notFound("المصروف");
+    onBranch("view", "expenses", e.branchId, "المصروف");
     return e;
   };
 
@@ -270,16 +251,8 @@ export function mockCash(k: Kernel): CashRepository {
         const target = { branchId: box.branchId };
         const last = lastClosing(closings);
         // An edited expense leaves a reversal + a new movement (DEC-038):
-        // the day lists only the live one, not the pair that cancels out.
-        const hiddenByEdit = new Set<Id>();
-        for (const m of movements) {
-          if (m.kind !== "expense_reversal" || !m.reversesMovementId) continue;
-          const e = db.expenses.find((x) => x.id === m.sourceId);
-          if (e?.status === "recorded") {
-            hiddenByEdit.add(m.id);
-            hiddenByEdit.add(m.reversesMovementId);
-          }
-        }
+        // the day lists only the last one, not the pairs that cancel out.
+        const edited = editedAwayIds(movements);
         return {
           cashbox: {
             id: box.id,
@@ -297,7 +270,7 @@ export function mockCash(k: Kernel): CashRepository {
           closing: closing ? closingItem(db, closing) : null,
           entries: movements
             .filter((m) => m.occurredOn === day)
-            .filter((m) => !hiddenByEdit.has(m.id))
+            .filter((m) => !edited.has(m.id))
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
             .map((m) => entryOf(db, grants, user.id, m)),
           pendingDays: daysToClose(today, movements, closings),
@@ -363,62 +336,58 @@ export function mockCash(k: Kernel): CashRepository {
         k.transaction(() => deleteExpenseCategory(k.opContext(null), id));
       }),
 
-    createExpense: (input) =>
-      k.run(() => {
-        const box = cashboxOrThrow(k.db(), input.cashboxId);
-        k.require("create", "expenses", { branchId: box.branchId });
+    createExpense: (input, key) =>
+      k.write("createExpense", key, input, () => {
+        const box = visibleBox(input.cashboxId, "create", "expenses");
         return k.transaction(() =>
           createExpense(k.opContext(box.branchId), input),
         );
       }),
 
-    updateExpense: (id, input) =>
-      k.run(() => {
+    updateExpense: (id, input, key) =>
+      k.write("updateExpense", key, { id, input }, () => {
         const e = expenseOrThrow(id);
         const { user, grants } = k.actor();
-        if (!expenseRights(k.db(), grants, user.id, e).canEdit) {
+        if (!rightsOf(k.db(), grants, user.id, e).canEdit) {
           k.require("update", "expenses", { branchId: e.branchId });
           // A closed day or a cancelled expense: the operation says why.
           if (e.status === "recorded" && !expenseDayClosed(k.db(), e))
-            throw forbidden("يعدّل المصروفَ من سجّله، أو المحاسب");
+            throw forbidden(EDIT_OWN_EXPENSE_ONLY);
         }
         return k.transaction(() =>
           updateExpense(k.opContext(e.branchId), id, input),
         );
       }),
 
-    cancelExpense: (id, input) =>
-      k.run(() => {
+    cancelExpense: (id, input, key) =>
+      k.write("cancelExpense", key, { id, input }, () => {
         const e = expenseOrThrow(id);
         const { user, grants } = k.actor();
         if (
           e.status === "recorded" &&
-          !expenseRights(k.db(), grants, user.id, e).canCancel
+          !rightsOf(k.db(), grants, user.id, e).canCancel
         )
           throw forbidden(
-            expenseDayClosed(k.db(), e)
-              ? "أُقفل يوم هذا المصروف؛ يلغيه المحاسب أو المالك"
-              : undefined,
+            expenseDayClosed(k.db(), e) ? CANCEL_CLOSED_EXPENSE : undefined,
           );
         return k.transaction(() =>
           cancelExpense(k.opContext(e.branchId), id, input),
         );
       }),
 
-    closeDay: (input) =>
-      k.run(() => {
-        const box = cashboxOrThrow(k.db(), input.cashboxId);
-        k.require("close", "cashboxes", { branchId: box.branchId });
+    closeDay: (input, key) =>
+      k.write("closeDay", key, input, () => {
+        const box = visibleBox(input.cashboxId, "close");
         return k.transaction(() =>
           closeCashDay(k.opContext(box.branchId), input),
         );
       }),
 
-    reopenDay: (closingId, input) =>
-      k.run(() => {
+    reopenDay: (closingId, input, key) =>
+      k.write("reopenDay", key, { closingId, input }, () => {
         const c = k.db().cashDayClosings.find((x) => x.id === closingId);
         if (!c) throw notFound("إقفال اليوم");
-        k.require("close", "cashboxes", { branchId: c.branchId });
+        onBranch("close", "cashboxes", c.branchId, "إقفال اليوم");
         return k.transaction(() =>
           reopenCashDay(k.opContext(c.branchId), closingId, input),
         );

@@ -9,6 +9,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { MoneyText } from "@/components/ui/money-text";
 import { Textarea } from "@/components/ui/textarea";
 import { useCloseCashDay } from "@/hooks/queries";
+import { useFormKey } from "@/hooks/useFormKey";
 import { cn } from "@/lib/utils";
 import { closingFigures } from "@/shared/cashDay";
 import { formatDateAr } from "@/shared/dates";
@@ -45,6 +46,7 @@ export function CloseDaySheet({
   onOpenChange: (open: boolean) => void;
   onClosed?: () => void;
 }) {
+  const key = useFormKey();
   const close = useCloseCashDay();
   const expected = view.summary.expectedMinor;
   const cur = view.cashbox.currency;
@@ -85,11 +87,14 @@ export function CloseDaySheet({
       submitLabel="إقفال اليوم"
       onSubmit={async (v) => {
         await close.mutateAsync({
-          cashboxId: view.cashbox.id,
-          date: view.date,
-          countedMinor: v.countedMinor ?? 0,
-          handedOverMinor: v.handedOverMinor ?? 0,
-          notes: v.notes.trim() || null,
+          input: {
+            cashboxId: view.cashbox.id,
+            date: view.date,
+            countedMinor: v.countedMinor ?? 0,
+            handedOverMinor: v.handedOverMinor ?? 0,
+            notes: v.notes.trim() || null,
+          },
+          key,
         });
         toast.success(
           isToday ? "أُقفل اليوم" : `أُقفل يوم ${formatDateAr(view.date)}`,
