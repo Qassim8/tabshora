@@ -1,8 +1,8 @@
 /**
  * The family account (DEC-024..028): discounts, cancelling, payment dates,
  * opening balances, the payer change, the price list and the collection list.
- * Runs on the mock and on the real server. The tests that receive or cancel a
- * receipt run on the mock only until the server does ([http after B3]).
+ * Runs on the mock and on the real server. The tests that cancel a receipt
+ * run on the mock only until the server does ([http after cancelling]).
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CashMovement, Charge, ChargeAdjustment, Id, PaymentAllocation, Student, StudentGuardian } from "@/shared/schemas";

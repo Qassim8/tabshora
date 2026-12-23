@@ -200,7 +200,19 @@ describe.each(parityTargets)("Bankak (%s)", (_kind, make) => {
       const [row] = await h.probe.rows<{ receipt: unknown }>("payments", { id: p.id });
       expect(row?.receipt).toEqual(p.receipt);
       expect(p.receipt?.lines[0]?.foreign?.rate).toBe("600");
+      expect((await svc().finance.getReceipt(p.id)).payment.receipt).toEqual(p.receipt);
     });
+
+    it("the next draft offers the last rate, and Bankak on a cashbox that takes transfers", async () => {
+      const family = fam().threeKids;
+      const draft = () => svc().finance.getPaymentDraft(family, year(), boxFor(family).box.branchId);
+      const first = await draft();
+      expect(first.lastBankakRate).toBeNull();
+      expect(first.options.flatMap((o) => o.cashboxes.flatMap((c) => c.methods))).toContain("bankak_sdg");
+      await svc().finance.createPayment(bankak(family, { rate: "612.5", pounds: 15_312_500 }));
+      expect((await draft()).lastBankakRate).toBe("612.5");
+    });
+
     it("says the pounds, the rate and the equivalent on one line, in print and in WhatsApp", async () => {
       const p = await svc().finance.createPayment(bankak(fam().threeKids));
       const receipt = p.receipt;

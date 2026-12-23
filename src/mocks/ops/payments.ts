@@ -158,7 +158,8 @@ export function createPayment(
       throw validation("طريقة الدفع غير مقبولة في هذا الصندوق");
     if (
       l.attachmentId !== null &&
-      !db.attachments.some((a) => a.id === l.attachmentId)
+      // One this user uploaded, so nobody attaches another's file to read it.
+      !db.attachments.some((a) => a.id === l.attachmentId && a.createdBy === ctx.actorId)
     )
       throw validation("صورة الإشعار غير موجودة؛ أرفقها من جديد");
   }

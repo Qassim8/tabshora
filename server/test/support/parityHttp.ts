@@ -197,7 +197,7 @@ const makeHttp: ParityFactory = async (options) => {
       update: async (table, id, patch) => {
         const keys = Object.keys(patch);
         const set = keys.map((k, i) => `${snake(k)} = $${i + 2}`).join(", ");
-        await f.t.owner.query(`update ${snake(table)} set ${set} where id = $1`, [id, ...keys.map((k) => patch[k])]);
+        await f.t.owner.query(`update ${TABLE_OF[table] ?? snake(table)} set ${set} where id = $1`, [id, ...keys.map((k) => patch[k])]);
       },
     },
     close: async () => {

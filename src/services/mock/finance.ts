@@ -1080,9 +1080,10 @@ export function mockFinance(k: Kernel): FinanceRepository {
     getReceipt: (id) =>
       k.run((): ReceiptView => {
         const payment = paymentOrThrow(id);
-        const { grants } = k.require("view", "payments", {
-          branchId: payment.branchId,
-        });
+        const f = k.access("view", "payments");
+        // Out of scope answers like a missing one (02-api §4).
+        if (!allows(f, { branchId: payment.branchId })) throw notFound("الإيصال");
+        const { grants } = k.actor();
         if (payment.status === "draft" || !payment.receipt)
           throw notFound("الإيصال");
         const db = k.db();

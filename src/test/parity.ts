@@ -58,7 +58,7 @@ const makeMock: ParityFactory = async (options) => {
         Object.assign(db.school.financePolicy, patch);
       },
       update: async (table, id, patch) => {
-        Object.assign(db[table].find((r) => r.id === id) ?? {}, patch);
+        Object.assign(table === "school" ? db.school : (db[table].find((r) => r.id === id) ?? {}), patch);
       },
     },
     close: async () => undefined,

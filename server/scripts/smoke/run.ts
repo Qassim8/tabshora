@@ -18,7 +18,6 @@ import { startStack, type Stack } from "./stack";
 
 /** Answers that are expected until their task is built (05-delivery-plan). */
 const KNOWN: { url: RegExp; status: number; why: string }[] = [
-  { url: /\/api\/v1\/(payments|families\/[^/]+\/payment-draft)\b/, status: 404, why: "B3-1" },
   { url: /\/api\/v1\/(cash|cashboxes|expenses|expense-categories)\b/, status: 404, why: "B3-2" },
   { url: /\/api\/v1\/(reports|dashboard)\b/, status: 404, why: "B4" },
 ];
@@ -113,6 +112,43 @@ const steps: Step[] = [
     },
   },
   {
+    name: "receive-payment",
+    run: async (page, stack, say) => {
+      await open(page, stack, "/families");
+      await page.locator("main table tbody tr a").first().click();
+      await page.waitForURL(/\/families\//);
+      await settled(page);
+      await page.getByRole("button", { name: "استلام دفعة" }).first().click();
+      const sheet = page.getByRole("dialog").first();
+      await sheet.getByLabel(/المبلغ المستلم/).fill("1");
+      const saved = page.waitForResponse((r) => r.url().endsWith("/api/v1/payments") && r.request().method() === "POST");
+      await sheet.getByRole("button", { name: "استلام وإصدار الإيصال" }).click();
+      const answer = await saved;
+      if (!answer.ok()) throw new Error(`the payment was refused: ${(await answer.text()).slice(0, 300)}`);
+      const { number, verificationToken } = (await answer.json()) as { number: string; verificationToken: string };
+      await page.getByRole("heading", { name: "تم استلام الدفعة" }).waitFor();
+      await page.getByRole("button", { name: "تم", exact: true }).click();
+
+      await open(page, stack, "/payments");
+      await expectText(page, new RegExp(number));
+      await page.locator("main").getByText(number).first().click();
+      await page.getByRole("heading", { name: new RegExp(`إيصال رقم ${number}`) }).waitFor();
+
+      // Whoever holds the paper: another browser, not signed in.
+      const stranger = await page.context().browser()?.newContext({ locale: "ar" });
+      if (!stranger) throw new Error("no browser");
+      try {
+        const phone = await stranger.newPage();
+        await phone.goto(`${stack.origin}/r/${verificationToken}`);
+        await phone.getByRole("heading", { name: "إيصال صحيح" }).waitFor({ timeout: 10_000 });
+        await phone.getByText(number).first().waitFor({ timeout: 10_000 });
+      } finally {
+        await stranger.close();
+      }
+      say(`receipt ${number} is issued, listed, opened again and checked from its QR link`);
+    },
+  },
+  {
     name: "price-list",
     run: async (page, stack, say) => {
       const prices = async () => {
@@ -137,7 +173,7 @@ const steps: Step[] = [
   ...(
     [
       ["month-collection", "/month-collection", true],
-      ["receipts", "/payments", false],
+      ["receipts", "/payments", true],
       ["cash", "/cash", false],
       ["reports", "/reports", false],
       ["users", "/settings/users", false],

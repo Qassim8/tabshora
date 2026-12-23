@@ -47,7 +47,7 @@ export type Arrange = {
   /** Merges these fields into the school's finance policy. */
   financePolicy(patch: Partial<FinancePolicy>): Promise<void>;
   /** Writes these fields on one row, as if it had been so all along. */
-  update(table: "academicYears" | "guardians", id: Id, patch: Record<string, unknown>): Promise<void>;
+  update(table: "academicYears" | "guardians" | "school", id: Id, patch: Record<string, unknown>): Promise<void>;
 };
 
 export type Parity = {

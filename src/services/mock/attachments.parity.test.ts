@@ -107,6 +107,50 @@ describe.each(parityTargets)("attachments (%s)", (_kind, make) => {
     expect(await photoOf(mine.id)).toBeNull();
   });
 
+  it("the picture of a transfer is for whoever sees its receipt, and who attached it", async () => {
+    const charge = db().charges.find((c) => c.familyAccountId === h.seed.scenarios.families.threeKids && c.lifecycle === "active")!;
+    const box = db().cashboxes.find((b) => b.branchId === charge.branchId && b.currency === charge.currency)!;
+    await h.as("financeAffairs");
+    const { id } = await upload();
+    const pay = (attachmentId: Id) =>
+      svc().finance.createPayment({
+        idempotencyKey: crypto.randomUUID(), familyAccountId: charge.familyAccountId, cashboxId: box.id, currency: box.currency,
+        receivedOn: SEED_TODAY, notes: null, totalMinor: 1000, approve: true,
+        lines: [{ method: "bank_transfer", currency: box.currency, amountMinor: 1000, reference: "TRX-1", attachmentId }],
+      });
+    await h.as("accountant");
+    expect(await codeOf(pay(id))).toBe("validation"); // someone else's file
+    await h.as("financeAffairs");
+    await pay(id);
+    expect((await svc().attachments.get(id)).id).toBe(id);
+    await h.as("accountant");
+    expect((await svc().attachments.get(id)).id).toBe(id);
+    await h.as("teacher");
+    expect(await codeOf(svc().attachments.get(id))).toBe("forbidden");
+  });
+
+  it("an earlier logo stays readable once a receipt was printed with it", async () => {
+    const [printed, unused] = [(await upload()).id, (await upload()).id];
+    const setLogo = async (logoAttachmentId: Id) => {
+      const row = (await h.probe.rows<{ id: Id }>("school"))[0];
+      if (!row) throw new Error("no school");
+      await h.arrange.update("school", row.id, { logoAttachmentId });
+    };
+    await setLogo(unused);
+    await setLogo(printed);
+    const charge = db().charges.find((c) => c.familyAccountId === h.seed.scenarios.families.threeKids && c.lifecycle === "active")!;
+    const box = db().cashboxes.find((b) => b.branchId === charge.branchId && b.currency === charge.currency)!;
+    await svc().finance.createPayment({
+      idempotencyKey: crypto.randomUUID(), familyAccountId: charge.familyAccountId, cashboxId: box.id, currency: box.currency,
+      receivedOn: SEED_TODAY, notes: null, totalMinor: 1000, approve: true,
+      lines: [{ method: "cash", currency: box.currency, amountMinor: 1000, reference: null }],
+    });
+    await setLogo((await upload()).id);
+    await h.as("financeAffairs");
+    expect((await svc().attachments.get(printed)).id).toBe(printed);
+    expect(await codeOf(svc().attachments.get(unused))).toBe("not_found");
+  });
+
   it("registers a child with the photo just uploaded, and refuses another user's file", async () => {
     const theirs = (await upload()).id;
     await h.as("studentAffairs");

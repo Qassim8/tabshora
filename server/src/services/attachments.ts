@@ -1,12 +1,13 @@
 /**
- * Attachments (02-api §7.6): a student's photo and the school logo. The type
+ * Attachments (02-api §7.6): a student's photo, the school logo and the
+ * picture of a bank transfer on a receipt. The type
  * is read from the bytes, never from the name or what the client claims, and
  * the size is limited. Who may see a file follows what it is attached to.
  */
 import crypto from "node:crypto";
 import { sql } from "kysely";
 import { forbidden, notFound, validation } from "@/shared/errors";
-import { can } from "@/shared/permissions";
+import { allows, can } from "@/shared/permissions";
 import {
   ATTACHMENT_MAX_BYTES,
   UploadAttachmentInput,
@@ -123,10 +124,23 @@ export async function getAttachment(ctx: Ctx, secret: string, id: Id): Promise<A
   const school = await db.selectFrom("schoolSettings").select("logoAttachmentId").executeTakeFirst();
   if (school?.logoAttachmentId === id) return content();
 
+  // A transfer's picture: whoever may see its receipt, and who attached it.
+  const notices = await db.selectFrom("paymentLines").innerJoin("payments", "payments.id", "paymentLines.paymentId")
+    .select("payments.branchId").where("paymentLines.attachmentId", "=", id).execute();
+  if (notices.length > 0) {
+    const seen = listAccess(ctx.actor, "view", "payments");
+    if (row.createdBy === ctx.actor.userId || notices.some((n) => allows(seen, { branchId: n.branchId })))
+      return content();
+    throw notFound("الملف");
+  }
+
   const owner = await db.selectFrom("students").select("id").where("photoAttachmentId", "=", id).limit(1).executeTakeFirst();
-  // Not attached yet (or no longer): only the uploader sees it.
   if (!owner) {
-    if (row.createdBy !== ctx.actor.userId) throw notFound("الملف");
+    // Not attached (or no longer): its uploader, or anyone when it is an earlier logo that a receipt was printed with.
+    if (row.createdBy === ctx.actor.userId) return content();
+    const printed = await db.selectFrom("payments").select("id")
+      .where(sql<string>`receipt -> 'school' ->> 'logoAttachmentId'`, "=", id).limit(1).executeTakeFirst();
+    if (!printed) throw notFound("الملف");
     return content();
   }
   const f = listAccess(ctx.actor, "view", "students");

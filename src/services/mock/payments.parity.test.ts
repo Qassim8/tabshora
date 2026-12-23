@@ -175,6 +175,9 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
       const over: Line[] = [{ method: "cash", amountMinor: left + 5000 }];
       const err = await rejection(svc().finance.createPayment(input(family, over)));
       expect(err.message).toContain("أكبر من المتبقي");
+      // Under «manual» a surplus comes from a later discount, never at the desk (DEC-044).
+      await h.arrange.financePolicy({ refundPolicy: "manual" });
+      await expectCode(svc().finance.createPayment(input(family, over)), "validation");
 
       await h.arrange.financePolicy({ refundPolicy: "family_credit" });
       const p = await svc().finance.createPayment(input(family, over));
@@ -204,6 +207,146 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
         ),
         "validation",
       );
+    });
+  });
+
+  it("a closed day takes no cash; a transfer is not the drawer's", async () => {
+    const family = fam().threeKids;
+    const { box } = boxFor(family);
+    const closed = h.seed.db.cashDayClosings.filter((c) => c.cashboxId === box.id && c.reopenedAt === null).at(-1);
+    if (!closed) throw new Error("the seed has no closed day");
+    await as("accountant");
+    const on = (method: "cash" | "bank_transfer") =>
+      svc().finance.createPayment(input(family, [{ method, amountMinor: 1000 }], { receivedOn: closed.date }));
+    const e = await rejection(on("cash"));
+    expect(e.code).toBe("validation");
+    expect(e.message).toContain("مقفل");
+    expect((await on("bank_transfer")).receivedOn).toBe(closed.date);
+  });
+
+  describe("the sheet's draft", () => {
+    it("the cashboxes, what is left, late and next, and the rights", async () => {
+      const family = fam().overdue;
+      const { branchId, currency } = boxFor(family);
+      const d = await svc().finance.getPaymentDraft(family, year(), branchId);
+      const o = d.options.find((x) => x.currency === currency);
+      expect(o?.cashboxes.length).toBeGreaterThan(0);
+      expect(o?.remainingMinor).toBe((await summary(family)).remainingMinor);
+      expect(o?.overdueMinor).toBeGreaterThan(0);
+      expect(d.canBackdate).toBe(false);
+      expect(d.today).toBe(SEED_TODAY);
+      await as("accountant");
+      expect((await svc().finance.getPaymentDraft(family, year(), branchId)).canBackdate).toBe(true);
+      await as("branchManager");
+      await expectCode(svc().finance.getPaymentDraft(family, year(), branchId), "forbidden");
+    });
+  });
+
+  describe("the receipt", () => {
+    it("a reprint shows the copy frozen at payment, after renaming the grade and the guardian", async () => {
+      const p = await svc().finance.createPayment(input(fam().threeKids, [{ method: "cash", amountMinor: 2000 }]));
+      const frozen = structuredClone(p.receipt);
+      if (!frozen) throw new Error("no receipt");
+      const child = frozen.children[0];
+      const grade = h.seed.db.grades.find((g) => g.name === child?.gradeName);
+      if (!grade) throw new Error("no grade");
+
+      await as("owner");
+      await svc().academic.renameGrade(grade.id, { name: "اسم صف جديد" });
+      await h.arrange.update("guardians", frozen.payer.guardianId, { fullName: "اسم ولي أمر جديد" });
+
+      await as("financeAffairs");
+      const view = await svc().finance.getReceipt(p.id);
+      expect(view.payment.receipt).toEqual(frozen);
+      // Beside the copy, the payer as they are now (the message goes to today's name and number).
+      expect(view.payerName).toBe("اسم ولي أمر جديد");
+    });
+
+    it("opens with the same public link every time, what is held and what is left", async () => {
+      const family = fam().threeKids;
+      const p = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: 2000 }]));
+      const left = (await summary(family)).remainingMinor;
+      for (let i = 0; i < 2; i++)
+        expect(await svc().finance.getReceipt(p.id)).toMatchObject({
+          verifyPath: `/r/${p.verificationToken}`,
+          heldMinor: 2000,
+          refundedMinor: 0,
+          remainingNowMinor: left,
+          remainingAfterCancelMinor: left + 2000,
+          dayClosed: false,
+          can: { cancel: true, cancelClosed: false, refund: false },
+        });
+      await as("accountant");
+      expect((await svc().finance.getReceipt(p.id)).can).toEqual({ cancel: true, cancelClosed: true, refund: false });
+      await h.arrange.financePolicy({ refundPolicy: "manual" });
+      expect((await svc().finance.getReceipt(p.id)).can.refund).toBe(true);
+    });
+
+    it("lists this year's earlier receipts", async () => {
+      const family = fam().threeKids;
+      const a = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: 1000 }]));
+      const b = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: 1500 }]));
+      const earlier = b.receipt?.earlierPayments ?? [];
+      expect(earlier.at(-1)).toEqual({ number: a.number, receivedOn: SEED_TODAY, amountMinor: 1000 });
+      expect(earlier.some((e) => e.number === b.number)).toBe(false);
+    });
+
+    it("a draft, an unknown id and another branch's receipt are not found", async () => {
+      const draft = await svc().finance.createPayment(input(fam().threeKids, [{ method: "cash", amountMinor: 1000 }], { approve: false }));
+      await expectCode(svc().finance.getReceipt(draft.id), "not_found");
+      await expectCode(svc().finance.getReceipt(crypto.randomUUID()), "not_found");
+      const away = h.seed.db.payments.find((p) => p.number !== null && p.branchId === h.seed.scenarios.branches.jeddah);
+      await as("branchManager"); // Riyadh only
+      await expectCode(svc().finance.getReceipt(away?.id ?? ""), "not_found");
+    });
+  });
+
+  describe("the public check (no session)", () => {
+    it("shows only what proves the receipt", async () => {
+      const p = await svc().finance.createPayment(input(fam().threeKids, [{ method: "cash", amountMinor: 2500 }]));
+      const v = await svc().publicReceipts.verify(p.verificationToken ?? "");
+      expect(Object.keys(v).sort()).toEqual(["amount", "number", "payerFirstName", "receivedOn", "schoolName", "status"]);
+      expect(v).toMatchObject({ status: "approved", number: p.number, receivedOn: SEED_TODAY, amount: { amountMinor: 2500, currency: p.currency } });
+      expect(v.payerFirstName).not.toContain(" ");
+      const text = JSON.stringify(v);
+      expect(text).not.toContain(p.receipt?.payer.phone ?? "x");
+      for (const c of p.receipt?.children ?? []) expect(text).not.toContain(c.fullName);
+    });
+
+    it("an unknown, a malformed or a guessed code finds nothing", async () => {
+      const p = h.seed.db.payments.find((x) => x.number !== null);
+      for (const code of [`1${"x".repeat(22)}`, "x".repeat(22), p?.number ?? "", p?.id ?? ""])
+        await expectCode(svc().publicReceipts.verify(code), "not_found");
+    });
+  });
+
+  describe("the receipts page", () => {
+    it("filters by method, employee and status, searches by number and totals the period", async () => {
+      await as("accountant");
+      const family = fam().threeKids;
+      const a = await svc().finance.createPayment(input(family, [{ method: "bank_transfer", amountMinor: 4000 }]));
+      const draft = await svc().finance.createPayment(input(family, [{ method: "bank_transfer", amountMinor: 1000 }], { approve: false }));
+      const today = { branchId: null, from: SEED_TODAY, to: SEED_TODAY, method: "bank_transfer" as const };
+      const res = await svc().finance.listPayments({ ...today, receivedBy: h.seed.users.accountant });
+      expect(res.items.map((x) => x.id)).toContain(a.id);
+      expect(res.items.every((x) => x.methods.includes("bank_transfer"))).toBe(true);
+      const total = res.items.filter((x) => x.status !== "cancelled").reduce((s, x) => s + x.total.amountMinor - x.refundedMinor, 0);
+      expect(res.totals.reduce((s, t) => s + t.amountMinor, 0)).toBe(total);
+      expect(res.receivers.some((r) => r.id === h.seed.users.accountant)).toBe(true);
+      const byNumber = await svc().finance.listPayments({ branchId: null, search: a.number ?? "" });
+      expect(byNumber.items.map((x) => x.id)).toEqual([a.id]);
+      expect((await svc().finance.listPayments(today)).items.map((x) => x.id)).not.toContain(draft.id);
+    });
+
+    it("shows a branch manager their branch only, its employees included", async () => {
+      await as("branchManager");
+      const { riyadh, jeddah } = h.seed.scenarios.branches;
+      const res = await svc().finance.listPayments({ branchId: null, pageSize: 200 });
+      expect(res.items.length).toBeGreaterThan(0);
+      expect(new Set(res.items.map((x) => x.branchId))).toEqual(new Set([riyadh]));
+      expect((await svc().finance.listPayments({ branchId: jeddah })).items).toEqual([]);
+      await as("teacher");
+      await expectCode(svc().finance.listPayments({ branchId: null }), "forbidden");
     });
   });
 

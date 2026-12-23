@@ -17,14 +17,18 @@ import {
   MessageTemplates,
   MonthCollection,
   Payment,
+  PaymentDraft,
+  PaymentListResult,
   paginated,
   PaymentSchedule,
   PriceListApplyRow,
   PriceListEntry,
+  ReceiptVerification,
+  ReceiptView,
   StudentAccount,
   StudentFeesDraft,
 } from "@/shared/schemas";
-import type { FinanceRepository, FinanceSettingsRepository, IdempotencyKey } from "../contracts";
+import type { FinanceRepository, FinanceSettingsRepository, IdempotencyKey, PublicReceiptsRepository } from "../contracts";
 import type { Requester } from "./request";
 
 const sender =
@@ -124,6 +128,10 @@ export const httpFinance = (request: Requester): Partial<FinanceRepository> => {
             query: { academicYearId: p.academicYearId, branchId: p.branchId },
           }),
         ),
+    listPayments: async (p) => PaymentListResult.parse(await request("/v1/payments", { query: { ...p } })),
+    getPaymentDraft: async (familyAccountId, academicYearId, branchId) =>
+      PaymentDraft.parse(await request(`/v1/families/${familyAccountId}/payment-draft`, { query: { academicYearId, branchId } })),
+    getReceipt: async (id) => ReceiptView.parse(await request(`/v1/payments/${id}/receipt`)),
     // The form's key travels in the body too; both must match (02-api §6).
     createPayment: async (input) => Payment.parse(await write("POST", "/v1/payments", input.idempotencyKey, input)),
     approvePayment: async (id, key) => Payment.parse(await write("POST", `/v1/payments/${id}/approve`, key)),
@@ -131,6 +139,12 @@ export const httpFinance = (request: Requester): Partial<FinanceRepository> => {
       z.object({ applied: z.number() }).parse(await write("POST", "/v1/price-list/apply", key, input)),
   };
 };
+
+/** The page behind a receipt's QR: no session, so no refresh either. */
+export const httpPublicReceipts = (request: Requester): PublicReceiptsRepository => ({
+  verify: async (token) =>
+    ReceiptVerification.parse(await request(`/v1/public/receipts/${encodeURIComponent(token)}`, { noRefresh: true })),
+});
 
 const Settings = z.object({
   feeItems: z.array(FeeItem),

@@ -97,26 +97,6 @@ const input = (
 };
 
 describe("receiving a payment", () => {
-  it("the sheet's draft: cashboxes, what is left, late and next, and the rights", async () => {
-    const family = fam().overdue;
-    const { branchId, currency } = boxFor(family);
-    const d = await svc.finance.getPaymentDraft(family, year(), branchId);
-    const o = d.options.find((x) => x.currency === currency);
-    expect(o?.cashboxes.length).toBeGreaterThan(0);
-    expect(o?.remainingMinor).toBe(summary(family).remainingMinor);
-    expect(o?.overdueMinor).toBeGreaterThan(0);
-    expect(d.canBackdate).toBe(false);
-    expect(d.today).toBe(SEED_TODAY);
-    as("accountant");
-    expect(
-      (await svc.finance.getPaymentDraft(family, year(), branchId)).canBackdate,
-    ).toBe(true);
-    as("branchManager");
-    await expectCode(
-      svc.finance.getPaymentDraft(family, year(), branchId),
-      "forbidden",
-    );
-  });
   it("a school with no school year cannot number a receipt", async () => {
     as("accountant");
     db.academicYears.length = 0;
@@ -125,82 +105,6 @@ describe("receiving a payment", () => {
         input(fam().threeKids, [{ method: "cash", amountMinor: 1000 }]),
       ),
     ).rejects.toThrow();
-  });
-});
-
-describe("the receipt", () => {
-  it("a reprint shows the copy frozen at payment, after renaming the grade and the guardian", async () => {
-    const family = fam().threeKids;
-    const p = await svc.finance.createPayment(
-      input(family, [{ method: "cash", amountMinor: 2000 }]),
-    );
-    const frozen = p.receipt;
-    if (!frozen) throw new Error("no receipt");
-    const child = frozen.children[0];
-    const grade = db.grades.find((g) => g.name === child?.gradeName);
-    const guardian = db.guardians.find((g) => g.id === frozen.payer.guardianId);
-    if (!grade || !guardian) throw new Error("no grade/guardian");
-
-    as("owner");
-    await svc.academic.renameGrade(grade.id, { name: "اسم صف جديد" });
-    guardian.fullName = "اسم ولي أمر جديد";
-
-    as("financeAffairs");
-    const view = await svc.finance.getReceipt(p.id);
-    expect(view.payment.receipt?.children[0]?.gradeName).toBe(child?.gradeName);
-    expect(view.payment.receipt?.payer.fullName).toBe(frozen.payer.fullName);
-    expect(view.payment.receipt).toEqual(frozen);
-  });
-
-  it("lists this year's earlier receipts and the next payment date", async () => {
-    const family = fam().threeKids;
-    const a = await svc.finance.createPayment(
-      input(family, [{ method: "cash", amountMinor: 1000 }]),
-    );
-    const b = await svc.finance.createPayment(
-      input(family, [{ method: "cash", amountMinor: 1500 }]),
-    );
-    const earlier = b.receipt?.earlierPayments ?? [];
-    expect(earlier.at(-1)).toEqual({
-      number: a.number,
-      receivedOn: SEED_TODAY,
-      amountMinor: 1000,
-    });
-    expect(earlier.some((e) => e.number === b.number)).toBe(false);
-  });
-});
-
-describe("verification page (public)", () => {
-  it("shows only what proves the receipt, without a session", async () => {
-    const p = await svc.finance.createPayment(
-      input(fam().threeKids, [{ method: "cash", amountMinor: 2500 }]),
-    );
-    actor = null;
-    const v = await svc.publicReceipts.verify(p.verificationToken ?? "");
-    expect(Object.keys(v).sort()).toEqual(
-      [
-        "amount",
-        "number",
-        "payerFirstName",
-        "receivedOn",
-        "schoolName",
-        "status",
-      ].sort(),
-    );
-    expect(v.status).toBe("approved");
-    expect(v.amount.amountMinor).toBe(2500);
-    expect(v.payerFirstName).not.toContain(" ");
-    const text = JSON.stringify(v);
-    expect(text).not.toContain(p.receipt?.payer.phone ?? "x");
-    for (const c of p.receipt?.children ?? [])
-      expect(text).not.toContain(c.fullName);
-  });
-
-  it("an unknown or guessed token finds nothing", async () => {
-    actor = null;
-    await expectCode(svc.publicReceipts.verify("x".repeat(22)), "not_found");
-    const p = db.payments.find((x) => x.number !== null);
-    await expectCode(svc.publicReceipts.verify(p?.number ?? ""), "not_found");
   });
 });
 
@@ -289,36 +193,3 @@ describe("refunds", () => {
   });
 });
 
-describe("the receipts page", () => {
-  it("filters by method, employee and status, searches by number and totals the period", async () => {
-    as("accountant");
-    const family = fam().threeKids;
-    const a = await svc.finance.createPayment(
-      input(family, [{ method: "bank_transfer", amountMinor: 4000 }]),
-    );
-    const res = await svc.finance.listPayments({
-      branchId: null,
-      from: SEED_TODAY,
-      to: SEED_TODAY,
-      method: "bank_transfer",
-      receivedBy: seed.users.accountant,
-    });
-    expect(res.items.map((x) => x.id)).toContain(a.id);
-    expect(res.items.every((x) => x.methods.includes("bank_transfer"))).toBe(
-      true,
-    );
-    const total = res.items
-      .filter((x) => x.status !== "cancelled")
-      .reduce((s, x) => s + x.total.amountMinor - x.refundedMinor, 0);
-    expect(res.totals.reduce((s, t) => s + t.amountMinor, 0)).toBe(total);
-    expect(res.receivers.some((r) => r.id === seed.users.accountant)).toBe(
-      true,
-    );
-    const byNumber = await svc.finance.listPayments({
-      branchId: null,
-      search: a.number ?? "",
-    });
-    expect(byNumber.items.map((x) => x.id)).toEqual([a.id]);
-    expect(res.items.some((x) => x.status === "draft")).toBe(false);
-  });
-});
