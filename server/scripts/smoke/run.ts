@@ -18,7 +18,6 @@ import { startStack, type Stack } from "./stack";
 
 /** Answers that are expected until their task is built (05-delivery-plan). */
 const KNOWN: { url: RegExp; status: number; why: string }[] = [
-  { url: /\/api\/v1\/(cash|cashboxes|expenses|expense-categories)\b/, status: 404, why: "B3-2" },
   { url: /\/api\/v1\/(reports|dashboard)\b/, status: 404, why: "B4" },
 ];
 
@@ -87,6 +86,31 @@ const verified = async (page: Page, stack: Stack, token: string, heading: string
   } finally {
     await stranger.close();
   }
+};
+const addExpense = async (page: Page, amount: string, what: string) => {
+  await page.getByRole("button", { name: "إضافة مصروف" }).click();
+  const sheet = page.getByRole("dialog").first();
+  await sheet.getByRole("combobox", { name: /التصنيف/ }).click();
+  await page.getByRole("listbox").getByRole("option").first().click();
+  await sheet.getByLabel(/المبلغ/).fill(amount);
+  await sheet.getByLabel(/الوصف/).fill(what);
+  await write(page, /\/expenses$/, () => sheet.getByRole("button", { name: "حفظ المصروف" }).click());
+  await sheet.waitFor({ state: "detached" });
+  await settled(page);
+};
+type Closing = { id: string; date: string; expectedMinor: number; countedMinor: number; differenceMinor: number };
+/** Closes the day on the screen: counts nothing in the drawer, and says why it differs. */
+const closeShownDay = async (page: Page) => {
+  await page.locator("main").getByRole("button", { name: /^إقفال (اليوم|يوم)/ }).click();
+  const sheet = page.getByRole("dialog").first();
+  await sheet.getByLabel(/المبلغ المعدود/).fill("0");
+  await sheet.getByLabel(/ملاحظة/).fill("إقفال تجربة");
+  const closing = await write<Closing>(page, /\/cash-closings$/, () => sheet.getByRole("button", { name: "إقفال اليوم" }).click());
+  // Its statement opens by itself.
+  await page.getByRole("dialog").filter({ hasText: "بيان" }).first().waitFor();
+  await page.keyboard.press("Escape");
+  await settled(page);
+  return closing;
 };
 
 const steps: Step[] = [
@@ -235,6 +259,57 @@ const steps: Step[] = [
     },
   },
   {
+    name: "expense",
+    run: async (page, stack, say) => {
+      await open(page, stack, "/cash");
+      const what = `أدوات ${Date.now() % 100_000}`;
+      await addExpense(page, "5", what);
+      await page.getByRole("button", { name: `تعديل المصروف: ${what}` }).click();
+      const sheet = page.getByRole("dialog").first();
+      await sheet.getByLabel(/المبلغ/).fill("7");
+      await write(page, /\/expenses\/[^/]+$/, () => sheet.getByRole("button", { name: "حفظ التعديل" }).click());
+      await sheet.waitFor({ state: "detached" });
+      await settled(page);
+      const lines = await page.locator("main").getByText(what).count();
+      if (lines !== 1) throw new Error(`an edited expense is listed ${lines} times`);
+      await page.getByRole("button", { name: `إلغاء المصروف: ${what}` }).click();
+      const ask = page.getByRole("alertdialog");
+      await ask.getByLabel(/سبب الإلغاء/).fill("مصروف تجربة");
+      await write(page, /\/expenses\/[^/]+\/cancel$/, () => ask.getByRole("button", { name: "إلغاء المصروف" }).click());
+      await ask.waitFor({ state: "detached" });
+      await settled(page);
+      if (await page.getByRole("button", { name: `إلغاء المصروف: ${what}` }).count()) throw new Error("a cancelled expense can still be cancelled");
+      say("an expense is added, edited (one line on the day) and cancelled");
+    },
+  },
+  {
+    name: "close-and-reopen-day",
+    run: async (page, stack, say) => {
+      await open(page, stack, "/cash");
+      const main = page.locator("main");
+      // Earlier days with cash come first, the oldest before the rest.
+      const earlier = main.getByRole("button", { name: /^عرض يوم/ });
+      let before = 0;
+      for (; before < 40 && (await earlier.count()); before++) {
+        await earlier.click();
+        await settled(page);
+        await closeShownDay(page);
+        await open(page, stack, "/cash");
+      }
+      await addExpense(page, "2", "ضيافة تجربة");
+      const closing = await closeShownDay(page);
+      if (closing.differenceMinor !== closing.countedMinor - closing.expectedMinor) throw new Error("the difference is wrong");
+      if (await main.getByRole("button", { name: "إضافة مصروف" }).count()) throw new Error("a closed day still takes an expense");
+      await main.getByRole("button", { name: "إعادة فتح اليوم" }).click();
+      const ask = page.getByRole("alertdialog");
+      await ask.getByLabel(/سبب إعادة الفتح/).fill("تصحيح تجربة");
+      await write(page, /\/cash-closings\/[^/]+\/reopen$/, () => ask.getByRole("button", { name: "إعادة الفتح" }).click());
+      await ask.waitFor({ state: "detached" });
+      await main.getByRole("button", { name: "إضافة مصروف" }).waitFor();
+      say(`${before} earlier days closed, then ${closing.date}; it is reopened and takes expenses again`);
+    },
+  },
+  {
     name: "price-list",
     run: async (page, stack, say) => {
       const prices = async () => {
@@ -260,7 +335,7 @@ const steps: Step[] = [
     [
       ["month-collection", "/month-collection", true],
       ["receipts", "/payments", true],
-      ["cash", "/cash", false],
+      ["cash", "/cash", true],
       ["reports", "/reports", false],
       ["users", "/settings/users", false],
       ["school", "/settings/school", true],

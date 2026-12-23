@@ -26,6 +26,9 @@ export const UNIQUE_MESSAGES: Record<string, string> = {
   roles_key_key: "مفتاح الدور مستخدم من قبل",
   payments_bankak_reference_idx:
     "رقم عملية بنكك هذا مسجَّل في إيصال آخر؛ تأكد أن التحويل لم يُسجَّل من قبل",
+  cash_closings_live_idx: "هذا اليوم مقفل من قبل",
+  cash_movements_reverses_idx: "أُلغي هذا المبلغ أو عُدِّل من قبل؛ حدّث الصفحة",
+  expense_categories_name_idx: "يوجد تصنيف بهذا الاسم",
   payments_idempotency_key_key: "مفتاح منع التكرار مستخدم لسند آخر",
   idempotency_keys_pkey: "مفتاح منع التكرار مستخدم من قبل",
 };

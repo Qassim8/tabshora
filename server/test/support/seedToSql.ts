@@ -156,6 +156,9 @@ export const SPECS: readonly Spec[] = [
   },
   { mock: "paymentAllocations", table: "payment_allocations" },
   { mock: "paymentRefunds", table: "payment_refunds" },
+  // B3-2, before the movements that point at them.
+  { mock: "expenseCategories", table: "expense_categories" },
+  { mock: "expenses", table: "expenses" },
   // The closings after the movements: no cash is written on a closed day.
   { mock: "cashMovements", table: "cash_movements" },
   { mock: "cashDayClosings", table: "cash_day_closings" },
@@ -170,7 +173,6 @@ export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
     "externalRegistrations",
     "platformAssignments",
   ],
-  "B3-2 (expenses)": ["expenseCategories", "expenses"],
   "deferred modules": [
     "attendanceSessions",
     "attendanceRecords",

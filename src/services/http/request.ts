@@ -34,6 +34,16 @@ export type Requester = <T = void>(
   options?: RequestOptions,
 ) => Promise<T>;
 
+/** A write that carries its form's key (02-api §6): a repeat is answered, not done again. */
+export const keyedWriter =
+  (request: Requester) =>
+  <T,>(method: "POST" | "PUT", path: string, key: string, body?: unknown) =>
+    request<T>(path, {
+      method,
+      ...(body === undefined ? {} : { body }),
+      headers: { "Idempotency-Key": key },
+    });
+
 export type RequesterDeps = {
   baseUrl: string;
   fetchFn?: typeof fetch;

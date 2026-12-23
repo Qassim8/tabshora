@@ -12,6 +12,7 @@ import type { CreatePaymentInput, Id, Payment, PaymentMethod } from "@/shared/sc
 import { SEED_TODAY } from "@/mocks/seed";
 import { parityTargets } from "@/test/parity";
 import type { Parity } from "@/test/parityTypes";
+import { closeThrough, outcome, races } from "./support/race";
 
 const make = parityTargets[0]![1];
 type ServerParity = Parity & { rawPool: pg.Pool };
@@ -19,6 +20,7 @@ type ServerParity = Parity & { rawPool: pg.Pool };
 describe("undoing money on the server", () => {
   let h: ServerParity;
   const raw = () => h.rawPool;
+  const { together, inTurn } = races(raw);
   const finance = () => h.services.finance;
   const key = () => crypto.randomUUID();
 
@@ -57,42 +59,7 @@ describe("undoing money on the server", () => {
   });
   const statusOf = async (id: Id) => (await raw().query("select status from payments where id = $1", [id])).rows[0].status as Payment["status"];
 
-  /** Until this many requests wait on a lock in this database. */
-  const blocked = async (n: number) => {
-    for (let i = 0; i < 200; i++) {
-      if ((await one("select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")) >= n) return;
-      await new Promise((done) => setTimeout(done, 25));
-    }
-    throw new Error("the requests never waited on a lock");
-  };
-  /** Starts the requests while another transaction holds a row, does `during` in it, and lets them go together. */
-  const together = async (sql: string, id: Id, start: () => Promise<unknown>[], during?: (c: pg.PoolClient) => Promise<unknown>) => {
-    const holder = await raw().connect();
-    try {
-      await holder.query("begin");
-      await holder.query(sql, [id]);
-      const calls = start();
-      const all = Promise.allSettled(calls);
-      await blocked(calls.length);
-      await during?.(holder);
-      await holder.query("commit");
-      return await all;
-    } finally {
-      holder.release();
-    }
-  };
   const FAMILY = "select id from family_accounts where id = $1 for update";
-  const outcome = (all: PromiseSettledResult<unknown>[]) => ({
-    ok: all.filter((r) => r.status === "fulfilled").length,
-    codes: all.flatMap((r) => (r.status === "rejected" ? [(r.reason as { code: string }).code] : [])),
-  });
-
-  const closeDay = (q: pg.Pool | pg.PoolClient, date: string) =>
-    q.query(
-      `insert into cash_day_closings (cashbox_id, branch_id, date, currency, opening_minor, expected_minor, counted_minor, difference_minor, carried_minor, summary, closed_by)
-       select id, branch_id, $2, currency, 0, 0, 0, 0, 0, '{}', $3 from cashboxes where id = $1`,
-      [box().id, date, h.seed.users.owner],
-    );
 
   describe("two at once", () => {
     it("a cancellation and a refund of one receipt: one of them, and the ledger agrees with it", async () => {
@@ -141,13 +108,14 @@ describe("undoing money on the server", () => {
     it("the day closed while a cancellation waits: the collector is refused, as after any closing", async () => {
       await h.as("financeAffairs");
       const p = await pay(5000);
-      const all = await together(
-        "select id from cashboxes where id = $1 for update",
-        box().id,
-        () => [cancel(p.id)],
-        (c) => closeDay(c, SEED_TODAY),
-      );
-      expect(outcome(all)).toEqual({ ok: 0, codes: ["forbidden"] });
+      const { cash } = h.services;
+      const { summary: due, pendingDays } = await cash.getDay({ cashboxId: box().id, date: SEED_TODAY });
+      for (const d of pendingDays) if (d < SEED_TODAY) await closeThrough(h.services, box().id, d);
+      const all = await inTurn("select id from cashboxes where id = $1 for update", box().id, [
+        () => cash.closeDay({ cashboxId: box().id, date: SEED_TODAY, countedMinor: due.expectedMinor }, key()),
+        () => cancel(p.id),
+      ]);
+      expect(outcome(all)).toEqual({ ok: 1, codes: ["forbidden"] });
       expect(await statusOf(p.id)).toBe("approved");
     });
   });
@@ -188,7 +156,7 @@ describe("undoing money on the server", () => {
     it("today: no cash goes out, whoever asks; a transfer still can", async () => {
       const cash = await pay(5000);
       const transfer = await pay(4000, "bank_transfer");
-      await closeDay(raw(), SEED_TODAY);
+      await closeThrough(h.services, box().id, SEED_TODAY);
       for (const undo of [() => cancel(cash.id), () => refund(cash.id, 1000)])
         await expect(undo()).rejects.toMatchObject({ code: "validation", message: expect.stringContaining("صندوق اليوم مقفل") as string });
       expect(await held(cash.id)).toEqual({ ledger: 5000, allocated: 5000 });

@@ -29,7 +29,7 @@ export default defineConfig([
     // The parity harness is test code that runs the web app's own mock and
     // client against the server, and the development seed loader reads the
     // demo data; production code under src/ stays bound.
-    files: ["test/support/parityHttp.ts", "test/support/seedToSql.ts", "test/parity/**/*.ts", "test/setup-server.test.ts", "test/students-server.test.ts", "test/payments-server.test.ts", "test/undo-server.test.ts", "test/payments-read-server.test.ts", "test/year-code-server.test.ts", "scripts/load-seed.ts"],
+    files: ["test/support/parityHttp.ts", "test/support/seedToSql.ts", "test/parity/**/*.ts", "test/setup-server.test.ts", "test/students-server.test.ts", "test/payments-server.test.ts", "test/undo-server.test.ts", "test/cash-server.test.ts", "test/payments-read-server.test.ts", "test/year-code-server.test.ts", "scripts/load-seed.ts"],
     rules: { "no-restricted-imports": "off" },
   },
 ]);

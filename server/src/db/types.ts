@@ -252,6 +252,35 @@ export interface ExchangeRates {
   rate: Numeric;
 }
 
+export interface ExpenseCategories {
+  archivedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  id: Generated<string>;
+  name: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface Expenses {
+  amountMinor: Int8;
+  branchId: string;
+  cancelledAt: Timestamp | null;
+  cancelledBy: string | null;
+  cancelledOn: Timestamp | null;
+  cancelReason: string | null;
+  cashboxId: string;
+  categoryId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  date: Timestamp;
+  description: string;
+  id: Generated<string>;
+  method: string;
+  status: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface FamilyAccounts {
   createdAt: Generated<Timestamp>;
   createdBy: string;
@@ -624,6 +653,8 @@ export interface DB {
   discountSuggestionDismissals: DiscountSuggestionDismissals;
   enrollments: Enrollments;
   exchangeRates: ExchangeRates;
+  expenseCategories: ExpenseCategories;
+  expenses: Expenses;
   familyAccounts: FamilyAccounts;
   feeItems: FeeItems;
   grades: Grades;

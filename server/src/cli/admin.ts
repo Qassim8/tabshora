@@ -8,6 +8,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import {
   CurrencyCode,
+  DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_FINANCE_POLICY,
   DEFAULT_MESSAGE_TEMPLATES,
   DEFAULT_TIMEZONE,
@@ -139,6 +140,11 @@ export async function runAdmin(
           methods: ["cash", "bank_transfer", "payroll_deduction"],
           createdBy: SYSTEM_USER_ID,
         })
+        .execute();
+      // The expense categories a new school starts with (DEC-030).
+      await tx
+        .insertInto("expenseCategories")
+        .values(DEFAULT_EXPENSE_CATEGORIES.map((name) => ({ name, createdBy: SYSTEM_USER_ID })))
         .execute();
     });
     out(`تمت تهيئة المدرسة «${input.data.name}» بعملة ${input.data.currency} وفرع رئيسي. أكمل بقية الإعداد من التطبيق.`);

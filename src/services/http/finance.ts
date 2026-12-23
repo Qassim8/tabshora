@@ -28,17 +28,8 @@ import {
   StudentAccount,
   StudentFeesDraft,
 } from "@/shared/schemas";
-import type { FinanceRepository, FinanceSettingsRepository, IdempotencyKey, PublicReceiptsRepository } from "../contracts";
-import type { Requester } from "./request";
-
-const sender =
-  (request: Requester) =>
-  <T,>(method: "POST" | "PUT", path: string, key: IdempotencyKey, body?: unknown) =>
-    request<T>(path, {
-      method,
-      ...(body === undefined ? {} : { body }),
-      headers: { "Idempotency-Key": key },
-    });
+import type { FinanceRepository, FinanceSettingsRepository, PublicReceiptsRepository } from "../contracts";
+import { keyedWriter, type Requester } from "./request";
 
 const Counts = z.object({
   all: z.number(),
@@ -48,7 +39,7 @@ const Counts = z.object({
 });
 
 export const httpFinance = (request: Requester): Partial<FinanceRepository> => {
-  const write = sender(request);
+  const write = keyedWriter(request);
   return {
     getStudentAccount: async (studentId, academicYearId) =>
       StudentAccount.parse(await request(`/v1/students/${studentId}/account`, { query: { academicYearId } })),
@@ -159,7 +150,7 @@ const Settings = z.object({
 
 export const httpFinanceSettings = (request: Requester): FinanceSettingsRepository => {
   // Setting a value twice gives the same value: a key per call is enough here.
-  const keyed = sender(request);
+  const keyed = keyedWriter(request);
   const write = (method: "POST" | "PUT", path: string, body?: unknown) =>
     keyed(method, path, crypto.randomUUID(), body);
   return {

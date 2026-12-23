@@ -1,7 +1,7 @@
 /**
  * Loads the demo school (`buildDemoSeed`, «النيلين الأهلية») into an empty,
  * migrated database, to try the server with the real screens. Only the tables
- * the server has are loaded: expenses arrive with B3-2. For development only.
+ * the server has are loaded. For development only.
  *
  *   SEED_DATABASE_URL  the database owner's connection (not tabshora_app)
  *   FILES_DIR          the server's files directory

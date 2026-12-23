@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_EXPENSE_CATEGORIES } from "@/shared/schemas";
 import { runAdmin } from "../src/cli/admin";
 import { getSettings, listCurrencies } from "../src/services/setup/school";
 import { startFixture, type Fixture } from "./support/appFixture";
@@ -40,6 +41,7 @@ describe("first install: currencies and `create-school`", () => {
     expect(await q("branches")).toEqual([expect.objectContaining({ code: "MAIN" })]);
     expect(await q("cashboxes")).toEqual([expect.objectContaining({ currency: "SDG" })]);
     expect(await q("branch_currency_settings")).toEqual([expect.objectContaining({ currency: "SDG" })]);
+    expect((await q("expense_categories")).map((c: { name: string }) => c.name)).toEqual([...DEFAULT_EXPENSE_CATEGORIES]);
     expect((await run(["create-school", "--name", "أخرى", "--currency", "SAR"])).code).toBe(1);
     expect((await q("school_settings")).length).toBe(1);
   });
