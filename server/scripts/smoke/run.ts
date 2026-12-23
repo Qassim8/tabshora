@@ -40,6 +40,55 @@ const expectText = async (page: Page, what: RegExp) => {
   }
 };
 
+/** Clicks, and waits for the server's answer to this write; the answer's body. */
+const write = async <T>(page: Page, url: RegExp, click: () => Promise<void>): Promise<T> => {
+  // Together, so a click that sends nothing fails this step only.
+  const [answer] = await Promise.all([
+    page.waitForResponse((r) => url.test(new URL(r.url()).pathname) && r.request().method() !== "GET"),
+    click(),
+  ]);
+  if (!answer.ok()) throw new Error(`refused: ${answer.status()} ${(await answer.text()).slice(0, 300)}`);
+  return (await answer.json()) as T;
+};
+const toFirstPayer = async (page: Page, stack: Stack) => {
+  await open(page, stack, "/families");
+  await page.locator("main table tbody tr a").first().click();
+  await page.waitForURL(/\/families\//);
+  // The list has the same buttons: wait for the payer's own page.
+  await expectText(page, /المتبقي على/);
+  await settled(page);
+};
+/** Receives cash of the payer whose page is open. */
+const receive = async (page: Page, amount: string) => {
+  await page.getByRole("button", { name: "استلام دفعة" }).first().click();
+  const sheet = page.getByRole("dialog").first();
+  await sheet.getByLabel(/المبلغ المستلم/).fill(amount);
+  const receipt = await write<{ number: string; verificationToken: string }>(page, /\/payments$/, () =>
+    sheet.getByRole("button", { name: "استلام وإصدار الإيصال" }).click(),
+  );
+  await page.getByRole("heading", { name: "تم استلام الدفعة" }).waitFor();
+  await page.getByRole("button", { name: "تم", exact: true }).click();
+  return receipt;
+};
+const openReceipt = async (page: Page, stack: Stack, number: string) => {
+  await open(page, stack, "/payments");
+  await page.locator("main").getByText(number).first().click();
+  await page.getByRole("heading", { name: new RegExp(`إيصال رقم ${number}`) }).waitFor();
+};
+/** Whoever holds the paper: another browser, not signed in. */
+const verified = async (page: Page, stack: Stack, token: string, heading: string, number: string) => {
+  const stranger = await page.context().browser()?.newContext({ locale: "ar" });
+  if (!stranger) throw new Error("no browser");
+  try {
+    const phone = await stranger.newPage();
+    await phone.goto(`${stack.origin}/r/${token}`);
+    await phone.getByRole("heading", { name: heading }).waitFor({ timeout: 10_000 });
+    await phone.getByText(number).first().waitFor({ timeout: 10_000 });
+  } finally {
+    await stranger.close();
+  }
+};
+
 const steps: Step[] = [
   {
     name: "login",
@@ -114,42 +163,75 @@ const steps: Step[] = [
   {
     name: "receive-payment",
     run: async (page, stack, say) => {
-      await open(page, stack, "/families");
-      await page.locator("main table tbody tr a").first().click();
-      await page.waitForURL(/\/families\//);
-      // The list has this button too: wait for the payer's own page.
-      await expectText(page, /المتبقي على/);
-      await settled(page);
-      await page.getByRole("button", { name: "استلام دفعة" }).first().click();
-      const sheet = page.getByRole("dialog").first();
-      await sheet.getByLabel(/المبلغ المستلم/).fill("1");
-      // Together, so a click that sends nothing fails this step only.
-      const [answer] = await Promise.all([
-        page.waitForResponse((r) => r.url().endsWith("/api/v1/payments") && r.request().method() === "POST"),
-        sheet.getByRole("button", { name: "استلام وإصدار الإيصال" }).click(),
-      ]);
-      if (!answer.ok()) throw new Error(`the payment was refused: ${(await answer.text()).slice(0, 300)}`);
-      const { number, verificationToken } = (await answer.json()) as { number: string; verificationToken: string };
-      await page.getByRole("heading", { name: "تم استلام الدفعة" }).waitFor();
-      await page.getByRole("button", { name: "تم", exact: true }).click();
-
-      await open(page, stack, "/payments");
-      await expectText(page, new RegExp(number));
-      await page.locator("main").getByText(number).first().click();
-      await page.getByRole("heading", { name: new RegExp(`إيصال رقم ${number}`) }).waitFor();
-
-      // Whoever holds the paper: another browser, not signed in.
-      const stranger = await page.context().browser()?.newContext({ locale: "ar" });
-      if (!stranger) throw new Error("no browser");
-      try {
-        const phone = await stranger.newPage();
-        await phone.goto(`${stack.origin}/r/${verificationToken}`);
-        await phone.getByRole("heading", { name: "إيصال صحيح" }).waitFor({ timeout: 10_000 });
-        await phone.getByText(number).first().waitFor({ timeout: 10_000 });
-      } finally {
-        await stranger.close();
-      }
+      await toFirstPayer(page, stack);
+      const { number, verificationToken } = await receive(page, "1");
+      await openReceipt(page, stack, number);
+      await verified(page, stack, verificationToken, "إيصال صحيح", number);
       say(`receipt ${number} is issued, listed, opened again and checked from its QR link`);
+    },
+  },
+  {
+    name: "cancel-receipt",
+    run: async (page, stack, say) => {
+      await toFirstPayer(page, stack);
+      const { number, verificationToken } = await receive(page, "2");
+      await openReceipt(page, stack, number);
+      const whatsapp = page.getByRole("dialog").getByText("إرسال عبر واتساب");
+      const offered = await whatsapp.count();
+      await page.getByRole("button", { name: "إلغاء الإيصال" }).click();
+      const ask = page.getByRole("alertdialog");
+      await ask.getByLabel(/سبب الإلغاء/).fill("إيصال تجربة");
+      await write(page, /\/payments\/[^/]+\/cancel$/, () => ask.getByRole("button", { name: "إلغاء الإيصال" }).click());
+      await page.getByRole("dialog").getByText("ملغى").first().waitFor();
+      if (await whatsapp.count()) throw new Error("a cancelled receipt still offers WhatsApp");
+      await verified(page, stack, verificationToken, "إيصال ملغى", number);
+      say(`receipt ${number} is cancelled; WhatsApp was ${offered ? "offered before and is gone" : "not offered before either"}`);
+    },
+  },
+  {
+    name: "refund",
+    run: async (page, stack, say) => {
+      await open(page, stack, "/settings/finance");
+      const tab = page.getByRole("tab", { name: "السياسات" }).or(page.getByRole("button", { name: "السياسات" }));
+      if (await tab.count()) await tab.first().click();
+      await page.getByRole("radio", { name: /استرداد يدوي/ }).click();
+      const save = page.getByRole("button", { name: "حفظ السياسات" });
+      if (await save.isEnabled()) await write(page, /\/finance-policy$/, () => save.click());
+
+      await toFirstPayer(page, stack);
+      const { number } = await receive(page, "3");
+      await openReceipt(page, stack, number);
+      await page.getByRole("button", { name: "استرداد", exact: true }).click();
+      const sheet = page.getByRole("dialog").filter({ hasText: "استرداد من الإيصال" });
+      await sheet.getByLabel(/المبلغ المسترد/).fill("1");
+      await sheet.getByLabel(/السبب/).fill("استرداد تجربة");
+      await write(page, /\/payments\/[^/]+\/refunds$/, () => sheet.getByRole("button", { name: "تسجيل الاسترداد" }).click());
+      await sheet.waitFor({ state: "detached" });
+      say(`1 of 3 is given back from receipt ${number}`);
+    },
+  },
+  {
+    name: "cancel-discount",
+    run: async (page, stack, say) => {
+      await toFirstPayer(page, stack);
+      const undo = page.locator("main").getByRole("button", { name: /^إلغاء (?!الرسوم).+ على/ });
+      await page.getByRole("button", { name: "إضافة خصم" }).first().click();
+      const sheet = page.getByRole("dialog").first();
+      await sheet.getByLabel(/مبلغ الخصم/).fill("1");
+      await sheet.getByLabel(/السبب/).fill("خصم تجربة");
+      await write(page, /\/discounts$/, () => sheet.getByRole("button", { name: "إضافة الخصم" }).click());
+      await sheet.waitFor({ state: "detached" });
+      await settled(page);
+      const before = await undo.count();
+      await undo.last().click();
+      const ask = page.getByRole("alertdialog");
+      await ask.getByLabel(/سبب الإلغاء/).fill("إلغاء تجربة");
+      await write(page, /\/discounts\/[^/]+\/cancel$/, () => ask.getByRole("button", { name: "إلغاء الخصم" }).click());
+      await ask.waitFor({ state: "detached" });
+      await settled(page);
+      const after = await undo.count();
+      if (after !== before - 1) throw new Error(`${before} discounts could be cancelled, now ${after}`);
+      say("a discount is given and cancelled");
     },
   },
   {
