@@ -129,6 +129,28 @@ describe.each(parityTargets)("attachments (%s)", (_kind, make) => {
     expect(await codeOf(svc().attachments.get(id))).toBe("forbidden");
   });
 
+  it("the picture of a transfer in another branch does not exist for a branch's manager", async () => {
+    const { riyadh, jeddah } = h.seed.scenarios.branches;
+    const notices: Id[] = [];
+    // Any payer will do, whatever they still owe.
+    await h.arrange.financePolicy({ refundPolicy: "family_credit" });
+    for (const branch of [riyadh, jeddah]) {
+      const box = db().cashboxes.find((b) => b.branchId === branch)!;
+      const charge = db().charges.find((c) => c.branchId === branch && c.currency === box.currency && c.lifecycle === "active")!;
+      const { id } = await upload();
+      notices.push(id);
+      await svc().finance.createPayment({
+        idempotencyKey: crypto.randomUUID(), familyAccountId: charge.familyAccountId, cashboxId: box.id, currency: box.currency,
+        receivedOn: SEED_TODAY, notes: null, totalMinor: 100, approve: false,
+        lines: [{ method: "bank_transfer", currency: box.currency, amountMinor: 100, reference: "TRX-2", attachmentId: id }],
+      });
+    }
+    const [mine, theirs] = notices as [Id, Id];
+    await h.as("branchManager"); // Riyadh only
+    expect((await svc().attachments.get(mine)).id).toBe(mine);
+    expect(await codeOf(svc().attachments.get(theirs))).toBe("not_found");
+  });
+
   it("an earlier logo stays readable once a receipt was printed with it", async () => {
     const [printed, unused] = [(await upload()).id, (await upload()).id];
     const setLogo = async (logoAttachmentId: Id) => {

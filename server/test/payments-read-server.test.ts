@@ -101,7 +101,8 @@ describe("the receipt reads, compared with the mock", () => {
   });
 
   it("every saved receipt: its frozen copy, what is held, left and allowed now", async () => {
-    for (const user of ["owner", "financeAffairs"] as const) {
+    // The manager sees one branch's receipts and may not cancel.
+    for (const user of ["owner", "financeAffairs", "branchManager"] as const) {
       await as(user);
       for (const p of h.seed.db.payments.filter((x) => x.receipt !== null).slice(0, 60)) {
         const expected = await mock.finance.getReceipt(p.id).catch((e: { code: string }) => e.code);
