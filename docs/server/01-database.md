@@ -155,6 +155,7 @@
 | `cash_movements_box_day_idx` | يوم الصندوق والمتوقع ولقطة الإقفال. |
 | `cash_movements_branch_day_idx` (`INCLUDE`) | تقرير المحصّل بتاريخ الحركة (DEC-031) بلا قراءة الجدول. |
 | `cash_movements_source_idx` | حركات إيصال أو مصروف (للعكس). |
+| `cash_movements_reverses_idx` (فريد، جزئي) | الحركة تُعكس مرة واحدة: لا يعود مبلغ إيصال أو مصروف مرتين مهما فعلت الخدمة (B3-2). |
 | `cash_closings_live_idx` (جزئي) / `_box_date_idx` | صف حي واحد لكل يوم؛ آخر يوم مقفل (يستعمله trigger النقد). |
 | `audit_logs_entity_idx` / `_branch_at_idx` / `_action_at_idx` | سجل عمليات كيان؛ سجل الفرع؛ أحداث الرقابة بالنوع والفترة. |
 | **`audit_logs_remind_idx`** (جزئي: `action='family.remind'`) | «آخر تذكير» لكل أسرة في «تحصيل الشهر» (DEC-036) بقراءة فهرس صغير. |

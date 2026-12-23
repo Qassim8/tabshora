@@ -843,6 +843,8 @@ CREATE INDEX cash_movements_box_day_idx ON cash_movements (cashbox_id, occurred_
 -- Collected report (DEC-031): by branch and date of the movement.
 CREATE INDEX cash_movements_branch_day_idx ON cash_movements (branch_id, occurred_on) INCLUDE (kind, method, amount_minor, currency, direction);
 CREATE INDEX cash_movements_source_idx ON cash_movements (source_type, source_id);
+-- Money goes back once: a movement has one reversal at most (B3-2).
+CREATE UNIQUE INDEX cash_movements_reverses_idx ON cash_movements (reverses_movement_id) WHERE reverses_movement_id IS NOT NULL;
 
 -- One live row per cashbox and day; reopening keeps the row (the rows are
 -- the reopen log).
