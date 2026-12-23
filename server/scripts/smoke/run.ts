@@ -117,13 +117,17 @@ const steps: Step[] = [
       await open(page, stack, "/families");
       await page.locator("main table tbody tr a").first().click();
       await page.waitForURL(/\/families\//);
+      // The list has this button too: wait for the payer's own page.
+      await expectText(page, /المتبقي على/);
       await settled(page);
       await page.getByRole("button", { name: "استلام دفعة" }).first().click();
       const sheet = page.getByRole("dialog").first();
       await sheet.getByLabel(/المبلغ المستلم/).fill("1");
-      const saved = page.waitForResponse((r) => r.url().endsWith("/api/v1/payments") && r.request().method() === "POST");
-      await sheet.getByRole("button", { name: "استلام وإصدار الإيصال" }).click();
-      const answer = await saved;
+      // Together, so a click that sends nothing fails this step only.
+      const [answer] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/api/v1/payments") && r.request().method() === "POST"),
+        sheet.getByRole("button", { name: "استلام وإصدار الإيصال" }).click(),
+      ]);
       if (!answer.ok()) throw new Error(`the payment was refused: ${(await answer.text()).slice(0, 300)}`);
       const { number, verificationToken } = (await answer.json()) as { number: string; verificationToken: string };
       await page.getByRole("heading", { name: "تم استلام الدفعة" }).waitFor();
