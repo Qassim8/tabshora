@@ -4,6 +4,7 @@
  * refuses (duplicates, checks, the immutability triggers) and says it in words.
  */
 import { AppError } from "@/shared/errors";
+import { EMAIL_TAKEN_MESSAGE } from "@/shared/userRules";
 
 type PgError = {
   code?: string;
@@ -17,7 +18,7 @@ const isPg = (e: unknown): e is PgError =>
 
 /** What the user reads when this unique index refuses a row. */
 export const UNIQUE_MESSAGES: Record<string, string> = {
-  users_email_key: "هذا البريد مسجَّل لمستخدم آخر",
+  users_email_key: EMAIL_TAKEN_MESSAGE,
   user_roles_unique_idx: "هذا الدور مسند للمستخدم في هذا النطاق من قبل",
   branches_code_key: "رمز الفرع مستخدم لفرع آخر",
   sections_name_live_idx: "يوجد شعبة بهذا الاسم لهذا الصف",

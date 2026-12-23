@@ -21,5 +21,5 @@
   },
   "include": ["src", "test", "scripts", "*.ts"],
   // The parity harness imports the web app's mock and client: it has its own config.
-  "exclude": ["test/support/parityHttp.ts", "test/support/seedToSql.ts", "test/parity", "test/setup-server.test.ts", "test/students-server.test.ts", "test/lifecycle-server.test.ts", "test/attachments-server.test.ts", "test/fees-server.test.ts", "test/payer-locks.test.ts", "test/payments-server.test.ts", "test/undo-server.test.ts", "test/payments-read-server.test.ts", "test/year-code-server.test.ts", "scripts/load-seed.ts"]
+  "exclude": ["test/support/parityHttp.ts", "test/support/seedToSql.ts", "test/parity", "test/setup-server.test.ts", "test/students-server.test.ts", "test/lifecycle-server.test.ts", "test/attachments-server.test.ts", "test/fees-server.test.ts", "test/payer-locks.test.ts", "test/payments-server.test.ts", "test/undo-server.test.ts", "test/payments-read-server.test.ts", "test/year-code-server.test.ts", "test/users-server.test.ts", "scripts/load-seed.ts"]
 }

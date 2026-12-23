@@ -153,12 +153,14 @@ describe("account lock (03-auth-security §4)", () => {
   });
 
   it("the owner can open a lock; it is audited with who did it", async () => {
-    const { unlockUser } = await import("../src/auth/service");
+    const { unlockIn } = await import("../src/auth/service");
     const u = await makeUser(f);
     const owner = await makeUser(f);
     for (let i = 0; i < 5; i++) await login(u.email, randomPassword());
     expect((await login(u.email, u.password)).statusCode).toBe(401);
-    await unlockUser({ db: f.db, clock: () => f.clock.now, jwtSecret: f.jwtSecret }, u.id, owner.id, { ip: null, userAgent: null });
+    await f.db.transaction().execute((tx) =>
+      unlockIn(tx, { userId: u.id, actorId: owner.id, now: f.clock.now, meta: { ip: null, userAgent: null } }),
+    );
     expect((await login(u.email, u.password)).statusCode).toBe(200);
     const unlock = (await events(u.id)).rows.find((e) => e.kind === "unlock");
     expect(unlock?.actor_id).toBe(owner.id);

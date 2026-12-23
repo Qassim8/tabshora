@@ -1,95 +1,95 @@
-import { forbidden } from "@/shared/errors";
-import { disableBlocker, ASSIGNABLE_ROLE_KEYS } from "@/shared/userRules";
-import type { PermissionAction, UserListItem } from "@/shared/schemas";
+import { conflict, forbidden } from "@/shared/errors";
+import { managesUsers, PASSWORD_SHOWN_ONCE_MESSAGE } from "@/shared/userRules";
+import { buildUsersView } from "@/shared/usersView";
+import type { Id, PermissionAction } from "@/shared/schemas";
 import {
-  assignmentOf,
   createUser,
   resetUserPassword,
   setUserActive,
+  unlockUser,
   updateUser,
-  userFacts,
 } from "@/mocks/ops/users";
 import type { UsersRepository } from "../contracts";
 import type { Kernel } from "./kernel";
 
 /** The owner's school-wide right: accounts are not scoped to a branch. */
 export function mockUsers(k: Kernel): UsersRepository {
-  const schoolWide = (action: PermissionAction) => {
+  const manager = (action: PermissionAction) => {
     const a = k.actor();
-    const ok = a.grants.some(
-      (g) =>
-        g.resource === "users" &&
-        g.action === action &&
-        g.scopeType === "school",
-    );
-    if (!ok) throw forbidden();
+    if (!managesUsers(a.grants, action)) throw forbidden();
     return a;
+  };
+  const write = <T>(action: PermissionAction, route: string, key: Id, body: unknown, fn: () => T) =>
+    k.write(route, key, body, () => {
+      manager(action);
+      return k.transaction(fn);
+    });
+
+  /**
+   * Like the server: the temporary password is not part of the stored answer,
+   * so a repeat of the same key cannot show it (02-api §7.10).
+   */
+  const revealOnce = async <T extends object>(
+    call: (reveal: (password: string) => void) => Promise<T>,
+  ) => {
+    const shown: { password?: string } = {};
+    const answer = await call((p) => {
+      shown.password = p;
+    });
+    if (shown.password === undefined) throw conflict(PASSWORD_SHOWN_ONCE_MESSAGE);
+    return { ...answer, temporaryPassword: shown.password };
   };
 
   return {
     list: () =>
       k.run(() => {
-        const { user: me } = schoolWide("view");
+        const { user: me } = manager("view");
         const db = k.db();
-        const facts = userFacts(db);
-        const items: UserListItem[] = db.users.map((u) => {
-          const asg = assignmentOf(db, u.id);
-          const f = facts.find((x) => x.id === u.id);
-          const roleIds = new Set(
-            db.userRoles.filter((r) => r.userId === u.id).map((r) => r.roleId),
-          );
-          return {
-            user: u,
-            roleKey: asg.roleKey,
-            roleNames: db.roles
-              .filter((r) => roleIds.has(r.id))
-              .map((r) => r.name),
-            allBranches: asg.allBranches,
-            branchIds: asg.branchIds,
-            branchNames: asg.branchIds.map(
-              (id) => db.branches.find((b) => b.id === id)?.name ?? "",
-            ),
-            isSelf: u.id === me.id,
-            disableBlocker:
-              u.isActive && f ? disableBlocker(f, me.id, facts) : null,
-            lastLoginAt: u.lastLoginAt,
-          };
-        });
-        return {
-          items: items.sort(
-            (a, b) =>
-              Number(b.user.isActive) - Number(a.user.isActive) ||
-              a.user.fullName.localeCompare(b.user.fullName, "ar"),
+        const now = k.now().toISOString();
+        return buildUsersView({
+          users: db.users,
+          userRoles: db.userRoles,
+          roles: db.roles,
+          branches: db.branches,
+          signIn: new Map(
+            db.accountLocks
+              .filter((l) => l.lockedUntil > now)
+              .map((l) => [l.userId, l]),
           ),
-          roles: ASSIGNABLE_ROLE_KEYS.flatMap((key) => {
-            const r = db.roles.find((x) => x.key === key);
-            return r ? [{ key, name: r.name }] : [];
-          }),
-        };
+          meId: me.id,
+        });
       }),
 
-    create: (input) =>
-      k.run(() => {
-        schoolWide("create");
-        return k.transaction(() => createUser(k.opContext(), input));
-      }),
+    create: (input, key) =>
+      revealOnce((reveal) =>
+        write("create", "createUser", key, input, () => {
+          const { user, temporaryPassword } = createUser(k.opContext(), input);
+          reveal(temporaryPassword);
+          return { user };
+        }),
+      ),
 
-    update: (id, input) =>
-      k.run(() => {
-        schoolWide("update");
-        return k.transaction(() => updateUser(k.opContext(), id, input));
-      }),
+    update: (id, input, key) =>
+      write("update", "updateUser", key, { id, input }, () =>
+        updateUser(k.opContext(), id, input),
+      ),
 
-    setActive: (id, active) =>
-      k.run(() => {
-        schoolWide("update");
-        return k.transaction(() => setUserActive(k.opContext(), id, active));
-      }),
+    setActive: (id, active, key) =>
+      write("update", "setUserActive", key, { id, active }, () =>
+        setUserActive(k.opContext(), id, active),
+      ),
 
-    resetPassword: (id) =>
-      k.run(() => {
-        schoolWide("update");
-        return k.transaction(() => resetUserPassword(k.opContext(), id));
-      }),
+    resetPassword: (id, key) =>
+      revealOnce((reveal) =>
+        write("update", "resetUserPassword", key, { id }, () => {
+          reveal(resetUserPassword(k.opContext(), id).temporaryPassword);
+          return {};
+        }),
+      ),
+
+    unlock: (id, key) =>
+      write("update", "unlockUser", key, { id }, () =>
+        unlockUser(k.opContext(), id),
+      ),
   };
 }

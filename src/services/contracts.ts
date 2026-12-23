@@ -890,21 +890,25 @@ export interface UsersRepository {
   list(): Promise<UsersView>;
   /**
    * `users:create`: role and branches from the current roles. The temporary
-   * password comes back once; the user must change it at first sign-in.
+   * password comes back once; the user must change it at first sign-in. It is
+   * not kept with the key, so repeating the key is a `conflict` that says to
+   * give the user a new one. All writes take the form's key (DEC-044).
    */
-  create(input: UserInput): Promise<CreatedUser>;
+  create(input: UserInput, idempotencyKey: Id): Promise<CreatedUser>;
   /** `users:update`: name, email, phone, role, branches. */
-  update(id: Id, input: UserInput): Promise<User>;
+  update(id: Id, input: UserInput, idempotencyKey: Id): Promise<User>;
   /**
    * Disable or enable (`users:update`). Never yourself, never the last
-   * owner; written to the audit log.
+   * owner; written to the audit log. Disabling ends the user's sessions.
    */
-  setActive(id: Id, active: boolean): Promise<User>;
+  setActive(id: Id, active: boolean, idempotencyKey: Id): Promise<User>;
   /**
    * `users:update`: a new temporary password (shown once) and the user's
    * sessions end. Never yourself: use `session.changePassword`.
    */
-  resetPassword(id: Id): Promise<TemporaryPassword>;
+  resetPassword(id: Id, idempotencyKey: Id): Promise<TemporaryPassword>;
+  /** `users:update`: ends the lock after wrong passwords, before its time. */
+  unlock(id: Id, idempotencyKey: Id): Promise<void>;
 }
 
 export interface Services {

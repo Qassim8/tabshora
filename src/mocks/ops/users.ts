@@ -9,7 +9,6 @@ import {
   type CreatedUser,
   type TemporaryPassword,
   type Id,
-  type Role,
   type ScopeType,
   type User,
 } from "@/shared/schemas";
@@ -20,52 +19,39 @@ import {
 } from "@/shared/password";
 import { isE164 } from "@/shared/phone";
 import {
+  assignmentOfInput,
   disableBlocker,
+  EMAIL_TAKEN_MESSAGE,
   emailTaken,
   isAssignableRole,
+  raiseBlocker,
   roleAlwaysSchoolWide,
   roleChangeBlocker,
   scopeProblem,
-  type UserFacts,
+  SELF_RESET_MESSAGE,
 } from "@/shared/userRules";
+import { assignmentOfUser, factsOf } from "@/shared/usersView";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
 
-export const roleByKey = (db: MockDb, key: string): Role | undefined =>
-  db.roles.find((r) => r.key === key);
+const assignmentOf = (db: MockDb, userId: Id) =>
+  assignmentOfUser(userId, db.userRoles, db.roles);
 
-const roleKeyOf = (db: MockDb, roleId: Id) =>
-  db.roles.find((r) => r.id === roleId)?.key ?? null;
+const userFacts = (db: MockDb) => factsOf(db.users, db.userRoles, db.roles);
 
-/** The assignable role a user holds (the first), with where it applies. */
-export function assignmentOf(db: MockDb, userId: Id) {
-  const rows = db.userRoles.filter((ur) => {
-    const key = roleKeyOf(db, ur.roleId);
-    return ur.userId === userId && key !== null && isAssignableRole(key);
-  });
-  const first = rows[0];
-  if (!first) return { roleKey: null, allBranches: false, branchIds: [] as Id[] };
-  const roleKey = roleKeyOf(db, first.roleId);
-  const mine = rows.filter((r) => r.roleId === first.roleId);
-  return {
-    roleKey,
-    allBranches: mine.some((r) => r.scopeType === "school"),
-    branchIds: mine.flatMap((r) => (r.scopeId ? [r.scopeId] : [])),
-  };
-}
-
-export function userFacts(db: MockDb): UserFacts[] {
-  const ownerRole = roleByKey(db, "owner");
-  return db.users.map((u) => ({
-    id: u.id,
-    isActive: u.isActive,
-    isOwner: db.userRoles.some(
-      (ur) =>
-        ur.userId === u.id &&
-        ur.roleId === ownerRole?.id &&
-        ur.scopeType === "school",
-    ),
-  }));
+/** Throws when the change would raise its author (see `raiseBlocker`). */
+function assertNotRaising(ctx: OpContext, id: Id | null, next: UserInput | null) {
+  const { db } = ctx;
+  const facts = userFacts(db);
+  const actor = facts.find((f) => f.id === ctx.actorId);
+  const target = facts.find((f) => f.id === id);
+  if (!actor) throw forbidden();
+  const why = raiseBlocker(
+    actor,
+    target ? { facts: target, assignment: assignmentOf(db, target.id) } : null,
+    next && assignmentOfInput(next),
+  );
+  if (why) throw forbidden(why);
 }
 
 function parse(raw: unknown): UserInput {
@@ -79,7 +65,7 @@ function checkInput(db: MockDb, input: UserInput, exceptId?: Id) {
   if (input.phone !== null && !isE164(input.phone))
     throw validation("اكتب رقم الهاتف بصيغة صحيحة");
   if (emailTaken(db.users, input.email, exceptId))
-    throw conflict("هذا البريد مستخدم لحساب آخر");
+    throw conflict(EMAIL_TAKEN_MESSAGE);
   const why = scopeProblem(input.roleKey, input);
   if (why) throw validation(why);
   const unknown = input.branchIds.find(
@@ -92,17 +78,17 @@ function checkInput(db: MockDb, input: UserInput, exceptId?: Id) {
 /** Replaces the user's assignable role rows with the chosen role and scope. */
 function writeAssignment(ctx: OpContext, userId: Id, input: UserInput) {
   const { db } = ctx;
-  const role = roleByKey(db, input.roleKey);
+  const role = db.roles.find((r) => r.key === input.roleKey);
   if (!role) throw notFound("الدور");
   db.userRoles = db.userRoles.filter((ur) => {
     if (ur.userId !== userId) return true;
-    const key = roleKeyOf(db, ur.roleId);
-    return !(key !== null && isAssignableRole(key));
+    const key = db.roles.find((r) => r.id === ur.roleId)?.key;
+    return key === undefined || !isAssignableRole(key);
   });
-  const scopes: { scopeType: ScopeType; scopeId: Id | null }[] =
-    roleAlwaysSchoolWide(input.roleKey) || input.allBranches
-      ? [{ scopeType: "school", scopeId: null }]
-      : input.branchIds.map((id) => ({ scopeType: "branch", scopeId: id }));
+  const { allBranches, branchIds } = assignmentOfInput(input);
+  const scopes: { scopeType: ScopeType; scopeId: Id | null }[] = allBranches
+    ? [{ scopeType: "school", scopeId: null }]
+    : branchIds.map((id) => ({ scopeType: "branch", scopeId: id }));
   for (const s of scopes)
     db.userRoles.push({
       id: ctx.newId(),
@@ -115,8 +101,6 @@ function writeAssignment(ctx: OpContext, userId: Id, input: UserInput) {
       createdBy: ctx.actorId,
     });
 }
-
-const describeAssignment = (db: MockDb, userId: Id) => assignmentOf(db, userId);
 
 /** The demo's source of randomness: still the browser's crypto, never Math.random. */
 const randomInt = (max: number): number => {
@@ -131,6 +115,7 @@ export function createUser(ctx: OpContext, raw: UserInput): CreatedUser {
   const input = parse(raw);
   const { db } = ctx;
   checkInput(db, input);
+  assertNotRaising(ctx, null, input);
   const user: User = {
     id: ctx.newId(),
     fullName: input.fullName,
@@ -152,7 +137,7 @@ export function createUser(ctx: OpContext, raw: UserInput): CreatedUser {
     entityType: "user",
     entityId: user.id,
     branchId: null,
-    after: { ...user, ...describeAssignment(db, user.id) },
+    after: { ...user, ...assignmentOf(db, user.id) },
   });
   return { user, temporaryPassword: generateTemporaryPassword(randomInt) };
 }
@@ -166,8 +151,10 @@ export function resetUserPassword(
   const user = db.users.find((u) => u.id === id);
   if (!user) throw notFound("المستخدم");
   if (id === ctx.actorId)
-    throw forbidden("غيّر كلمة مرورك من «تغيير كلمة المرور» في قائمة حسابك.");
+    throw forbidden(SELF_RESET_MESSAGE);
+  assertNotRaising(ctx, id, null);
   if (!db.mustChangePassword.includes(id)) db.mustChangePassword.push(id);
+  db.accountLocks = db.accountLocks.filter((l) => l.userId !== id);
   user.updatedAt = ctx.now;
   writeAudit(ctx, {
     action: "user.reset_password",
@@ -209,12 +196,13 @@ export function updateUser(ctx: OpContext, id: Id, raw: UserInput): User {
   const user = db.users.find((u) => u.id === id);
   if (!user) throw notFound("المستخدم");
   checkInput(db, input, id);
+  assertNotRaising(ctx, id, input);
   const facts = userFacts(db);
   const me = facts.find((f) => f.id === id);
   const why = me && roleChangeBlocker(me, input.roleKey, ctx.actorId, facts);
   if (why) throw conflict(why);
 
-  const before = { ...user, ...describeAssignment(db, id) };
+  const before = { ...user, ...assignmentOf(db, id) };
   Object.assign(user, {
     fullName: input.fullName,
     email: input.email.trim(),
@@ -228,7 +216,7 @@ export function updateUser(ctx: OpContext, id: Id, raw: UserInput): User {
     entityId: id,
     branchId: null,
     before,
-    after: { ...user, ...describeAssignment(db, id) },
+    after: { ...user, ...assignmentOf(db, id) },
   });
   return user;
 }
@@ -237,6 +225,7 @@ export function setUserActive(ctx: OpContext, id: Id, active: boolean): User {
   const { db } = ctx;
   const user = db.users.find((u) => u.id === id);
   if (!user) throw notFound("المستخدم");
+  assertNotRaising(ctx, id, null);
   if (user.isActive === active) return user;
   if (!active) {
     const facts = userFacts(db);
@@ -256,4 +245,22 @@ export function setUserActive(ctx: OpContext, id: Id, active: boolean): User {
     after: user,
   });
   return user;
+}
+
+/** Ends the lock after wrong passwords; an account that is not locked stays as it is. */
+export function unlockUser(ctx: OpContext, id: Id): void {
+  const { db } = ctx;
+  if (!db.users.some((u) => u.id === id)) throw notFound("المستخدم");
+  assertNotRaising(ctx, id, null);
+  const lock = db.accountLocks.find((l) => l.userId === id && l.lockedUntil > ctx.now);
+  if (!lock) return;
+  db.accountLocks = db.accountLocks.filter((l) => l.userId !== id);
+  writeAudit(ctx, {
+    action: "user.unlock",
+    entityType: "user",
+    entityId: id,
+    branchId: null,
+    before: { lockedUntil: lock.lockedUntil },
+    after: { lockedUntil: null },
+  });
 }
