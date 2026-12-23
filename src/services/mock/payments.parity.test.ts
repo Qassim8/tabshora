@@ -210,6 +210,19 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
     });
   });
 
+  it("a receipt is approved once: again under a new key it says so and moves no money", async () => {
+    const family = fam().threeKids;
+    const draft = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: 1000 }], { approve: false }));
+    const p = await svc().finance.approvePayment(draft.id, crypto.randomUUID());
+    const left = (await summary(family)).remainingMinor;
+    const e = await rejection(svc().finance.approvePayment(draft.id, crypto.randomUUID()));
+    expect(e.code).toBe("conflict");
+    expect(e.message).toContain("مسودة");
+    expect((await summary(family)).remainingMinor).toBe(left);
+    expect((await svc().finance.getReceipt(p.id)).payment.number).toBe(p.number);
+    expect(await h.probe.rows("cashMovements", { sourceId: p.id })).toHaveLength(1);
+  });
+
   it("a closed day takes no cash; a transfer is not the drawer's", async () => {
     const family = fam().threeKids;
     const { box } = boxFor(family);

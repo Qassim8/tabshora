@@ -178,6 +178,20 @@ describe("the public check on the server", () => {
     }
   });
 
+  it("2000 a minute for everyone together, whatever the number of addresses", async () => {
+    const start = h.fixture.clock.now;
+    h.fixture.clock.now = new Date(start.getTime() + 3 * 86_400_000);
+    try {
+      const codes: number[] = [];
+      for (let a = 0; a < 100; a++)
+        codes.push(...(await Promise.all(Array.from({ length: 20 }, () => get("0", `198.51.100.${a}`)))).map((r) => r.statusCode));
+      expect(new Set(codes)).toEqual(new Set([404]));
+      expect((await get("0", "198.51.100.200")).statusCode).toBe(429);
+    } finally {
+      h.fixture.clock.now = start;
+    }
+  });
+
   it("the server's log has the route and never the code", async () => {
     const token = receiptToken(keys, saved().id);
     await get(token);
