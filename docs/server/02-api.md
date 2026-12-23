@@ -141,7 +141,7 @@
 | --- | --- | --- |
 | `listYears` · `listTerms` · `listStages` · `listGrades` | `GET /years` · `/terms` · `/stages` · `/grades` | جلسة |
 | `listSections` | `GET /sections?branchId&academicYearId&gradeId&…` → `Paginated<SectionListItem>` | `academic:view` (فرع) |
-| `createYear` / `updateYear` | `POST /years` · `PUT /years/:id` (`AcademicYearInput`؛ يُرفض `validation` إن تكرر رمز العام، DEC-045) | `academic:create/update` (مدرسة) 🔒 |
+| `createYear` / `updateYear` | `POST /years` · `PUT /years/:id` (`AcademicYearInput`؛ يُرفض `validation` إن تكرر رمز العام، و`conflict` إن تغيّر رمز عام صدر فيه إيصال، DEC-045) | `academic:create/update` (مدرسة) 🔒 |
 | `setCurrentYear` / `archiveYear` | `POST /years/:id/set-current` · `/archive` | `academic:update` 🔒 |
 | `structure` / `applyStructureTemplate` | `GET /structure` · `POST /structure/apply-template` | `academic:view` / `create` 🔒 |
 | مراحل وصفوف | `POST /stages`، `PATCH /stages/:id`، `POST /stages/:id/move {direction}`، `DELETE /stages/:id` (لما لم يُستخدم قط)، `POST /stages/:id/archive`؛ والأنماط نفسها تحت `/grades` | `academic:*` (مدرسة) 🔒 |

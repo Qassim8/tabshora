@@ -7,6 +7,7 @@
  */
 import { sql } from "kysely";
 import { nextSectionNames, yearInputSchema } from "@/shared/academicSetup";
+import { yearCode, yearCodeLocked } from "@/shared/receiptNumber";
 import { SAUDI_STRUCTURE } from "@/shared/academicTemplate";
 import { conflict, notFound, validation } from "@/shared/errors";
 import { sectionGenderProblem } from "@/shared/placement";
@@ -322,6 +323,12 @@ export async function updateYear(ctx: Ctx, id: string, raw: AcademicYearInput): 
     if (year.archivedAt !== null) throw conflict("العام الدراسي مؤرشف: للقراءة فقط");
     const input = await parseYear(tx, raw, id);
     const before = { name: year.name, startDate: day(year.startDate), endDate: day(year.endDate) };
+    // Read after the year's own lock: a receipt being approved holds the year (payments/receive.ts).
+    if (yearCode(input) !== yearCode(before)) {
+      const issued = await tx.selectFrom("receiptCounters").select("lastValue")
+        .where("academicYearId", "=", id).where("lastValue", ">", 0).limit(1).executeTakeFirst();
+      if (issued) throw conflict(yearCodeLocked(before));
+    }
     const row = await tx
       .updateTable("academicYears")
       .set({ name: input.name.trim(), startDate: input.startDate, endDate: input.endDate, updatedAt: ctx.now })

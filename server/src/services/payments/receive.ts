@@ -230,12 +230,13 @@ async function approve(
       ],
     },
   };
-  const y = await tx.selectFrom("academicYears").select(["id", "name", "startDate", "endDate"]).where("id", "=", a.academicYearId).executeTakeFirstOrThrow();
+  // Held until the number is written, so the code in it cannot change meanwhile (DEC-045).
+  const y = await tx.selectFrom("academicYears").select(["id", "name", "startDate", "endDate"]).where("id", "=", a.academicYearId).forKeyShare().executeTakeFirstOrThrow();
   const year = { id: y.id, name: y.name, startDate: day(y.startDate), endDate: day(y.endDate) };
   const receipt = await buildReceipt(tx, { payment: draft, lines, family: paid, year, receivedById: userId, today: a.today });
 
   // DEC-039: one counter per (branch, school year); its row is locked until the end.
-  const branch = await tx.selectFrom("branches").select("code").where("id", "=", draft.branchId).executeTakeFirstOrThrow();
+  const branch = await tx.selectFrom("branches").select("code").where("id", "=", draft.branchId).forKeyShare().executeTakeFirstOrThrow();
   const counter = await tx.insertInto("receiptCounters")
     .values({ branchId: draft.branchId, academicYearId: year.id, lastValue: 1 })
     .onConflict((oc) => oc.columns(["branchId", "academicYearId"]).doUpdateSet({ lastValue: sql`receipt_counters.last_value + 1` }))

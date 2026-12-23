@@ -4,6 +4,7 @@
  * transaction. Every change writes an AuditLog row.
  */
 import { nextSectionNames, yearInputSchema } from "@/shared/academicSetup";
+import { yearCode, yearCodeLocked } from "@/shared/receiptNumber";
 import { SAUDI_STRUCTURE } from "@/shared/academicTemplate";
 import { conflict, notFound, validation } from "@/shared/errors";
 import { isModuleEnabled } from "@/shared/modules";
@@ -439,6 +440,8 @@ export function updateYear(
   if (year.archivedAt !== null)
     throw conflict("العام الدراسي مؤرشف: للقراءة فقط");
   const input = parseYear(db, raw, id);
+  const issued = Object.entries(db.paymentSequences).some(([key, n]) => n > 0 && key.endsWith(`/${id}`));
+  if (issued && yearCode(input) !== yearCode(year)) throw conflict(yearCodeLocked(year));
   const before = {
     name: year.name,
     startDate: year.startDate,

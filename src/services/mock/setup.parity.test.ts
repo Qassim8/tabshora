@@ -356,6 +356,22 @@ describe.each(parityTargets)("school setup (%s)", (_kind, make) => {
       expect(await h.probe.rows("academicYears", { name: "فترة صيفية" })).toHaveLength(0);
     });
 
+    it("a year's receipt code stays once a receipt carries it; its days still move (DEC-045)", async () => {
+      const cur = h.seed.db.academicYears.find((y) => y.isCurrent);
+      if (!cur) throw new Error("no current year");
+      const { name, startDate, endDate } = cur;
+      const later = { startDate: "2031-08-30", endDate: "2032-06-10" };
+      await expect(svc().academic.updateYear(cur.id, yearInput({ name, ...later }))).rejects.toMatchObject({
+        code: "conflict",
+        message: expect.stringContaining(`رمز هذا العام ${startDate.slice(2, 4)}${endDate.slice(2, 4)}`) as string,
+      });
+      const moved = await svc().academic.updateYear(cur.id, yearInput({ name, startDate, endDate: `${endDate.slice(0, 4)}-06-25` }));
+      expect(moved).toMatchObject({ startDate, endDate: `${endDate.slice(0, 4)}-06-25` });
+      // Without receipts the code may change.
+      const next = await svc().academic.createYear(yearInput());
+      expect(await svc().academic.updateYear(next.id, yearInput(later))).toMatchObject(later);
+    });
+
     it("the current year is not archived; an archived year is read only", async () => {
       const cur = h.seed.db.academicYears.find((y) => y.isCurrent);
       expect(await codeOf(svc().academic.archiveYear(cur?.id ?? ""))).toBe("conflict");

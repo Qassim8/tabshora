@@ -56,6 +56,10 @@ export function formatReceiptNumber(
   return `RCPT-${branchCode}-${yearCode(year)}-${String(sequence).padStart(6, "0")}`;
 }
 
+/** DEC-045: refusing a change of dates that changes the code printed on receipts already issued. */
+export const yearCodeLocked = (year: Pick<AcademicYear, "startDate" | "endDate">) =>
+  `صدرت إيصالات تحمل رمز هذا العام ${yearCode(year)}؛ غيّر اليوم والشهر فقط، وأبقِ سنة البداية وسنة النهاية كما هما`;
+
 /** The counter key of the mock (`paymentSequences`). */
 export const counterKey = (branchId: string, academicYearId: string) =>
   `${branchId}/${academicYearId}`;

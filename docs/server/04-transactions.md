@@ -69,8 +69,9 @@
 **الأقفال:**
 1. `family_accounts FOR UPDATE`؛
 2. `cashboxes FOR SHARE` (`FOR UPDATE` لا يلزم، فالـtrigger يتولى اليوم المقفل)؛
-3. صف `receipt_counters` (ضمنياً بالـ`UPDATE`)؛
-4. `school_settings FOR UPDATE` عند تحديث سعر بنكك فقط. هذا قفل على صف واحد للمدرسة، قصير، في آخر المعاملة.
+3. صفّا `academic_years` و`branches` بـ`FOR KEY SHARE` حتى آخر المعاملة، فلا يتغير الرمز المكتوب في الرقم أثناء الاعتماد (DEC-045). تعديل العام أو الفرع يأخذ `FOR UPDATE` على صفه ولا يقفل أسرة ولا صندوقاً، فلا دورة؛
+4. صف `receipt_counters` (ضمنياً بالـ`UPDATE`)؛
+5. `school_settings FOR UPDATE` عند تحديث سعر بنكك فقط. هذا قفل على صف واحد للمدرسة، قصير، في آخر المعاملة.
 
 **الخطوات والثوابت** (بترتيب `createPayment`/`approvePayment` في `mocks/ops/payments.ts:108,285`):
 1. **التكرار:** إن وُجد إيصال بـ`idempotency_key` نفسه وللأسرة نفسها أُعيد كما هو. لأسرة أخرى: `conflict` (`:120-128`). هذا قبل فحص التاريخ.
