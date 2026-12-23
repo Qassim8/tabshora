@@ -150,6 +150,7 @@ export type MonthFacts = {
   childrenCount: number;
   netMinor: number;
   paidMinor: number;
+  /** Those due by the end of the month: later ones change nothing in it. */
   lines: { dueDate: IsoDate; amountMinor: number; label: string }[];
   remindedAt: Date | null;
   remindedBy: string | null;
@@ -165,13 +166,14 @@ export async function monthFacts(
 ): Promise<MonthFacts[]> {
   const { rows } = await sql<Omit<MonthFacts, "childrenCount" | "netMinor" | "paidMinor"> & Record<"childrenCount" | "netMinor" | "paidMinor", string>>`
     with ${yearTotals(yearId, asOf)}, ${datesUpTo(yearId, to)},
-    owing as (
+    owing as materialized (
       select t.* from totals t join dates d on d.fam = t.fam and d.currency = t.currency
       where least(d.due, t.net) > greatest(0, t.paid_to_date)),
     lines as (
       select s.family_account_id as fam, s.currency,
         jsonb_agg(jsonb_build_object('dueDate', l.due_date, 'amountMinor', l.amount_minor, 'label', l.label) order by l.due_date, l.position) as list
-      from payment_schedules s join payment_schedule_lines l on l.schedule_id = s.id where s.academic_year_id = ${yearId} group by 1, 2)
+      from payment_schedules s join payment_schedule_lines l on l.schedule_id = s.id
+      where s.academic_year_id = ${yearId} and l.due_date <= ${to}::date group by 1, 2)
     select fa.id as "familyAccountId", btrim(o.currency) as currency, g.full_name as "guardianName", g.phone as "guardianPhone",
       o.net as "netMinor", o.paid_to_date as "paidMinor",
       (select count(*) from student_guardians sg join enrollments e on e.student_id = sg.student_id
