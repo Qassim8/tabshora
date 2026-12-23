@@ -295,6 +295,14 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
       expect((await svc().finance.getReceipt(p.id)).can.refund).toBe(true);
     });
 
+    it("what cancelling would reopen leaves out money that is only credit", async () => {
+      const family = fam().threeKids;
+      const left = (await summary(family)).remainingMinor;
+      await h.arrange.financePolicy({ refundPolicy: "family_credit" });
+      const p = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: left + 5000 }]));
+      expect(await svc().finance.getReceipt(p.id)).toMatchObject({ heldMinor: left + 5000, remainingNowMinor: 0, remainingAfterCancelMinor: left });
+    });
+
     it("lists this year's earlier receipts", async () => {
       const family = fam().threeKids;
       const a = await svc().finance.createPayment(input(family, [{ method: "cash", amountMinor: 1000 }]));

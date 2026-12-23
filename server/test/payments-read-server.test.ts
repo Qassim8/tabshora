@@ -111,6 +111,30 @@ describe("the receipt reads, compared with the mock", () => {
       }
     }
   });
+
+  it("money given back is out of the totals and of what the receipt holds", async () => {
+    await as("owner");
+    // Refunds are written from B3-1's second half; here the same row is put on both sides.
+    const paid = h.seed.db.payments.find((p) => p.status === "approved" && p.familyAccountId === h.seed.scenarios.families.threeKids)!;
+    const before = await h.services.finance.getReceipt(paid.id);
+    const refund = {
+      id: crypto.randomUUID(), paymentId: paid.id, amountMinor: 700, currency: paid.currency, method: "cash" as const,
+      reason: "سبب تجريبي", refundedOn: SEED_TODAY, createdAt: SEED_NOW, updatedAt: SEED_NOW, createdBy: h.seed.users.owner,
+    };
+    h.seed.db.paymentRefunds.push(refund);
+    await h.rawPool.query(
+      "insert into payment_refunds (id, payment_id, amount_minor, currency, method, reason, refunded_on, created_by) values ($1,$2,$3,$4,$5,$6,$7,$8)",
+      [refund.id, refund.paymentId, refund.amountMinor, refund.currency, refund.method, refund.reason, refund.refundedOn, refund.createdBy],
+    );
+    const params: PaymentListParams = { branchId: null, familyAccountId: paid.familyAccountId, pageSize: 200 };
+    const [server, expected] = [await h.services.finance.listPayments(params), await mock.finance.listPayments(params)];
+    expect(server.totals).toEqual(expected.totals);
+    expect(server.items.find((p) => p.id === paid.id)?.refundedMinor).toBe(700);
+    const after = await h.services.finance.getReceipt(paid.id);
+    expect(after).toMatchObject({ refundedMinor: 700, heldMinor: before.heldMinor - 700 });
+    expect(after.can.cancel).toBe(false);
+    expect({ ...after, payment: null, verifyPath: null }).toEqual({ ...(await mock.finance.getReceipt(paid.id)), payment: null, verifyPath: null });
+  });
 });
 
 describe("the public check on the server", () => {
