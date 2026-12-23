@@ -188,6 +188,25 @@ const makeHttp: ParityFactory = async (options) => {
       if (!jar().tb_refresh)
         await services.session.login({ email: user.email, password: TEST_PASSWORD });
     },
+    signIn: async (email, password) => {
+      // In a jar of its own, so a refused sign-in leaves the caller signed in.
+      const before = actor;
+      const fresh: Jar = {};
+      const trying = `trying ${email}`;
+      jars.set(trying, fresh);
+      actor = trying;
+      try {
+        const r = await services.session.login({ email, password });
+        jars.set(r.userId, fresh);
+        actor = r.userId;
+        return r;
+      } catch (e) {
+        actor = before;
+        throw e;
+      } finally {
+        jars.delete(trying);
+      }
+    },
     actorId: () => actor,
     probe: probeOf(f.t.owner),
     arrange: {
@@ -198,6 +217,18 @@ const makeHttp: ParityFactory = async (options) => {
         const keys = Object.keys(patch);
         const set = keys.map((k, i) => `${snake(k)} = $${i + 2}`).join(", ");
         await f.t.owner.query(`update ${TABLE_OF[table] ?? snake(table)} set ${set} where id = $1`, [id, ...keys.map((k) => patch[k])]);
+      },
+      lockAccount: async (id, until) => {
+        await f.t.owner.query("update users set locked_until = $2 where id = $1", [id, until]);
+      },
+      grantToRole: async (roleKey, resource, actions) => {
+        for (const action of actions)
+          await f.t.owner.query("insert into permissions (role_id, resource, action) select id, $2, $3 from roles where key = $1", [
+            roleKey,
+            resource,
+            action,
+          ]);
+        f.app.grants.invalidate();
       },
     },
     close: async () => {

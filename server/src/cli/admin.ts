@@ -61,7 +61,7 @@ export async function runAdmin(
     await seedSystemRoles(db);
     const owner = await db.selectFrom("roles").select("id").where("key", "=", "owner").executeTakeFirstOrThrow();
     const created = await db.transaction().execute(async (tx) => {
-      const c = await auth.createUserWithPassword(deps, tx, {
+      const c = await auth.createUserWithPassword(deps.clock(), tx, {
         fullName: input.data.name,
         email: input.data.email,
         phone: input.data.phone,

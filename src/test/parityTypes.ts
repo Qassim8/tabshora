@@ -8,7 +8,7 @@
 import type { Seed } from "@/mocks/seed";
 import type { MockDb } from "@/mocks/types";
 import type { ModuleKey } from "@/shared/modules";
-import type { FinancePolicy, Id } from "@/shared/schemas";
+import type { FinancePolicy, Id, IsoDateTime, LoginResult, PermissionAction, Resource } from "@/shared/schemas";
 import type { Services } from "@/services/contracts";
 
 export type ParityKind = "mock" | "http";
@@ -48,6 +48,10 @@ export type Arrange = {
   financePolicy(patch: Partial<FinancePolicy>): Promise<void>;
   /** Writes these fields on one row, as if it had been so all along. */
   update(table: "academicYears" | "guardians" | "school", id: Id, patch: Record<string, unknown>): Promise<void>;
+  /** Locks this account until then, as wrong passwords would (the demo has none). */
+  lockAccount(id: Id, until: IsoDateTime): Promise<void>;
+  /** Gives a role these rights, as if the school had defined it so. */
+  grantToRole(roleKey: string, resource: Resource, actions: PermissionAction[]): Promise<void>;
 };
 
 export type Parity = {
@@ -57,6 +61,8 @@ export type Parity = {
   services: Services;
   /** Calls as this seeded user from now on (the mock sets the actor; http signs in). */
   as(who: keyof Seed["users"]): Promise<void>;
+  /** Signs in with an email and a password; the calls are made as them from now on. */
+  signIn(email: string, password: string): Promise<LoginResult>;
   /** The id of the user the calls are made as, or null. */
   actorId(): Id | null;
   probe: Probe;

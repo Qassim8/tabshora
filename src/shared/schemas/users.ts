@@ -36,6 +36,10 @@ export const UserListItem = z.object({
   /** Why this user cannot be disabled now (shown on the disabled button). */
   disableBlocker: z.string().nullable(),
   lastLoginAt: IsoDateTime.nullable(),
+  /** Locked after wrong passwords until then (03 §4), or null. */
+  lockedUntil: IsoDateTime.nullable(),
+  /** Failed sign-ins of the last 24 hours. */
+  failedLogins: z.int().nonnegative(),
 });
 export type UserListItem = z.infer<typeof UserListItem>;
 

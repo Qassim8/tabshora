@@ -194,6 +194,17 @@ export async function login(
 
   const rehash = needsRehash(user.passwordHash) ? await hashPassword(input.password) : null;
   const result = await db.transaction().execute(async (tx) => {
+    // The row is taken before the session is made, and read again: an account
+    // disabled or given a new password since it was checked must not come out
+    // of this with a live session (03-auth-security §1).
+    const still = await tx
+      .selectFrom("users")
+      .select(["isActive", "passwordChangedAt"])
+      .where("id", "=", user.id)
+      .forNoKeyUpdate()
+      .executeTakeFirstOrThrow();
+    if (!still.isActive) throw new AppError("unauthenticated", DISABLED_ACCOUNT_MESSAGE);
+    if (still.passwordChangedAt?.getTime() !== user.passwordChangedAt?.getTime()) throw badCredentials();
     await tx
       .updateTable("users")
       .set({
@@ -246,6 +257,16 @@ export async function refresh(
 ): Promise<{ issued: Issued }> {
   const now = deps.clock();
   const outcome = await deps.db.transaction().execute(async (tx) => {
+    // The user's row before the session's, as whoever disables the account
+    // takes them: either this new session is seen and ended, or it is refused.
+    await tx
+      .selectFrom("users")
+      .select("id")
+      .where("id", "=", (eb) =>
+        eb.selectFrom("sessions").select("userId").where("refreshTokenHash", "=", hashToken(refreshToken)),
+      )
+      .forShare()
+      .execute();
     const row = await tx
       .selectFrom("sessions")
       .innerJoin("users", "users.id", "sessions.userId")
@@ -423,42 +444,40 @@ export async function resetPassword(
   meta: Meta,
 ): Promise<string> {
   const now = deps.clock();
+  return deps.db.transaction().execute((tx) => resetPasswordIn(tx, { userId, actorId, now, meta }));
+}
+
+type OwnerAction = { userId: string; actorId: string; now: Date; meta: Meta };
+
+/** `resetPassword` inside the caller's transaction. */
+export async function resetPasswordIn(tx: Tx, { userId, actorId, now, meta }: OwnerAction): Promise<string> {
   const password = tempPassword();
   const passwordHash = await hashPassword(password);
-  await deps.db.transaction().execute(async (tx) => {
-    const r = await tx
-      .updateTable("users")
-      .set({ passwordHash, mustChangePassword: true, passwordChangedAt: now, failedLoginCount: 0, lockedUntil: null })
-      .where("id", "=", userId)
-      .executeTakeFirst();
-    if (Number(r.numUpdatedRows) !== 1) throw new AppError("not_found", "المستخدم غير موجود");
-    await revokeUserSessions(tx, userId, "password_reset", now);
-    await recordEvent(tx, now, { kind: "password_reset_by_owner", meta, userId, actorId });
-  });
+  const r = await tx
+    .updateTable("users")
+    .set({ passwordHash, mustChangePassword: true, passwordChangedAt: now, failedLoginCount: 0, lockedUntil: null })
+    .where("id", "=", userId)
+    .executeTakeFirst();
+  if (Number(r.numUpdatedRows) !== 1) throw new AppError("not_found", "المستخدم غير موجود");
+  await revokeUserSessions(tx, userId, "password_reset", now);
+  await recordEvent(tx, now, { kind: "password_reset_by_owner", meta, userId, actorId });
   return password;
 }
 
-export async function unlockUser(
-  deps: AuthDeps,
-  userId: string,
-  actorId: string,
-  meta: Meta,
-): Promise<void> {
-  const now = deps.clock();
-  await deps.db.transaction().execute(async (tx) => {
-    const r = await tx
-      .updateTable("users")
-      .set({ failedLoginCount: 0, lockedUntil: null })
-      .where("id", "=", userId)
-      .executeTakeFirst();
-    if (Number(r.numUpdatedRows) !== 1) throw new AppError("not_found", "المستخدم غير موجود");
-    await recordEvent(tx, now, { kind: "unlock", meta, userId, actorId });
-  });
+/** Ends a lock before its time, inside the caller's transaction. */
+export async function unlockIn(tx: Tx, { userId, actorId, now, meta }: OwnerAction): Promise<void> {
+  const r = await tx
+    .updateTable("users")
+    .set({ failedLoginCount: 0, lockedUntil: null })
+    .where("id", "=", userId)
+    .executeTakeFirst();
+  if (Number(r.numUpdatedRows) !== 1) throw new AppError("not_found", "المستخدم غير موجود");
+  await recordEvent(tx, now, { kind: "unlock", meta, userId, actorId });
 }
 
 /** A new account with a temporary password (returned once), as the owner's CLI and users.create need. */
 export async function createUserWithPassword(
-  deps: AuthDeps,
+  now: Date,
   tx: Tx | Db,
   input: { fullName: string; email: string; phone: string | null; createdBy: string },
 ): Promise<{ userId: string; temporaryPassword: string }> {
@@ -472,7 +491,7 @@ export async function createUserWithPassword(
       createdBy: input.createdBy,
       passwordHash: await hashPassword(password),
       mustChangePassword: true,
-      passwordChangedAt: deps.clock(),
+      passwordChangedAt: now,
     })
     .returning("id")
     .executeTakeFirstOrThrow();

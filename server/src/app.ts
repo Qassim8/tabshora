@@ -24,6 +24,7 @@ import { registerFeesRoutes } from "./http/feesRoutes";
 import { registerPaymentRoutes } from "./http/paymentRoutes";
 import { registerPublicRoutes } from "./http/publicRoutes";
 import { registerStudentRoutes } from "./http/studentRoutes";
+import { registerUserRoutes } from "./http/userRoutes";
 import { errorHandler } from "./http/errors";
 import { RateLimiter } from "./http/rateLimit";
 import { loggerOptions } from "./http/logging";
@@ -104,6 +105,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   registerPaymentRoutes(app, { db: deps.db, clock, keys: env.RECEIPT_TOKEN_KEYS });
   registerPublicRoutes(app, { db: deps.db, clock });
   registerEnrollmentRoutes(app, deps.db, clock);
+  registerUserRoutes(app, deps.db, clock);
   registerAttachmentRoutes(app, { db: deps.db, clock, files: createFileStore(env.FILES_DIR), secret: env.FILE_URL_SECRET });
 
   const api = app.withTypeProvider<ZodTypeProvider>();

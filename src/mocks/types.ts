@@ -103,6 +103,11 @@ export type MockDb = {
   userRoles: UserRole[];
   /** Users still on a temporary password (the API's `must_change_password`). */
   mustChangePassword: Id[];
+  /**
+   * Accounts locked after wrong passwords (the API's `locked_until`). The demo
+   * sign-in takes any password, so nothing here locks by itself.
+   */
+  accountLocks: { userId: Id; lockedUntil: IsoDateTime; failedLogins: number }[];
   auditLogs: AuditLog[];
   /** Next receipt number per branch (like a PostgreSQL sequence). */
   /** Receipt counters, keyed `branchId/academicYearId` (DEC-039). */
