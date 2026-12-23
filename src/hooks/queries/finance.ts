@@ -19,11 +19,11 @@ import type {
   UpdateExpenseInput,
   ChangePayerInput,
   CopyPriceListInput,
-  CreateFeeItemInput,
+  FeeItemPatch,
   CreatePaymentInput,
-  DiscountPresetInput,
-  FinancePolicy,
-  MessageTemplates,
+  DiscountPresetPatch,
+  FinancePolicyPatch,
+  MessageTemplatesPatch,
   RefundPaymentInput,
   DiscountSuggestionInput,
   Id,
@@ -361,25 +361,25 @@ export const useCopyPriceList = moneyMutation((input: CopyPriceListInput) =>
   services.financeSettings.copyPriceList(input),
 );
 export const useSaveFeeItem = moneyMutation(
-  ({ id, input }: { id: Id | null; input: CreateFeeItemInput }) =>
+  ({ id, input }: { id: Id | null; input: FeeItemPatch }) =>
     services.financeSettings.saveFeeItem(id, input),
 );
 export const useArchiveFeeItem = moneyMutation((id: Id) =>
   services.financeSettings.archiveFeeItem(id),
 );
 export const useSaveDiscountPreset = moneyMutation(
-  ({ id, input }: { id: Id | null; input: DiscountPresetInput }) =>
+  ({ id, input }: { id: Id | null; input: DiscountPresetPatch }) =>
     services.financeSettings.saveDiscountPreset(id, input),
 );
 export const useArchiveDiscountPreset = moneyMutation((id: Id) =>
   services.financeSettings.archiveDiscountPreset(id),
 );
-export const useUpdateFinancePolicy = moneyMutation((policy: FinancePolicy) =>
-  services.financeSettings.updatePolicy(policy),
+export const useUpdateFinancePolicy = moneyMutation(
+  (patch: FinancePolicyPatch) => services.financeSettings.updatePolicy(patch),
 );
 export const useUpdateMessageTemplates = moneyMutation(
-  (input: MessageTemplates) =>
-    services.financeSettings.updateMessageTemplates(input),
+  (patch: MessageTemplatesPatch) =>
+    services.financeSettings.updateMessageTemplates(patch),
 );
 
 /* ---------- cash ---------- */

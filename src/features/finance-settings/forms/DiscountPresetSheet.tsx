@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -17,10 +18,13 @@ import {
 } from "@/components/ui/select";
 import { useSaveDiscountPreset } from "@/hooks/queries";
 import { adjustmentKindLabels } from "@/shared/labels";
+import { changedFields } from "@/shared/patch";
 import {
   DiscountKind,
   type CurrencyCode,
   type DiscountPreset,
+  type DiscountPresetInput,
+  type DiscountPresetPatch,
 } from "@/shared/schemas";
 
 const NO_ORDER = "none";
@@ -55,6 +59,32 @@ const Schema = z
   });
 type Values = z.infer<typeof Schema>;
 
+const inputOf = (v: Values): DiscountPresetInput => ({
+  name: v.name,
+  kind: v.kind,
+  type: v.type,
+  value: v.type === "percent" ? (v.percent ?? 0) : (v.amountMinor ?? 0),
+  currency: v.type === "amount" ? v.currency : null,
+  siblingOrderAtLeast: v.siblingOrderAtLeast,
+});
+
+/**
+ * What an edit saves (DEC-046): the changed fields. The kind of value, the
+ * value and its currency are one thing: 10 means nothing without its «٪».
+ */
+const patchOf = (opened: Values, now: Values): DiscountPresetPatch => {
+  const input = inputOf(now);
+  const patch = changedFields(inputOf(opened), input);
+  if ("type" in patch || "value" in patch || "currency" in patch)
+    return {
+      ...patch,
+      type: input.type,
+      value: input.value,
+      currency: input.currency,
+    };
+  return patch;
+};
+
 /**
  * A ready-made discount (DEC-025): a percent or an amount in one currency,
  * optionally suggested from the Nth child of a family. Suggestions are
@@ -71,17 +101,18 @@ export function DiscountPresetSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const save = useSaveDiscountPreset();
+  const [opened] = useState<Values>(() => ({
+    name: preset?.name ?? "",
+    kind: preset?.kind ?? "sibling",
+    type: preset?.type ?? "percent",
+    percent: preset?.type === "percent" ? preset.value : null,
+    amountMinor: preset?.type === "amount" ? preset.value : null,
+    currency: preset?.currency ?? currencies[0] ?? null,
+    siblingOrderAtLeast: preset?.siblingOrderAtLeast ?? null,
+  }));
   const form = useForm<Values>({
     resolver: zodResolver(Schema),
-    defaultValues: {
-      name: preset?.name ?? "",
-      kind: preset?.kind ?? "sibling",
-      type: preset?.type ?? "percent",
-      percent: preset?.type === "percent" ? preset.value : null,
-      amountMinor: preset?.type === "amount" ? preset.value : null,
-      currency: preset?.currency ?? currencies[0] ?? null,
-      siblingOrderAtLeast: preset?.siblingOrderAtLeast ?? null,
-    },
+    defaultValues: opened,
   });
   const [type, currency] = useWatch({
     control: form.control,
@@ -98,18 +129,11 @@ export function DiscountPresetSheet({
       schoolWide
       submitLabel={preset ? "حفظ الخصم" : "إضافة الخصم"}
       onSubmit={async (v) => {
-        await save.mutateAsync({
-          id: preset?.id ?? null,
-          input: {
-            name: v.name,
-            kind: v.kind,
-            type: v.type,
-            value:
-              v.type === "percent" ? (v.percent ?? 0) : (v.amountMinor ?? 0),
-            currency: v.type === "amount" ? v.currency : null,
-            siblingOrderAtLeast: v.siblingOrderAtLeast,
-          },
-        });
+        await save.mutateAsync(
+          preset
+            ? { id: preset.id, input: patchOf(opened, v) }
+            : { id: null, input: inputOf(v) },
+        );
         toast.success(
           preset ? "تم حفظ الخصم الجاهز" : "تمت إضافة الخصم الجاهز",
         );

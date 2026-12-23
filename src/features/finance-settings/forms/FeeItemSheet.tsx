@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { useSaveFeeItem } from "@/hooks/queries";
 import { feeItemKindLabels } from "@/shared/labels";
+import { changedFields } from "@/shared/patch";
 import { FeeItemKind, type FeeItem } from "@/shared/schemas";
 
 const Schema = z.object({
@@ -31,11 +33,15 @@ export function FeeItemSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const save = useSaveFeeItem();
-  const form = useForm<Values>({
-    resolver: zodResolver(Schema),
-    defaultValues: item
+  // What the form was opened with: an edit saves only what differs (DEC-046).
+  const [opened] = useState<Values>(() =>
+    item
       ? { name: item.name, kind: item.kind }
       : { name: "", kind: "other" },
+  );
+  const form = useForm<Values>({
+    resolver: zodResolver(Schema),
+    defaultValues: opened,
   });
   return (
     <FormSheet
@@ -47,7 +53,11 @@ export function FeeItemSheet({
       schoolWide
       submitLabel={item ? "حفظ نوع الرسوم" : "إضافة نوع الرسوم"}
       onSubmit={async (v) => {
-        await save.mutateAsync({ id: item?.id ?? null, input: v });
+        await save.mutateAsync(
+          item
+            ? { id: item.id, input: changedFields(opened, v) }
+            : { id: null, input: v },
+        );
         toast.success(item ? "تم حفظ نوع الرسوم" : "تمت إضافة نوع الرسوم");
         onOpenChange(false);
       }}

@@ -8,14 +8,19 @@
  */
 import { sql, type Selectable } from "kysely";
 import { conflict, forbidden, notFound, validation } from "@/shared/errors";
+import { mergePatch } from "@/shared/patch";
 import { can } from "@/shared/permissions";
 import {
   CopyPriceListInput,
   CreateFeeItemInput,
   DEFAULT_MESSAGE_TEMPLATES,
   DiscountPresetInput,
+  DiscountPresetPatch,
+  FeeItemPatch,
   FinancePolicy,
+  FinancePolicyPatch,
   MessageTemplates,
+  MessageTemplatesPatch,
   SavePriceListInput,
   type DiscountPreset,
   type FeeItem,
@@ -44,7 +49,11 @@ const must = <T>(
   raw: unknown,
   message: string,
 ): T => {
-  const r = schema.safeParse(raw);
+  return ok(schema.safeParse(raw), message);
+};
+
+/** The parsed value, or the message with what is wrong. */
+const ok = <T>(r: { success: true; data: T } | { success: false; error: { issues: unknown[] } }, message: string): T => {
   if (!r.success) throw validation(message, r.error.issues as never);
   return r.data;
 };
@@ -79,6 +88,10 @@ export async function priceListOf(q: Q, academicYearId: Id, branchId: Id): Promi
   return rows.map(priceOf);
 }
 
+/** The stored texts; one a stored set lacks takes the original. */
+const templatesOf = (stored: unknown): MessageTemplates =>
+  MessageTemplates.parse({ ...DEFAULT_MESSAGE_TEMPLATES, ...((stored as object | null | undefined) ?? {}) });
+
 export async function getSettings(ctx: Ctx): Promise<FinanceSettings> {
   // Anyone who sees fees may read them (the fees step needs presets and policy).
   if (!can(ctx.actor.grants, "view", "finance_settings") && !can(ctx.actor.grants, "view", "fees"))
@@ -89,7 +102,7 @@ export async function getSettings(ctx: Ctx): Promise<FinanceSettings> {
     feeItems: (await db.selectFrom("feeItems").selectAll().orderBy("createdAt").orderBy("id").execute()).map(feeItemOf),
     presets: (await db.selectFrom("discountPresets").selectAll().orderBy("createdAt").orderBy("id").execute()).map(presetOf),
     policy: await financePolicyOf(db),
-    templates: MessageTemplates.parse({ ...DEFAULT_MESSAGE_TEMPLATES, ...((school?.messageTemplates as object | null) ?? {}) }),
+    templates: templatesOf(school?.messageTemplates),
     roles: await db.selectFrom("roles").select(["key", "name"]).orderBy("createdAt").orderBy("id").execute(),
   };
 }
@@ -185,18 +198,19 @@ export async function copyPriceList(ctx: Ctx, raw: unknown): Promise<{ copied: n
 
 export async function saveFeeItem(ctx: Ctx, id: Id | null, raw: unknown): Promise<FeeItem> {
   requireWrite(ctx);
-  const data = must(CreateFeeItemInput, raw, "راجع بيانات نوع الرسوم");
-  const name = data.name.trim();
   return inTransaction(ctx.db, async (tx) => {
     // Two names cannot slip past each other: the check and the write are serialized.
     await sql`select pg_advisory_xact_lock(hashtext('tabshora:fee-items'))`.execute(tx);
+    const before = id ? await tx.selectFrom("feeItems").selectAll().where("id", "=", id).executeTakeFirst() : undefined;
+    if (id && !before) throw notFound("نوع الرسوم");
+    const current = before && { name: before.name, kind: before.kind };
+    const data = ok(mergePatch(CreateFeeItemInput, FeeItemPatch, current, raw), "راجع بيانات نوع الرسوم");
+    const name = data.name.trim();
     const same = await sql<{ e: boolean }>`
       select exists(select 1 from fee_items where archived_at is null and btrim(name) = ${name}
         and id is distinct from ${id}::uuid) as e`.execute(tx);
     if (same.rows[0]?.e) throw conflict("يوجد نوع رسوم بالاسم نفسه");
-    if (id) {
-      const before = await tx.selectFrom("feeItems").selectAll().where("id", "=", id).executeTakeFirst();
-      if (!before) throw notFound("نوع الرسوم");
+    if (id && before) {
       const row = await tx.updateTable("feeItems").set({ name, kind: data.kind, updatedAt: ctx.now }).where("id", "=", id).returningAll().executeTakeFirstOrThrow();
       await audit(ctx, tx, "fee_item.update", "fee_item", id, { before: feeItemOf(before), after: feeItemOf(row) });
       return feeItemOf(row);
@@ -225,13 +239,22 @@ export async function archiveFeeItem(ctx: Ctx, id: Id): Promise<FeeItem> {
 
 export async function saveDiscountPreset(ctx: Ctx, id: Id | null, raw: unknown): Promise<DiscountPreset> {
   requireWrite(ctx);
-  const input = must(DiscountPresetInput, raw, "بيانات الخصم غير صالحة");
-  if (input.type === "amount" && input.currency === null) throw validation("حدّد عملة الخصم بالمبلغ");
-  const data = { ...input, currency: input.type === "percent" ? null : input.currency };
   return inTransaction(ctx.db, async (tx) => {
-    if (id) {
-      const before = await tx.selectFrom("discountPresets").selectAll().where("id", "=", id).forUpdate().executeTakeFirst();
-      if (!before) throw notFound("الخصم الجاهز");
+    const before = id ? await tx.selectFrom("discountPresets").selectAll().where("id", "=", id).forUpdate().executeTakeFirst() : undefined;
+    if (id && !before) throw notFound("الخصم الجاهز");
+    const now = before && presetOf(before);
+    const current = now && {
+      name: now.name,
+      kind: now.kind,
+      type: now.type,
+      value: now.value,
+      currency: now.currency,
+      siblingOrderAtLeast: now.siblingOrderAtLeast,
+    };
+    const input = ok(mergePatch(DiscountPresetInput, DiscountPresetPatch, current, raw), "بيانات الخصم غير صالحة");
+    if (input.type === "amount" && input.currency === null) throw validation("حدّد عملة الخصم بالمبلغ");
+    const data = { ...input, currency: input.type === "percent" ? null : input.currency };
+    if (id && before) {
       const row = await tx.updateTable("discountPresets").set({ ...data, updatedAt: ctx.now }).where("id", "=", id).returningAll().executeTakeFirstOrThrow();
       await audit(ctx, tx, "discount_preset.update", "discount_preset", id, { before: presetOf(before), after: presetOf(row) });
       return presetOf(row);
@@ -258,14 +281,17 @@ export async function archiveDiscountPreset(ctx: Ctx, id: Id): Promise<DiscountP
   });
 }
 
+/** The changed policies over the stored ones, read under the row's lock; the Bankak rate is a payment's to write. */
 export async function updatePolicy(ctx: Ctx, raw: unknown): Promise<FinancePolicy> {
   requireWrite(ctx);
-  const policy = must(FinancePolicy, raw, "السياسات غير صالحة");
+  const patch = must(FinancePolicyPatch, raw, "السياسات غير صالحة");
   return inTransaction(ctx.db, async (tx) => {
     const keys = new Set((await tx.selectFrom("roles").select("key").execute()).map((r) => r.key));
-    if (policy.discountGrantRoles.some((k) => !keys.has(k))) throw validation("دور غير معروف في صلاحية منح الخصومات");
+    if (patch.discountGrantRoles?.some((k) => !keys.has(k))) throw validation("دور غير معروف في صلاحية منح الخصومات");
     const school = await tx.selectFrom("schoolSettings").select("id").forUpdate().executeTakeFirstOrThrow();
     const before = await financePolicyOf(tx);
+    if (Object.keys(patch).length === 0) return before;
+    const policy = FinancePolicy.parse({ ...before, ...patch });
     await tx.updateTable("schoolSettings").set({ financePolicy: JSON.stringify(policy), updatedAt: ctx.now }).where("id", "=", school.id).execute();
     await audit(ctx, tx, "finance.policy", "school", school.id, { before, after: policy });
     return policy;
@@ -274,11 +300,14 @@ export async function updatePolicy(ctx: Ctx, raw: unknown): Promise<FinancePolic
 
 export async function updateMessageTemplates(ctx: Ctx, raw: unknown): Promise<MessageTemplates> {
   requireWrite(ctx);
-  const templates = must(MessageTemplates, raw, "راجع نص الرسائل");
+  const patch = must(MessageTemplatesPatch, raw, "راجع نص الرسائل");
   return inTransaction(ctx.db, async (tx) => {
     const school = await tx.selectFrom("schoolSettings").select(["id", "messageTemplates"]).forUpdate().executeTakeFirstOrThrow();
+    const before = templatesOf(school.messageTemplates);
+    if (Object.keys(patch).length === 0) return before;
+    const templates = MessageTemplates.parse({ ...before, ...patch });
     await tx.updateTable("schoolSettings").set({ messageTemplates: JSON.stringify(templates), updatedAt: ctx.now }).where("id", "=", school.id).execute();
-    await audit(ctx, tx, "finance.templates", "school", school.id, { before: school.messageTemplates, after: templates });
+    await audit(ctx, tx, "finance.templates", "school", school.id, { before, after: templates });
     return templates;
   });
 }

@@ -1,6 +1,7 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormRootError } from "@/components/ui/form";
@@ -18,7 +19,7 @@ import {
   siblingOrderByLabels,
   withdrawalPolicyLabels,
 } from "@/shared/labels";
-import { normalizeDecimalInput } from "@/shared/money";
+import { changedFields } from "@/shared/patch";
 import { formatPhoneDisplay, normalizePhone } from "@/shared/phone";
 import {
   FinancePolicy,
@@ -89,6 +90,12 @@ function Choice({
   );
 }
 
+/** The Bankak rate is shown, never edited: each payment writes its own (DEC-046). */
+const EditablePolicy = FinancePolicy.omit({ lastBankakRate: true });
+type EditablePolicy = z.infer<typeof EditablePolicy>;
+const editable = (policy: FinancePolicy): EditablePolicy =>
+  EditablePolicy.parse(policy);
+
 /** The school's finance policies (DEC-027): settings, not code. */
 export function PoliciesSection({
   policy,
@@ -102,9 +109,11 @@ export function PoliciesSection({
   const formId = useId();
   const update = useUpdateFinancePolicy();
   const countryCode = useSchoolSettings().data?.defaultCountryCode;
-  const form = useForm<FinancePolicy>({
-    resolver: zodResolver(FinancePolicy),
-    defaultValues: policy,
+  // What the form was opened with: only what differs from it is saved.
+  const [opened, setOpened] = useState(() => editable(policy));
+  const form = useForm<EditablePolicy>({
+    resolver: zodResolver(EditablePolicy),
+    defaultValues: opened,
   });
   const [mode, grantRoles] = useWatch({
     control: form.control,
@@ -121,9 +130,12 @@ export function PoliciesSection({
           id={formId}
           form={form}
           onSubmit={async (v) => {
-            await update.mutateAsync(v);
+            const saved = editable(
+              await update.mutateAsync(changedFields(opened, v)),
+            );
             toast.success("تم حفظ السياسات");
-            form.reset(v);
+            setOpened(saved);
+            form.reset(saved);
           }}
           className="gap-6"
         >
@@ -316,28 +328,20 @@ export function PoliciesSection({
                 </p>
               )}
 
-            <FormField
-              control={form.control}
-              name="lastBankakRate"
-              label="آخر سعر بنكك"
-              hint="كم جنيهاً سودانياً مقابل وحدة واحدة من عملة المدرسة. يُقترح في استلام دفعة بنكك التالية، ويتحدّث بعد كل دفعة."
-              render={({ field, a11y }) => (
-                <Input
-                  {...a11y}
-                  ref={field.ref}
-                  name={field.name}
-                  inputMode="decimal"
-                  dir="ltr"
-                  className="text-end sm:max-w-40"
-                  value={field.value ?? ""}
-                  onChange={(e) => {
-                    const t = normalizeDecimalInput(e.target.value);
-                    field.onChange(t === "" ? null : t);
-                  }}
-                  onBlur={field.onBlur}
-                />
-              )}
-            />
+            <dl className="grid gap-1">
+              <dt className="text-body font-medium">آخر سعر مستعمل لبنكك</dt>
+              <dd className="tabular">
+                {policy.lastBankakRate ? (
+                  <bdi dir="ltr">{policy.lastBankakRate}</bdi>
+                ) : (
+                  "لم تُستلم دفعة بنكك بعد"
+                )}
+              </dd>
+              <dd className="text-small text-muted-foreground">
+                كم جنيهاً سودانياً مقابل وحدة واحدة من عملة المدرسة. للعرض فقط:
+                يتغيّر من نموذج استلام الدفعة، ويُقترح في دفعة بنكك التالية.
+              </dd>
+            </dl>
 
             <FormField
               control={form.control}

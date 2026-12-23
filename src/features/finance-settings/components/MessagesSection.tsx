@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ import {
   stripDirectionMarks,
   type MessageVariable,
 } from "@/shared/messages";
+import { changedFields } from "@/shared/patch";
 import {
   DEFAULT_MESSAGE_TEMPLATES,
   MessageTemplates,
@@ -70,9 +71,11 @@ export function MessagesSection({
   canEdit: boolean;
 }) {
   const save = useUpdateMessageTemplates();
+  // What the form was opened with: only the texts that differ are saved.
+  const [opened, setOpened] = useState(templates);
   const form = useForm<MessageTemplates>({
     resolver: zodResolver(MessageTemplates),
-    values: templates,
+    defaultValues: opened,
   });
   const [receipt, reminder, dueSoon] = useWatch({
     control: form.control,
@@ -99,7 +102,9 @@ export function MessagesSection({
       <Form
         form={form}
         onSubmit={async (v) => {
-          await save.mutateAsync(v);
+          const saved = await save.mutateAsync(changedFields(opened, v));
+          setOpened(saved);
+          form.reset(saved);
           toast.success("حُفظت الرسائل");
         }}
       >

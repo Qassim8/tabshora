@@ -244,11 +244,11 @@
 | `PUT /price-list` | حفظ الأسعار. |
 | `POST /price-list/copy` | نسخ الأسعار. |
 | `POST /fee-items` | إضافة نوع رسوم. |
-| `PUT /fee-items/:id` | تعديل نوع رسوم. |
+| `PUT /fee-items/:id` | تعديل نوع رسوم: الحقول المتغيّرة فقط (`FeeItemPatch`). |
 | `POST /fee-items/:id/archive` | أرشفة نوع رسوم. |
-| `/discount-presets` | الأنماط الثلاثة نفسها للخصومات الجاهزة. |
-| `PUT /finance-policy` | تحقق `FinancePolicy`. |
-| `PUT /message-templates` | تحقق `MessageTemplates`. |
+| `/discount-presets` | الأنماط الثلاثة نفسها للخصومات الجاهزة (`DiscountPresetPatch` عند التعديل). |
+| `PUT /finance-policy` | الحقول المتغيّرة فقط (`FinancePolicyPatch`)، تُدمج مع المحفوظ تحت قفل صفه. `lastBankakRate` مرفوض هنا: يكتبه استلام الدفعة وحده (DEC-046). |
+| `PUT /message-templates` | النصوص المتغيّرة فقط (`MessageTemplatesPatch`). |
 
 **قراءة «آخر سعر بنكك»:** `GET /finance-settings` لمن يملك `fees:view` أيضاً، كما في الـmock.
 

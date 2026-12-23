@@ -46,14 +46,15 @@ import type {
   Charge,
   ChargeAdjustment,
   CopyPriceListInput,
-  CreateFeeItemInput,
+  FeeItemPatch,
   DiscountPreset,
-  DiscountPresetInput,
+  DiscountPresetPatch,
   FamilyDetail,
   FamilyFilter,
   FamilyListItem,
   FeeItem,
   FinancePolicy,
+  FinancePolicyPatch,
   RegisterFamilyInput,
   RegisterFamilyResult,
   FamilyFeesDraft,
@@ -121,6 +122,7 @@ import type {
   Paginated,
   IsoDateTime,
   MessageTemplates,
+  MessageTemplatesPatch,
   MonthCollection,
   Payment,
   PaymentDraft,
@@ -749,16 +751,21 @@ export interface FinanceSettingsRepository {
   getPriceList(academicYearId: Id, branchId: Id): Promise<PriceListEntry[]>;
   savePriceList(input: SavePriceListInput): Promise<PriceListEntry[]>;
   copyPriceList(input: CopyPriceListInput): Promise<{ copied: number }>;
-  saveFeeItem(id: Id | null, input: CreateFeeItemInput): Promise<FeeItem>;
+  /** Editing (`id`) takes only the changed fields; adding takes them all. */
+  saveFeeItem(id: Id | null, input: FeeItemPatch): Promise<FeeItem>;
   archiveFeeItem(id: Id): Promise<FeeItem>;
+  /** Editing (`id`) takes only the changed fields; adding takes them all. */
   saveDiscountPreset(
     id: Id | null,
-    input: DiscountPresetInput,
+    input: DiscountPresetPatch,
   ): Promise<DiscountPreset>;
   archiveDiscountPreset(id: Id): Promise<DiscountPreset>;
-  updatePolicy(policy: FinancePolicy): Promise<FinancePolicy>;
-  /** The WhatsApp texts (receipt, reminder). */
-  updateMessageTemplates(input: MessageTemplates): Promise<MessageTemplates>;
+  /** The changed policies only; the Bankak rate is not one of them. */
+  updatePolicy(patch: FinancePolicyPatch): Promise<FinancePolicy>;
+  /** The changed WhatsApp texts (receipt, reminder, dueSoon). */
+  updateMessageTemplates(
+    patch: MessageTemplatesPatch,
+  ): Promise<MessageTemplates>;
 }
 
 /* ---------- cash & expenses ---------- */

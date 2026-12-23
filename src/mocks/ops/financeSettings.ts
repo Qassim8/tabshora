@@ -9,8 +9,12 @@ import {
   CopyPriceListInput,
   CreateFeeItemInput,
   DiscountPresetInput,
+  DiscountPresetPatch,
+  FeeItemPatch,
   FinancePolicy,
+  FinancePolicyPatch,
   MessageTemplates,
+  MessageTemplatesPatch,
   SavePriceListInput,
   type DiscountPreset,
   type FeeItem,
@@ -19,6 +23,7 @@ import {
   type PriceListEntry,
 } from "@/shared/schemas";
 import { conflict, notFound, validation } from "@/shared/errors";
+import { mergePatch } from "@/shared/patch";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
 import { branchCurrency } from "./queries";
@@ -29,12 +34,19 @@ import { payerGuardianId, setStudentFees } from "./family";
 export function saveFeeItem(
   ctx: OpContext,
   id: Id | null,
-  raw: CreateFeeItemInput,
+  raw: FeeItemPatch,
 ): FeeItem {
-  const parsed = CreateFeeItemInput.safeParse(raw);
+  const { db } = ctx;
+  const current = id ? db.feeItems.find((f) => f.id === id) : undefined;
+  if (id && !current) throw notFound("نوع الرسوم");
+  const parsed = mergePatch(
+    CreateFeeItemInput,
+    FeeItemPatch,
+    current && { name: current.name, kind: current.kind },
+    raw,
+  );
   if (!parsed.success)
     throw validation("راجع بيانات نوع الرسوم", parsed.error.issues);
-  const { db } = ctx;
   const name = parsed.data.name.trim();
   if (
     db.feeItems.some(
@@ -42,9 +54,8 @@ export function saveFeeItem(
     )
   )
     throw conflict("يوجد نوع رسوم بالاسم نفسه");
-  if (id) {
-    const row = db.feeItems.find((f) => f.id === id);
-    if (!row) throw notFound("نوع الرسوم");
+  if (current) {
+    const row = current;
     const before = { ...row };
     row.name = name;
     row.kind = parsed.data.kind;
@@ -340,22 +351,35 @@ export function applyPriceList(
 export function saveDiscountPreset(
   ctx: OpContext,
   id: Id | null,
-  raw: DiscountPresetInput,
+  raw: DiscountPresetPatch,
 ): DiscountPreset {
-  const parsed = DiscountPresetInput.safeParse(raw);
+  const { db } = ctx;
+  const current = id ? db.discountPresets.find((p) => p.id === id) : undefined;
+  if (id && !current) throw notFound("الخصم الجاهز");
+  const parsed = mergePatch(
+    DiscountPresetInput,
+    DiscountPresetPatch,
+    current && {
+      name: current.name,
+      kind: current.kind,
+      type: current.type,
+      value: current.value,
+      currency: current.currency,
+      siblingOrderAtLeast: current.siblingOrderAtLeast,
+    },
+    raw,
+  );
   if (!parsed.success)
     throw validation("بيانات الخصم غير صالحة", parsed.error.issues);
   const input = parsed.data;
   if (input.type === "amount" && input.currency === null)
     throw validation("حدّد عملة الخصم بالمبلغ");
-  const { db } = ctx;
   const data = {
     ...input,
     currency: input.type === "percent" ? null : input.currency,
   };
-  if (id) {
-    const row = db.discountPresets.find((p) => p.id === id);
-    if (!row) throw notFound("الخصم الجاهز");
+  if (current) {
+    const row = current;
     const before = { ...row };
     Object.assign(row, data, { updatedAt: ctx.now });
     writeAudit(ctx, {
@@ -407,17 +431,19 @@ export function archiveDiscountPreset(ctx: OpContext, id: Id): DiscountPreset {
 
 export function updateFinancePolicy(
   ctx: OpContext,
-  raw: FinancePolicy,
+  raw: FinancePolicyPatch,
 ): FinancePolicy {
-  const parsed = FinancePolicy.safeParse(raw);
+  const parsed = FinancePolicyPatch.safeParse(raw);
   if (!parsed.success)
     throw validation("السياسات غير صالحة", parsed.error.issues);
   const { db } = ctx;
   const keys = new Set(db.roles.map((r) => r.key));
-  if (parsed.data.discountGrantRoles.some((k) => !keys.has(k)))
+  if (parsed.data.discountGrantRoles?.some((k) => !keys.has(k)))
     throw validation("دور غير معروف في صلاحية منح الخصومات");
   const before = structuredClone(db.school.financePolicy);
-  db.school.financePolicy = parsed.data;
+  if (Object.keys(parsed.data).length === 0) return before;
+  const after = FinancePolicy.parse({ ...before, ...parsed.data });
+  db.school.financePolicy = after;
   db.school.updatedAt = ctx.now;
   writeAudit(ctx, {
     action: "finance.policy",
@@ -425,22 +451,24 @@ export function updateFinancePolicy(
     entityId: db.school.id,
     branchId: null,
     before,
-    after: parsed.data,
+    after,
   });
-  return parsed.data;
+  return after;
 }
 
 /** The WhatsApp texts (receipt, reminder): owner, with an audit entry. */
 export function updateMessageTemplates(
   ctx: OpContext,
-  raw: MessageTemplates,
+  raw: MessageTemplatesPatch,
 ): MessageTemplates {
-  const parsed = MessageTemplates.safeParse(raw);
+  const parsed = MessageTemplatesPatch.safeParse(raw);
   if (!parsed.success)
     throw validation("راجع نص الرسائل", parsed.error.issues);
   const { db } = ctx;
   const before = structuredClone(db.school.messageTemplates);
-  db.school.messageTemplates = parsed.data;
+  if (Object.keys(parsed.data).length === 0) return before;
+  const after = MessageTemplates.parse({ ...before, ...parsed.data });
+  db.school.messageTemplates = after;
   db.school.updatedAt = ctx.now;
   writeAudit(ctx, {
     action: "finance.templates",
@@ -448,7 +476,7 @@ export function updateMessageTemplates(
     entityId: db.school.id,
     branchId: null,
     before,
-    after: parsed.data,
+    after,
   });
-  return parsed.data;
+  return after;
 }

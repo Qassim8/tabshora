@@ -74,8 +74,9 @@ export const FinancePolicy = z.object({
       "اكتب الرقم كاملاً مع رمز الدولة، مثل 0501234567",
     ),
   /**
-   * «آخر سعر بنكك»: pounds for one unit of the school's currency, as of the
-   * last Bankak payment; offered again on the next one (DEC-032).
+   * «آخر سعر مستعمل»: pounds for one unit of the school's currency, as of the
+   * last Bankak payment; offered again on the next one (DEC-034). Only a
+   * payment writes it, never the settings form (DEC-046).
    */
   lastBankakRate: z
     .string()
@@ -83,6 +84,16 @@ export const FinancePolicy = z.object({
     .nullable(),
 });
 export type FinancePolicy = z.infer<typeof FinancePolicy>;
+
+/**
+ * What the settings form saves (DEC-046): the fields that changed and nothing
+ * else, so an old copy of the form never undoes someone else's change. The
+ * Bankak rate is not among them; sending it is refused.
+ */
+export const FinancePolicyPatch = FinancePolicy.omit({ lastBankakRate: true })
+  .partial()
+  .strict();
+export type FinancePolicyPatch = z.infer<typeof FinancePolicyPatch>;
 
 export const DEFAULT_FINANCE_POLICY: FinancePolicy = {
   withdrawalPolicy: "keep_full",
@@ -112,6 +123,10 @@ export const MessageTemplates = z.object({
   dueSoon: z.string().trim().min(10, "اكتب نص الرسالة").max(600),
 });
 export type MessageTemplates = z.infer<typeof MessageTemplates>;
+
+/** The texts that changed (DEC-046). */
+export const MessageTemplatesPatch = MessageTemplates.partial().strict();
+export type MessageTemplatesPatch = z.infer<typeof MessageTemplatesPatch>;
 
 /** Short «العنوان: القيمة» lines: WhatsApp has no tables (DEC-043). */
 export const DEFAULT_MESSAGE_TEMPLATES: MessageTemplates = {

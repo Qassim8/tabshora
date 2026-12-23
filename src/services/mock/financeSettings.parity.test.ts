@@ -116,28 +116,73 @@ describe.each(parityTargets)("finance settings (%s)", (_kind, make) => {
 
   it("saves the policy and the message texts", async () => {
     const { policy, templates } = await settings().get();
-    await expectCode(
-      settings().updatePolicy({ ...policy, discountGrantRoles: ["nobody" as never] }),
-      "validation",
-    );
-    const next = await settings().updatePolicy({ ...policy, siblingOrderBy: "age" });
-    expect(next.siblingOrderBy).toBe("age");
-    expect((await settings().get()).policy.siblingOrderBy).toBe("age");
+    await expectCode(settings().updatePolicy({ discountGrantRoles: ["nobody"] }), "validation");
+    const next = await settings().updatePolicy({ siblingOrderBy: "age" });
+    expect(next).toEqual({ ...policy, siblingOrderBy: "age" });
+    expect((await settings().get()).policy).toEqual(next);
     const texts = { ...templates, reminder: `${templates.reminder} شكراً` };
-    await settings().updateMessageTemplates(texts);
+    expect(await settings().updateMessageTemplates({ reminder: texts.reminder })).toEqual(texts);
     expect((await settings().get()).templates).toEqual(texts);
     expect(await audits("finance.policy")).toBe(1);
     expect(await audits("finance.templates")).toBe(1);
   });
 
+  it("saves only what changed: two copies of a form do not undo each other (DEC-046)", async () => {
+    const opened = await settings().get();
+    // Someone else saves after the form was opened, then the form is saved.
+    await settings().updatePolicy({ allowOpeningBalance: !opened.policy.allowOpeningBalance });
+    await settings().updatePolicy({ siblingOrderBy: "age" });
+    expect((await settings().get()).policy).toEqual({
+      ...opened.policy,
+      allowOpeningBalance: !opened.policy.allowOpeningBalance,
+      siblingOrderBy: "age",
+    });
+    await settings().updateMessageTemplates({ receipt: "تم استلام {المبلغ} من {الاسم}" });
+    await settings().updateMessageTemplates({ dueSoon: "موعد دفعتك قريب يا {الاسم}" });
+    expect((await settings().get()).templates).toEqual({
+      ...opened.templates,
+      receipt: "تم استلام {المبلغ} من {الاسم}",
+      dueSoon: "موعد دفعتك قريب يا {الاسم}",
+    });
+
+    const fee = await settings().saveFeeItem(null, { name: "رسوم المعمل", kind: "other" });
+    await settings().saveFeeItem(fee.id, { kind: "books" });
+    expect(await settings().saveFeeItem(fee.id, { name: "رسوم المختبر" })).toMatchObject({ name: "رسوم المختبر", kind: "books" });
+
+    const made = await settings().saveDiscountPreset(null, {
+      name: "خصم التفوق", kind: "manual", type: "percent", value: 10, currency: null, siblingOrderAtLeast: null,
+    });
+    await settings().saveDiscountPreset(made.id, { value: 15 });
+    expect(await settings().saveDiscountPreset(made.id, { name: "خصم المتفوقين" })).toMatchObject({
+      name: "خصم المتفوقين", type: "percent", value: 15,
+    });
+    // The result is checked as a whole: 500 is no percent.
+    await expectCode(settings().saveDiscountPreset(made.id, { value: 500 }), "validation");
+    // Adding still needs every field.
+    await expectCode(settings().saveFeeItem(null, { name: "بلا تصنيف" }), "validation");
+    await expectCode(settings().saveDiscountPreset(null, { name: "ناقص" }), "validation");
+  });
+
+  it("the Bankak rate is not the settings' to write (DEC-046)", async () => {
+    await h.arrange.financePolicy({ lastBankakRate: "600" });
+    await expectCode(settings().updatePolicy({ lastBankakRate: "1" } as never), "validation");
+    await settings().updatePolicy({ siblingOrderBy: "age" });
+    expect((await settings().get()).policy.lastBankakRate).toBe("600");
+    // Nothing changed, nothing written.
+    const saved = await audits("finance.policy");
+    await settings().updatePolicy({});
+    await settings().updateMessageTemplates({});
+    expect(await audits("finance.policy")).toBe(saved);
+    expect(await audits("finance.templates")).toBe(0);
+  });
+
   it("only the owner writes", async () => {
     const c = await cell();
-    const { policy } = await settings().get();
     for (const who of ["accountant", "branchManager"] as const) {
       await h.as(who);
       await expectCode(save(c, 1000), "forbidden");
       await expectCode(settings().saveFeeItem(null, { name: "رسوم", kind: "other" }), "forbidden");
-      await expectCode(settings().updatePolicy(policy), "forbidden");
+      await expectCode(settings().updatePolicy({ siblingOrderBy: "age" }), "forbidden");
     }
     expect(await audits("price_list.save")).toBe(0);
     expect(await audits("finance.policy")).toBe(0);

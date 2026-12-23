@@ -95,6 +95,30 @@ describe("finance settings page", () => {
     );
   });
 
+  it("shows the last Bankak rate without a field, and keeps what changed meanwhile (DEC-046)", async () => {
+    const user = userEvent.setup();
+    seed.db.school.financePolicy.lastBankakRate = "600";
+    show("/settings/finance?tab=policies");
+    const label = await screen.findByText("آخر سعر مستعمل لبنكك");
+    expect(label.nextElementSibling).toHaveTextContent("600");
+    expect(screen.queryByRole("textbox", { name: /بنكك/ })).toBeNull();
+    // While the form is open: a payment writes its rate and the owner, on
+    // another device, stops the opening balance.
+    seed.db.school.financePolicy = {
+      ...seed.db.school.financePolicy,
+      lastBankakRate: "612.5",
+      allowOpeningBalance: false,
+    };
+    await user.click(screen.getByRole("radio", { name: /حسب العمر/ }));
+    await user.click(screen.getByRole("button", { name: "حفظ السياسات" }));
+    await waitFor(() => expect(seed.db.school.financePolicy.siblingOrderBy).toBe("age"));
+    expect(seed.db.school.financePolicy).toMatchObject({
+      lastBankakRate: "612.5",
+      allowOpeningBalance: false,
+    });
+    expect(await screen.findByText("612.5")).toBeInTheDocument();
+  });
+
   it("switches the sibling order to age, with a one-line explanation", async () => {
     const user = userEvent.setup();
     show("/settings/finance?tab=policies");
@@ -110,6 +134,23 @@ describe("finance settings page", () => {
     await waitFor(() =>
       expect(seed.db.school.financePolicy.siblingOrderBy).toBe("age"),
     );
+  });
+
+  it("renaming a ready discount keeps a value changed meanwhile (DEC-046)", async () => {
+    const user = userEvent.setup();
+    const preset = seed.db.discountPresets.find((p) => p.type === "percent" && p.archivedAt === null);
+    if (!preset) throw new Error("seed: no percent preset");
+    show("/settings/finance?tab=presets");
+    const item = (await screen.findByText(preset.name)).closest("li");
+    if (!item) throw new Error("no list item");
+    await user.click(within(item).getByRole("button", { name: /تعديل/ }));
+    const name = await screen.findByLabelText(/اسم الخصم/);
+    preset.value = 33;
+    await user.clear(name);
+    await user.type(name, "خصم باسم جديد");
+    await user.click(screen.getByRole("button", { name: "حفظ الخصم" }));
+    await waitFor(() => expect(preset.name).toBe("خصم باسم جديد"));
+    expect(preset.value).toBe(33);
   });
 
   it("lists the ready-made discounts with their suggestion rule", async () => {
@@ -150,6 +191,23 @@ describe("WhatsApp messages", () => {
         "شكراً {الاسم} على دفع المبلغ في الموعد",
       ),
     );
+  });
+
+  it("saves only the message that changed", async () => {
+    const user = userEvent.setup();
+    show("/settings/finance?tab=messages");
+    const field = await screen.findByRole("textbox", { name: "رسالة الإيصال" });
+    seed.db.school.messageTemplates = {
+      ...seed.db.school.messageTemplates,
+      reminder: "نص كتبه غيري أثناء فتح النموذج",
+    };
+    await user.clear(field);
+    await user.type(field, "شكراً على دفع الرسوم");
+    await user.click(screen.getByRole("button", { name: "حفظ الرسائل" }));
+    await waitFor(() =>
+      expect(seed.db.school.messageTemplates.receipt).toBe("شكراً على دفع الرسوم"),
+    );
+    expect(seed.db.school.messageTemplates.reminder).toBe("نص كتبه غيري أثناء فتح النموذج");
   });
 
   it("previews the messages without the direction marks, numbers still left to right", async () => {

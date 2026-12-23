@@ -332,8 +332,7 @@ describe.each(parityTargets)("family account (%s)", (kind, make) => {
     });
 
     it("a user outside discountGrantRoles cannot grant a discount, even through the service", async () => {
-      const { policy } = await svc().financeSettings.get();
-      await svc().financeSettings.updatePolicy({ ...policy, discountGrantRoles: ["owner"] });
+      await svc().financeSettings.updatePolicy({ discountGrantRoles: ["owner"] });
       await as("accountant");
       const family = fam().threeKids;
       const c = await firstCharge(family);

@@ -37,6 +37,9 @@ export const CreateFeeItemInput = FeeItem.omit({
   archivedAt: true,
 });
 export type CreateFeeItemInput = z.infer<typeof CreateFeeItemInput>;
+/** Editing sends the changed fields only (DEC-046). */
+export const FeeItemPatch = CreateFeeItemInput.partial().strict();
+export type FeeItemPatch = z.infer<typeof FeeItemPatch>;
 
 /* ---------- family account (DEC-024) ---------- */
 
@@ -265,14 +268,22 @@ export const DiscountPreset = z.object({
 });
 export type DiscountPreset = z.infer<typeof DiscountPreset>;
 
-export const DiscountPresetInput = DiscountPreset.pick({
+const discountPresetFields = DiscountPreset.pick({
   name: true,
   kind: true,
   type: true,
   value: true,
   currency: true,
   siblingOrderAtLeast: true,
-}).refine(
+});
+/**
+ * Editing sends the changed fields only (DEC-046); the result is checked as a
+ * whole `DiscountPresetInput`.
+ */
+export const DiscountPresetPatch = discountPresetFields.partial().strict();
+export type DiscountPresetPatch = z.infer<typeof DiscountPresetPatch>;
+
+export const DiscountPresetInput = discountPresetFields.refine(
   (v) => (v.type === "percent" ? v.value <= 100 : Number.isInteger(v.value)),
   {
     path: ["value"],
