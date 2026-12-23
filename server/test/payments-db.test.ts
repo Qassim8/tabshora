@@ -47,6 +47,15 @@ async function receipt(over: Over = {}): Promise<string> {
 }
 const line = (paymentId: string, method = "cash", reference: string | null = null) =>
   t.owner.query("insert into payment_lines (payment_id, method, currency, amount_minor, reference, created_by) values ($1,$2,'SAR',5000,$3,$4) returning id", [paymentId, method, reference, USER]);
+/** A draft becomes the receipt `receipt()` writes at once; its lines are fixed from here. */
+const approve = (id: string) => {
+  seq += 1;
+  return t.owner.query(
+    `update payments set status = 'approved', number = $2, sequence_no = $3, verification_token_hash = $4, verification_key_version = 1,
+       receipt = '{"amountMinor": 5000}', approved_by = $5, approved_at = now() where id = $1`,
+    [id, `RCPT-MN-2627-${String(seq).padStart(6, "0")}`, seq, crypto.randomBytes(32), USER],
+  );
+};
 const movement = (paymentId: string, on: string, method = "cash") =>
   t.owner.query(
     "insert into cash_movements (cashbox_id, branch_id, direction, kind, method, amount_minor, currency, source_type, source_id, occurred_on, created_by) values ($1,$2,'in','payment',$3,5000,'SAR','payment',$4,$5,$6) returning id",
@@ -99,8 +108,9 @@ describe("a saved receipt in the database", () => {
   });
 
   it("money rows are never edited, deleted or truncated", async () => {
-    const id = await receipt();
+    const id = await receipt({ status: "draft" });
     await line(id);
+    await approve(id);
     await movement(id, "2026-12-01");
     for (const table of ["payment_lines", "payment_allocations", "payment_refunds", "cash_movements"]) {
       await expect(t.app.query(`update ${table} set amount_minor = 1`), table).rejects.toThrow(/permission denied/);
@@ -115,6 +125,18 @@ describe("a saved receipt in the database", () => {
     await expect(t.owner.query("delete from payments where id = $1", [id])).rejects.toMatchObject({ hint: "tabshora:immutable" });
     for (const table of ["payments", "payment_lines", "payment_allocations", "payment_refunds", "cash_movements", "cash_day_closings", "receipt_counters"])
       await expect(t.owner.query(`truncate ${table} cascade`), table).rejects.toMatchObject({ code: "P0001" });
+  });
+
+  it("takes no line after it is approved, cancelled or refunded: its amount is fixed", async () => {
+    const id = await receipt({ status: "draft" });
+    await line(id);
+    await approve(id);
+    await expect(line(id)).rejects.toMatchObject({ hint: "tabshora:immutable" });
+    const refunded = await receipt();
+    await t.app.query("update payments set status='refunded' where id=$1", [refunded]);
+    await expect(line(refunded)).rejects.toMatchObject({ hint: "tabshora:immutable" });
+    await cancel(t.app, id);
+    await expect(line(id)).rejects.toMatchObject({ hint: "tabshora:immutable" });
   });
 
   it("numbers never repeat, in the text or behind it", async () => {
@@ -143,7 +165,7 @@ describe("the Bankak operation number in the database", () => {
   });
 
   it("is the one on the line, with the pounds and the rate beside it", async () => {
-    const id = await receipt({ bankak: "FT200" });
+    const id = await receipt({ status: "draft", bankak: "FT200" });
     const bankak = (reference: string, pounds: number | null) =>
       t.owner.query(
         "insert into payment_lines (payment_id, method, currency, amount_minor, reference, foreign_currency, foreign_amount_minor, foreign_rate, created_by) values ($1,'bankak_sdg','SAR',5000,$2,$3,$4,$5,$6)",

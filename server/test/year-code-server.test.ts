@@ -39,10 +39,7 @@ describe("a year's code while a receipt is approved (server)", () => {
     return { family, box: h.seed.db.cashboxes.find((b) => b.branchId === charge.branchId && b.currency === charge.currency)! };
   };
 
-  it("a draft approved while the year's dates change is numbered with the new code", async () => {
-    const year = await fresh();
-    // The year of today's receipts, with none yet: of two years, the one that started last.
-    await raw().query("update academic_years set start_date = '2026-12-01', end_date = '2027-06-10' where id = $1", [year.id]);
+  const saveDraft = () => {
     const { family, box } = cashbox();
     const input: CreatePaymentInput = {
       idempotencyKey: crypto.randomUUID(), familyAccountId: family, cashboxId: box.id, currency: box.currency,
@@ -50,7 +47,30 @@ describe("a year's code while a receipt is approved (server)", () => {
       lines: [{ method: "cash", currency: box.currency, amountMinor: 1000, reference: null }],
       totalMinor: 1000,
     };
-    const draft = await h.services.finance.createPayment(input);
+    return h.services.finance.createPayment(input);
+  };
+
+  it("a draft approved while its branch takes a new code is numbered with the new one", async () => {
+    const draft = await saveDraft();
+    const holder = await raw().connect();
+    try {
+      await holder.query("begin");
+      await holder.query("select id from branches where id = $1 for update", [draft.branchId]);
+      await holder.query("update branches set code = 'NEWC' where id = $1", [draft.branchId]);
+      const approving = h.services.finance.approvePayment(draft.id, crypto.randomUUID());
+      await blocked();
+      await holder.query("commit");
+      expect((await approving).number).toMatch(/^RCPT-NEWC-/);
+    } finally {
+      holder.release();
+    }
+  });
+
+  it("a draft approved while the year's dates change is numbered with the new code", async () => {
+    const year = await fresh();
+    // The year of today's receipts, with none yet: of two years, the one that started last.
+    await raw().query("update academic_years set start_date = '2026-12-01', end_date = '2027-06-10' where id = $1", [year.id]);
+    const draft = await saveDraft();
 
     const holder = await raw().connect();
     try {

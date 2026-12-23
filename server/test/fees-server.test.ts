@@ -53,15 +53,19 @@ function receipts(h: Parity, raw: Raw) {
       const by = h.seed.users.accountant;
       const at = "2026-12-01T08:00:00Z";
       const { rows } = await raw.query(
-        `insert into payments (number, sequence_no, branch_id, academic_year_id, family_account_id, cashbox_id, status, currency, received_on,
-           idempotency_key, verification_token_hash, verification_key_version, receipt, approved_by, approved_at, created_by, created_at)
-         values ($1, $2, $3, $4, $5, $6, 'approved', $7, '2026-12-01', gen_random_uuid(), $8, 1, '{}', $9, $10, $9, $10) returning id`,
-        [`TEST-${n}`, 900_000 + n, box.branchId, h.seed.scenarios.currentYear, familyId, box.id, currency, Buffer.from(crypto.randomUUID()), by, at],
+        `insert into payments (branch_id, academic_year_id, family_account_id, cashbox_id, status, currency, received_on, idempotency_key, created_by, created_at)
+         values ($1, $2, $3, $4, 'draft', $5, '2026-12-01', gen_random_uuid(), $6, $7) returning id`,
+        [box.branchId, h.seed.scenarios.currentYear, familyId, box.id, currency, by, at],
       );
       const id = rows[0]!.id;
       await raw.query("insert into payment_lines (payment_id, method, currency, amount_minor, created_by) values ($1, 'cash', $2, $3, $4)", [
         id, currency, put.reduce((s, p) => s + p.amountMinor, 0), by,
       ]);
+      await raw.query(
+        `update payments set status = 'approved', number = $2, sequence_no = $3, verification_token_hash = $4, verification_key_version = 1,
+           receipt = '{}', approved_by = $5, approved_at = $6 where id = $1`,
+        [id, `TEST-${n}`, 900_000 + n, Buffer.from(crypto.randomUUID()), by, at],
+      );
       for (const p of put)
         await raw.query("insert into payment_allocations (payment_id, charge_id, amount_minor, created_by, created_at) values ($1, $2, $3, $4, $5)", [
           id, p.chargeId, p.amountMinor, by, at,
