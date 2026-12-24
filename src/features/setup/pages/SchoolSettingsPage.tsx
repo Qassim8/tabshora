@@ -249,7 +249,7 @@ function SchoolForm({ school }: { school: SchoolSettings }) {
               control={form.control}
               name="timezone"
               label="المنطقة الزمنية"
-              hint="منها يُحسب «اليوم» في الاستحقاق والإقفال."
+              hint="منها يُحسب «اليوم» في الاستحقاق والتقارير."
               render={({ field, a11y }) => (
                 <Select
                   value={field.value}

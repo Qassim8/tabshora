@@ -86,7 +86,7 @@
    - **قائمة:** `accessFilter(...)` يتحوّل إلى شرط SQL ثابت `(… all OR branch_id = ANY($branchIds) OR section_id = ANY($sectionIds))`، فلا تُجلب صفوف ثم تُرشَّح في الذاكرة.
    - **الإجراءات المركّبة كما في الـmock:**
      - `payments:backdate` حين يكون التاريخ قبل «اليوم» بمنطقة الفرع؛
-     - `payments:cancel_closed` حين يكون يوم الإيصال مقفلاً؛
+     - `payments:cancel_closed` حين يكون الإيصال من يوم سابق؛
      - `expenses:update` لمصروفاتك ويومها مفتوح، وإلا `expenses:cancel`؛
      - مانح الخصم من `financePolicy.discountGrantRoles`.
 3. **الوحدات:** `requireModule(key)` قبل الصلاحية، فيعيد `module_disabled`.

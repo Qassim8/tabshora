@@ -6,12 +6,13 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { AppError } from "@/shared/errors";
-import { Id, IsoDate } from "@/shared/schemas";
+import { CanteenReportStep, Id, IsoDate } from "@/shared/schemas";
 import type { Db } from "../db";
 import { requireModule } from "../services/access";
 import {
   cancelPurchase,
   cancelRevenue,
+  canteenReport,
   canteenSummary,
   canteenWeek,
   createPurchase,
@@ -44,6 +45,11 @@ export function registerCanteenRoutes(app: FastifyInstance, { db, clock }: { db:
     "/api/v1/canteen/summary",
     { config: branchScoped, schema: { querystring: BranchQuery.extend({ from: IsoDate, to: IsoDate }) } },
     async (req) => canteenSummary(ctxOf(req), req.query),
+  );
+  api.get(
+    "/api/v1/canteen/report",
+    { config: branchScoped, schema: { querystring: BranchQuery.extend({ from: IsoDate, to: IsoDate, step: CanteenReportStep }) } },
+    async (req) => canteenReport(ctxOf(req), req.query),
   );
   api.post("/api/v1/canteen/revenues", async (req, reply) =>
     reply.code(201).send(await createRevenue(ctxOf(req), keyOf(req), req.body)),

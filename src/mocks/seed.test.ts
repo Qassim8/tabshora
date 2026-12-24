@@ -46,7 +46,6 @@ const tables: { [K in keyof MockDb]?: z.ZodType } = {
   expenses: S.Expense,
   canteenRevenues: S.CanteenRevenue,
   canteenPurchases: S.CanteenPurchase,
-  cashDayClosings: S.CashDayClosing,
   attendanceSessions: S.AttendanceSession,
   attendanceRecords: S.AttendanceRecord,
   transportRoutes: S.TransportRoute,

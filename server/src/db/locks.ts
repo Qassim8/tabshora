@@ -14,7 +14,7 @@ export type LockPlan = {
   cashboxes?: readonly string[];
   /**
    * `share` for writing into the ledger: receipts of one cashbox do not wait on
-   * each other, only on closing its day, which takes the row for itself.
+   * each other, only on a change of the cashbox itself.
    */
   cashboxMode?: "update" | "share";
   receiptCounters?: readonly CounterKey[];

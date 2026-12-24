@@ -2,7 +2,7 @@
 import {
   CANTEEN_CANCELLED,
   CANTEEN_DAY_TAKEN,
-  CANTEEN_FUTURE,
+  canteenDateProblem,
 } from "@/shared/canteen";
 import { conflict, notFound, validation } from "@/shared/errors";
 import {
@@ -21,8 +21,9 @@ import { writeAudit } from "./audit";
 import { parse } from "./cash";
 import { branchCurrency } from "./queries";
 
-const notAfterToday = (ctx: OpContext, date: IsoDate) => {
-  if (date > ctx.today) throw validation(CANTEEN_FUTURE);
+const checkDate = (ctx: OpContext, date: IsoDate) => {
+  const why = canteenDateProblem(date, ctx.today);
+  if (why) throw validation(why);
 };
 
 /** The common part of a new row: its branch's currency, recorded, by the actor. */
@@ -113,7 +114,7 @@ export function createCanteenRevenue(
 ): CanteenRevenue {
   const { branchId, ...input } = parse(CreateCanteenRevenueInput, raw);
   const base = newRow(ctx, branchId);
-  notAfterToday(ctx, input.date);
+  checkDate(ctx, input.date);
   dayIsFree(ctx.db, branchId, input.date);
   const row: CanteenRevenue = {
     ...base,
@@ -132,7 +133,7 @@ export function updateCanteenRevenue(
 ): CanteenRevenue {
   const input = parse(UpdateCanteenRevenueInput, raw);
   if (row.status !== "recorded") throw conflict(CANTEEN_CANCELLED);
-  notAfterToday(ctx, input.date);
+  checkDate(ctx, input.date);
   dayIsFree(ctx.db, row.branchId, input.date, row.id);
   return change(ctx, "canteen_revenue", row, {
     ...input,
@@ -152,7 +153,7 @@ export function createCanteenPurchase(
 ): CanteenPurchase {
   const { branchId, ...input } = parse(CreateCanteenPurchaseInput, raw);
   const base = newRow(ctx, branchId);
-  notAfterToday(ctx, input.date);
+  checkDate(ctx, input.date);
   const row: CanteenPurchase = { ...base, ...input };
   ctx.db.canteenPurchases.push(row);
   audit(ctx, "canteen_purchase", "create", row);
@@ -166,7 +167,7 @@ export function updateCanteenPurchase(
 ): CanteenPurchase {
   const input = parse(UpdateCanteenPurchaseInput, raw);
   if (row.status !== "recorded") throw conflict(CANTEEN_CANCELLED);
-  notAfterToday(ctx, input.date);
+  checkDate(ctx, input.date);
   return change(ctx, "canteen_purchase", row, input);
 }
 

@@ -8,7 +8,8 @@ import { sql, type Selectable, type SqlBool } from "kysely";
 import {
   CANTEEN_CANCELLED,
   CANTEEN_DAY_TAKEN,
-  CANTEEN_FUTURE,
+  canteenDateProblem,
+  canteenReportTotals,
   canteenRights,
   canteenTotals,
   canteenWeekOf,
@@ -22,6 +23,8 @@ import {
   UpdateCanteenPurchaseInput,
   UpdateCanteenRevenueInput,
   type CanteenPurchase,
+  type CanteenReport,
+  type CanteenReportStep,
   type CanteenRevenue,
   type CanteenStatus,
   type CanteenSummary,
@@ -82,7 +85,7 @@ const branchesOf = async (tx: Tx, ctx: Ctx, branchId: Id | null) => {
   return rows.map((b) => ({ id: b.id, currency: b.currency.trim() }));
 };
 
-/** `GET /canteen/week`: Sunday to Saturday. */
+/** `GET /canteen/week`: Saturday to Thursday. */
 export function canteenWeek(ctx: Ctx, q: { branchId: Id | null; date?: IsoDate }): Promise<CanteenWeek> {
   listAccess(ctx.actor, "view", "canteen");
   return snapshot(ctx, async (tx) => {
@@ -154,6 +157,37 @@ export function canteenSummary(ctx: Ctx, q: { branchId: Id | null; from: IsoDate
   });
 }
 
+/** `GET /canteen/report`: a period by day or by month; the rows are few (a branch writes one revenue a day). */
+export function canteenReport(
+  ctx: Ctx,
+  q: { branchId: Id | null; from: IsoDate; to: IsoDate; step: CanteenReportStep },
+): Promise<CanteenReport> {
+  listAccess(ctx.actor, "view", "canteen");
+  const { from, to, step } = q;
+  const why = periodProblem({ kind: "custom", from, to });
+  if (why) throw validation(why);
+  return snapshot(ctx, async (tx) => {
+    const branches = await branchesOf(tx, ctx, q.branchId);
+    const where = sql<SqlBool>`status = 'recorded' and branch_id = any(${branches.map((b) => b.id)}::uuid[])
+      and date between ${from}::date and ${to}::date`;
+    const revenues = (await sql<Selectable<DB["canteenRevenues"]>>`
+      select * from canteen_revenues where ${where} order by date, created_at, id`.execute(tx)).rows.map(revenueOf);
+    const purchases = (await sql<Selectable<DB["canteenPurchases"]>>`
+      select * from canteen_purchases where ${where} order by date, created_at, id`.execute(tx)).rows.map(purchaseOf);
+    return {
+      from,
+      to,
+      today: await todayFor(tx, ctx.now, q.branchId),
+      step,
+      totals: canteenReportTotals({ step, currencies: branches.map((b) => b.currency), revenues, purchases }),
+      purchases:
+        step === "month"
+          ? []
+          : purchases.map(({ id, branchId, date, currency, amountMinor, description }) => ({ id, branchId, date, currency, amountMinor, description })),
+    };
+  });
+}
+
 /* ---------- inside a write ---------- */
 
 type Kind = "canteen_revenue" | "canteen_purchase";
@@ -186,8 +220,9 @@ async function write<T>(ctx: Ctx, key: string, route: string, body: unknown, sta
   return out.body as T;
 }
 
-async function notAfterToday(tx: Tx, ctx: Ctx, branchId: Id, date: IsoDate): Promise<void> {
-  if (date > (await todayFor(tx, ctx.now, branchId))) throw validation(CANTEEN_FUTURE);
+async function checkDate(tx: Tx, ctx: Ctx, branchId: Id, date: IsoDate): Promise<void> {
+  const why = canteenDateProblem(date, await todayFor(tx, ctx.now, branchId));
+  if (why) throw validation(why);
 }
 
 /** The columns every new row starts with, on a branch still in use. */
@@ -241,7 +276,7 @@ export async function createRevenue(ctx: Ctx, key: string, raw: unknown): Promis
   onBranch(ctx, "create", "canteen", input.branchId, "الفرع");
   return write(ctx, key, "POST /canteen/revenues", input, 201, async (tx) => {
     const base = await newRow(tx, ctx, input.branchId);
-    await notAfterToday(tx, ctx, input.branchId, input.date);
+    await checkDate(tx, ctx, input.branchId, input.date);
     await dayIsFree(tx, input.branchId, input.date);
     const row = revenueOf(
       await tx.insertInto("canteenRevenues")
@@ -259,7 +294,7 @@ export async function updateRevenue(ctx: Ctx, key: string, id: Id, raw: unknown)
   await reach(ctx, "canteenRevenues", id, "update", REVENUE);
   return write(ctx, key, "PUT /canteen/revenues/:id", { id, ...input }, 200, async (tx) => {
     const before = await lockRevenue(tx, id);
-    await notAfterToday(tx, ctx, before.branchId, input.date);
+    await checkDate(tx, ctx, before.branchId, input.date);
     await dayIsFree(tx, before.branchId, input.date, id);
     const row = revenueOf(
       await tx.updateTable("canteenRevenues")
@@ -293,7 +328,7 @@ export async function createPurchase(ctx: Ctx, key: string, raw: unknown): Promi
   onBranch(ctx, "create", "canteen", input.branchId, "الفرع");
   return write(ctx, key, "POST /canteen/purchases", input, 201, async (tx) => {
     const base = await newRow(tx, ctx, input.branchId);
-    await notAfterToday(tx, ctx, input.branchId, input.date);
+    await checkDate(tx, ctx, input.branchId, input.date);
     const row = purchaseOf(
       await tx.insertInto("canteenPurchases")
         .values({ ...base, date: input.date, amountMinor: input.amountMinor, description: input.description })
@@ -310,7 +345,7 @@ export async function updatePurchase(ctx: Ctx, key: string, id: Id, raw: unknown
   await reach(ctx, "canteenPurchases", id, "update", PURCHASE);
   return write(ctx, key, "PUT /canteen/purchases/:id", { id, ...input }, 200, async (tx) => {
     const before = await lockPurchase(tx, id);
-    await notAfterToday(tx, ctx, before.branchId, input.date);
+    await checkDate(tx, ctx, before.branchId, input.date);
     const row = purchaseOf(
       await tx.updateTable("canteenPurchases")
         .set({ date: input.date, amountMinor: input.amountMinor, description: input.description, updatedAt: ctx.now })

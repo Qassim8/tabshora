@@ -227,34 +227,3 @@ export function sampleReceipt(schoolName: string, currency: CurrencyCode) {
     payment: { number: "RCPT-RYD-2627-000123", receivedOn: "2026-12-04", currency },
   };
 }
-
-/**
- * The cash day statement sent to the management (DEC-030). An internal
- * report, not a parent message: fixed wording, no template.
- */
-export function closingMessage(c: {
-  schoolName: string;
-  branchName: string;
-  date: IsoDate;
-  currency: CurrencyCode;
-  expectedMinor: number;
-  countedMinor: number;
-  differenceMinor: number;
-  handedOverMinor: number;
-  carriedMinor: number;
-}): string {
-  const m = (v: number) => plainMoney(v, c.currency);
-  const diff =
-    c.differenceMinor === 0
-      ? "بلا فرق"
-      : `${c.differenceMinor < 0 ? "عجز" : "زيادة"} ${m(Math.abs(c.differenceMinor))}`;
-  return [
-    `بيان إقفال الصندوق — ${c.branchName}، ${c.schoolName}`,
-    `اليوم: ${formatDateAr(c.date)}`,
-    `المتوقع: ${m(c.expectedMinor)}`,
-    `المعدود: ${m(c.countedMinor)} (${diff})`,
-    `المُسلَّم للإدارة: ${m(c.handedOverMinor)}`,
-    `المرحَّل لليوم التالي: ${m(c.carriedMinor)}`,
-    "البيان مرفق بصيغة PDF.",
-  ].join("\n");
-}

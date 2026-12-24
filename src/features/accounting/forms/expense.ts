@@ -6,9 +6,8 @@ import {
   type Expense,
 } from "@/shared/schemas";
 
-/** «نقداً من الصندوق» / «تحويل أو بنك»: only cash leaves the drawer. */
 export const expenseMethodLabels: Record<ExpenseMethod, string> = {
-  cash: "نقداً من الصندوق",
+  cash: "نقداً",
   bank_transfer: "تحويل أو بنك",
 };
 
@@ -68,9 +67,9 @@ export const expenseValuesOf = (e: Expense): ExpenseValues => ({
 
 export const toExpenseInput = (
   v: ExpenseValues,
-  cashboxId: string,
+  branchId: string,
 ): CreateExpenseInput => ({
-  cashboxId,
+  branchId,
   categoryId: v.categoryId,
   amountMinor: v.amountMinor ?? 0,
   description: v.description.trim(),

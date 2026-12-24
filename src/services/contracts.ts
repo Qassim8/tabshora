@@ -8,6 +8,8 @@ import type {
   CancelCanteenInput,
   CanteenPurchase,
   CanteenRevenue,
+  CanteenReport,
+  CanteenReportStep,
   CanteenSummary,
   CanteenWeek,
   CreateCanteenPurchaseInput,
@@ -51,10 +53,6 @@ import type {
   CancelChargeInput,
   CancelDiscountInput,
   CancelPaymentInput,
-  CashboxWithBalance,
-  CashDayClosingItem,
-  CashDayView,
-  CashOverviewItem,
   ExpenseCategoryList,
   ChangePayerInput,
   Charge,
@@ -82,14 +80,10 @@ import type {
   SaveScheduleInput,
   StudentFeesDraft,
   StudentFeesInput,
-  CashMovement,
   CancelExpenseInput,
-  CashDayClosing,
-  CloseCashDayInput,
   CreateExpenseInput,
   ExpenseCategory,
   ExpenseCategoryInput,
-  ReopenCashDayInput,
   UpdateExpenseInput,
   CreatePaymentInput,
   Currency,
@@ -790,11 +784,6 @@ export interface FinanceSettingsRepository {
 
 /* ---------- cash & expenses ---------- */
 
-export type MovementListParams = ListParams & {
-  cashboxId: Id;
-  from?: IsoDate;
-  to?: IsoDate;
-};
 export type ExpenseListParams = ListParams &
   BranchFilter & { categoryId?: Id; from?: IsoDate; to?: IsoDate };
 
@@ -807,20 +796,13 @@ export type JournalListParams = ListParams &
     to?: IsoDate;
   };
 
-export type ClosingListParams = ListParams & { cashboxId: Id };
-
-/**
- * The cash drawer of a branch (DEC-030): expenses, the day's expected cash
- * and its closing. Expected cash is never stored; a closing freezes it.
- */
+/** Expenses and the books (DEC-030, DEC-048): all of it read from the ledger. */
 export interface CashRepository {
-  listCashboxes(filter: BranchFilter): Promise<CashboxWithBalance[]>;
-  listMovements(params: MovementListParams): Promise<Paginated<CashMovement>>;
   /** With what the caller may do to each now, and the total of the filter. */
   listExpenses(params: ExpenseListParams): Promise<ExpenseListResult>;
   /**
    * «القيود اليومية» (DEC-048): the ledger in debit and credit, newest first.
-   * What an edited expense replaced is left out, as in the cash day.
+   * What an edited expense replaced is left out.
    * `oversight:view` (owner, accountant).
    */
   journal(params: JournalListParams): Promise<JournalPage>;
@@ -828,42 +810,39 @@ export interface CashRepository {
   accountingOverview(
     params: BranchFilter & { from: IsoDate; to: IsoDate },
   ): Promise<AccountingOverview>;
-  /** Each visible cashbox today and the days left to close (home card). */
-  overview(filter: BranchFilter): Promise<CashOverviewItem[]>;
-  /** One day of one cashbox: figures, lines, closing and what may be done. */
-  getDay(params: { cashboxId: Id; date?: IsoDate }): Promise<CashDayView>;
-  /** Closed days, newest first; reopened rows included (the reopen log). */
-  listClosings(
-    params: ClosingListParams,
-  ): Promise<Paginated<CashDayClosingItem>>;
   listExpenseCategories(): Promise<ExpenseCategoryList>;
   createExpenseCategory(input: ExpenseCategoryInput): Promise<ExpenseCategory>;
   setExpenseCategoryActive(id: Id, active: boolean): Promise<ExpenseCategory>;
   /** Only a category no expense used; a used one is switched off. */
   deleteExpenseCategory(id: Id): Promise<void>;
   createExpense(input: CreateExpenseInput, key: IdempotencyKey): Promise<Expense>;
-  /** While the expense's day is open; by who recorded it (or the accountant). */
+  /** On its own day by who recorded it; any day by the accountant or the owner. */
   updateExpense(id: Id, input: UpdateExpenseInput, key: IdempotencyKey): Promise<Expense>;
-  /** Before closing: who recorded it; after: the accountant, on today. */
+  /** The same people; what is given back is written today. */
   cancelExpense(id: Id, input: CancelExpenseInput, key: IdempotencyKey): Promise<Expense>;
-  closeDay(input: CloseCashDayInput, key: IdempotencyKey): Promise<CashDayClosing>;
-  /** The last closed day only, with a reason. */
-  reopenDay(closingId: Id, input: ReopenCashDayInput, key: IdempotencyKey): Promise<CashDayClosing>;
 }
 
 /* ---------- canteen ---------- */
+
+export type CanteenReportParams = BranchFilter & {
+  from: IsoDate;
+  to: IsoDate;
+  step: CanteenReportStep;
+};
 
 /**
  * «المقصف» (DEC-049): its own account of daily revenue (paper and coins) and
  * purchases. Nothing here reaches the cashbox, the reports or the journal.
  */
 export interface CanteenRepository {
-  /** The week (Sunday to Saturday) of `date`, or of today. `canteen:view`. */
+  /** The week (Saturday to Thursday) of `date`, or of today. `canteen:view`. */
   week(params: BranchFilter & { date?: IsoDate }): Promise<CanteenWeek>;
   /** What a period comes to, per currency (the accounting overview). */
   summary(
     params: BranchFilter & { from: IsoDate; to: IsoDate },
   ): Promise<CanteenSummary>;
+  /** «تقرير المقصف»: a period by day or by month. `canteen:view`. */
+  report(params: CanteenReportParams): Promise<CanteenReport>;
   /** One per branch and day; a second one for the day is refused. */
   createRevenue(input: CreateCanteenRevenueInput, key: IdempotencyKey): Promise<CanteenRevenue>;
   updateRevenue(id: Id, input: UpdateCanteenRevenueInput, key: IdempotencyKey): Promise<CanteenRevenue>;

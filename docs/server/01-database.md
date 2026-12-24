@@ -107,7 +107,7 @@
 | `expense_categories` | `ExpenseCategory` | اسم فريد بلا حساسية حالة. |
 | `expenses` | `Expense` | `method CHECK (cash, bank_transfer)`؛ قيد شكل للإلغاء (`cancelled_on` إلزامي). |
 | `cash_movements` | `CashMovement` | `direction`، `kind`، **`method` في كل صف (DEC-030)**، `occurred_on`؛ قيد: العكس وحده يحمل `reverses_movement_id`. تُلحق فقط. |
-| `cash_day_closings` | `CashDayClosing` | قيد حسابي: `difference = counted − expected` و`carried = counted − handed_over`؛ الفرق يشترط ملاحظة؛ صف حي واحد لكل (صندوق، تاريخ) بفهرس جزئي `WHERE reopened_at IS NULL`. |
+| `cash_day_closings` | — | إقفالات ما قبل DEC-050: سجل لا يقرؤه الخادم ولا يضيف إليه، ويحرسه `cash_closings_guard`. |
 | `canteen_revenues` | `CanteenRevenue` | حساب المقصف المستقل (DEC-049): `paper_minor` و`coins_minor` (مجموعهما > 0)؛ صف حي واحد لكل (فرع، تاريخ) بفهرس جزئي `WHERE status = 'recorded'`، والملغى يُخلي اليوم. لا `DELETE`. |
 | `canteen_purchases` | `CanteenPurchase` | فاتورة مشتريات: `amount_minor > 0` و`description` (3–200). قيد شكل للإلغاء. لا `DELETE`. |
 
@@ -154,7 +154,7 @@
 | `payments_family_idx` / `payments_branch_date_idx` | كشف حساب الأسرة؛ صفحة الإيصالات بالفرع والتاريخ. |
 | `payment_lines_reference_idx` (تعبير مطبَّع، جزئي) | البحث برقم التحويل البنكي (قرار ثابت: مرجع اختياري مع فهرس بحث). |
 | `payment_allocations_charge_idx` / `_payment_idx` | المدفوع على الرسوم؛ عكس توزيعات إيصال عند الإلغاء. |
-| `cash_movements_box_day_idx` | يوم الصندوق والمتوقع ولقطة الإقفال. |
+| `cash_movements_box_day_idx` | نقد الفرع يوماً بيوم. |
 | `cash_movements_branch_day_idx` (`INCLUDE`) | تقرير المحصّل بتاريخ الحركة (DEC-031) بلا قراءة الجدول. |
 | `cash_movements_source_idx` | حركات إيصال أو مصروف (للعكس). |
 | `cash_movements_reverses_idx` (فريد، جزئي) | الحركة تُعكس مرة واحدة: لا يعود مبلغ إيصال أو مصروف مرتين مهما فعلت الخدمة (B3-2). |
@@ -226,15 +226,9 @@
 - **الرمز العام لا يُحفظ هنا:** `response_body` لدفعة يُحفظ بلا `verificationToken`، ويُعاد اشتقاقه عند الرد (DEC-044).
 - **التنظيف:** مهمة يومية تحذف المنتهي (`expires_at`، 7 أيام).
 
-## 9. منع الحركة النقدية في يوم مقفل
+## 9. لا يوم مقفل (DEC-050)
 
-- **trigger `cash_movement_open_day` قبل إدراج أي حركة `method='cash'`:**
-  1. يأخذ `FOR SHARE` على صف الصندوق.
-  2. يقرأ `max(date)` من الإقفالات الحية.
-  3. يرفض إن كان `occurred_on ≤` آخر يوم مقفل.
-- **مطابقة القاعدة المشتركة:** هذا تعريف `isCashDayLocked` في `shared/cashDay.ts:80` نفسه: اليوم المقفل وما قبله، بما فيه يوم بلا نقد تُخطّي.
-- **التزامن:** `closeDay` يأخذ `FOR UPDATE` على الصندوق نفسه، فلا يتسلل نقد بين قراءة المتوقع وكتابة الإقفال. الحركات غير النقدية لا تمر بالقفل.
-- **الرسائل للمستخدم:** تأتي من الخدمة عبر `cashDateBlocker` قبل الوصول إلى الـtrigger. الـtrigger حارس أخير، ورسالته تقنية يحوّلها الخادم إلى `LOCKED_DAY_MESSAGE`.
+كان trigger `cash_movement_open_day` يرفض النقد في يوم مقفل. أزاله الترحيل `20261224140000_no_cash_closing.sql` مع صلاحيات `close`؛ فالنقد يُكتب بأي تاريخ حتى اليوم، والحارس صلاحية في الخدمة (`payments:cancel_closed`، `expenses:cancel`، `payments:backdate`).
 
 ## 10. «تحصيل الرسوم» و«تحصيل الشهر» (DEC-036)
 
@@ -273,7 +267,7 @@ dates     AS (…)    -- per family and currency: sum of the lines with due_date
 | الفرادة | فهرس فريد جزئي `WHERE bankak_reference IS NOT NULL AND status <> 'cancelled'`. **الملغى يُفرج الرقم، والمسترد لا يُفرجه** (والمسودة تحجزه كما في `bankakRefTakenBy`). |
 | بلا تكرار أعمدة | لا عمود `payment_cancelled` مكرّر، ولا استثناء في trigger ثبات `payment_lines`. الإلغاء يغيّر `payments.status` وحده، وهو ما يقرأه الفهرس. |
 | السطر | `payment_lines.reference` يحمل الرقم نفسه للعرض والبحث، ويفرض trigger `payment_line_guard` تطابقهما. `foreign_currency='SDG'` و`foreign_amount_minor` و`foreign_rate` مجمَّدة، و`amount_minor` هو المعادل بعملة المدرسة. |
-| الحساب والدرج | التوزيع على حساب الأسرة بالمعادل. حركة الصندوق بـ`method='bankak_sdg'`، فلا تدخل الدرج ولا يمسها trigger اليوم المقفل. |
+| الحساب والدرج | التوزيع على حساب الأسرة بالمعادل. حركة الصندوق بـ`method='bankak_sdg'`، فلا تُحسب في النقد. |
 | «آخر سعر بنكك» | `school_settings.finance_policy->>'lastBankakRate'`، يُحدَّث في معاملة الدفعة نفسها (04-transactions §1). |
 
 ## 13. وضع الفرع الواحد (DEC-032)
@@ -286,12 +280,14 @@ dates     AS (…)    -- per family and currency: sum of the lines with due_date
 | الموضوع | الـmock | القاعدة |
 | --- | --- | --- |
 | ترقيم الإيصال | فرع وحده | (فرع، عام) — §7 |
-| تعديل مصروف | يعدّل حركة الصندوق في مكانها (`mocks/ops/cash.ts:225-230`) | الحركات تُلحق فقط، فالتعديل = حركة `expense_reversal` بقيمة القديمة في يومها (المفتوح) + حركة `expense` جديدة. المتوقع والمجاميع لا تتغير. |
+| تعديل مصروف | يعدّل حركة الصندوق في مكانها (`mocks/ops/cash.ts:225-230`) | الحركات تُلحق فقط، فالتعديل = حركة `expense_reversal` بقيمة القديمة في يومها + حركة `expense` جديدة. المجاميع لا تتغير. |
 | خطوط المواعيد | مصفوفة داخل `PaymentSchedule` | جدول `payment_schedule_lines`، والعقد (`PaymentSchedule.lines`) كما هو |
 | المرفق | `dataUrl` في الصف | ملف خارج القاعدة + `storage_key` |
 | رمز التحقق | نصاً في `verificationToken` | مجزَّأً ومشتقاً (02-api §8) |
 
 ## 15. التحقق المنفَّذ
+
+ما يلي تحقّق B0 كما جرى؛ اليوم المقفل فيه أُلغي بـDEC-050.
 
 - **التنفيذ:** نُفِّذ `schema.sql` كاملاً على PostgreSQL 17.11 في عنقود مؤقت أُنشئ لذلك بـ`initdb` (منفذ 55432، داخل مجلد مؤقت، وحُذف بعدها)، دون المساس بخادم PostgreSQL المثبت. أنشأ 48 جدولاً بلا خطأ.
 - **اختبار الثوابت:** نُفِّذ `schema-check.sql`، وجاءت النتائج كما صُممت، بعشرين رفضاً متوقعاً:

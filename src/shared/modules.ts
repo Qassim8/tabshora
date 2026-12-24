@@ -32,7 +32,7 @@ export type ModuleDef = {
 export const moduleRegistry: readonly ModuleDef[] = [
   { key: "core", label: "الإعدادات والطلاب والهيكل الأكاديمي", requires: [], defaultEnabled: true },
   { key: "fees", label: "الرسوم والتحصيل", requires: ["core"], defaultEnabled: true },
-  { key: "cash", label: "الصندوق والمصروفات", requires: ["core"], defaultEnabled: true },
+  { key: "cash", label: "المحاسبة والمصروفات", requires: ["core"], defaultEnabled: true },
   { key: "canteen", label: "المقصف", requires: ["core"], defaultEnabled: true },
   { key: "identity", label: "بيانات الهوية", requires: ["core"], defaultEnabled: false },
   { key: "platforms", label: "المنصات الخارجية", requires: ["identity"], defaultEnabled: false },

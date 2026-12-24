@@ -9,7 +9,7 @@ export function CancelExpenseDialog({
   expense,
   onClose,
 }: {
-  expense: { id: Id; dayClosed: boolean };
+  expense: { id: Id };
   onClose: () => void;
 }) {
   // One key per opening: a second press of the button is the same request.
@@ -21,11 +21,7 @@ export function CancelExpenseDialog({
       onOpenChange={(o) => !o && onClose()}
       title="إلغاء المصروف"
       tone="destructive"
-      description={
-        expense.dayClosed
-          ? "يومه مقفل: يُسجَّل الإلغاء في صندوق اليوم، ويبقى اليوم المقفل كما هو."
-          : "يعود المبلغ إلى نقد يومه، ويبقى المصروف في السجل ملغى."
-      }
+      description="يُسجَّل المبلغ مُعاداً بتاريخ اليوم، ويبقى المصروف في السجل ملغى."
       confirmLabel="إلغاء المصروف"
       cancelLabel="تراجع"
       requireReason

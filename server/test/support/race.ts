@@ -3,8 +3,7 @@
  * requests need, they queue behind it in a known order, and it lets go.
  */
 import type pg from "pg";
-import type { CashDayClosing, Id, IsoDate } from "@/shared/schemas";
-import type { Parity } from "@/test/parityTypes";
+import type { Id } from "@/shared/schemas";
 
 export type Settled = PromiseSettledResult<unknown>[];
 
@@ -62,12 +61,4 @@ export function races(raw: () => pg.Pool) {
         return { all: Promise.allSettled(calls) };
       }),
   };
-}
-
-/** Closes the day by the real service, and the days still open before it; the count agrees. */
-export async function closeThrough({ cash }: Parity["services"], cashboxId: Id, date: IsoDate): Promise<CashDayClosing> {
-  const close = async (d: IsoDate) =>
-    cash.closeDay({ cashboxId, date: d, countedMinor: (await cash.getDay({ cashboxId, date: d })).summary.expectedMinor }, crypto.randomUUID());
-  for (const d of (await cash.getDay({ cashboxId, date })).pendingDays) if (d < date) await close(d);
-  return close(date);
 }

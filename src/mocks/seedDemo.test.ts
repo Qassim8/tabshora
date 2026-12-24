@@ -122,9 +122,7 @@ describe("the preview school (one branch)", () => {
     expect(db.school.financePolicy.lastBankakRate).toMatch(/^\d+$/);
   });
 
-  it("has two closed cash days, in order, and the last school day still open", () => {
-    const live = db.cashDayClosings.filter((c) => c.reopenedAt === null);
-    expect(live.map((c) => c.date).sort()).toEqual([...scenarios.closedDays]);
+  it("takes cash on three school days or more, all before today", () => {
     const cashDays = new Set(
       db.cashMovements
         .filter((m) => m.method === "cash")
@@ -168,7 +166,9 @@ describe("the preview school (one branch)", () => {
   it("is built from the day it is opened, not a fixed date", () => {
     const later = buildDemoSeed("2027-03-09");
     expect(later.db.academicYears[0]?.name).toBe("2026–2027");
-    expect(later.scenarios.closedDays[1] < "2027-03-09").toBe(true);
+    expect(
+      later.db.cashMovements.every((m) => m.occurredOn < "2027-03-09"),
+    ).toBe(true);
     const next = buildDemoSeed("2027-09-20");
     expect(next.db.academicYears[0]?.name).toBe("2027–2028");
   });

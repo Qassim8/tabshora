@@ -16,6 +16,7 @@ import {
   activeChildId,
   navBlocks,
   navChildren,
+  navItem,
   navSections,
 } from "../navigation";
 import type { AppRoute, NavChild } from "../routes";
@@ -98,7 +99,6 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
             aria-label={section.label ?? undefined}
           >
             {section.items.map((item) => {
-              const Icon = item.icon;
               const children = navChildren(item, grants, enabled);
               if (children.length > 0) {
                 const current = activeChildId(item, children, location);
@@ -113,17 +113,18 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
                     key={item.id}
                     id={item.id}
                     title={item.title}
-                    icon={Icon}
+                    icon={item.icon}
                     holdsCurrent={current !== null}
                   >
                     {links}
                   </NavFold>
                 );
               }
+              const { title, icon: Icon, to } = navItem(item, grants, enabled);
               const planned = item.status === "planned";
               const link = (
                 <NavLink
-                  to={item.path}
+                  to={to}
                   end={item.path === "/"}
                   onClick={onNavigate}
                   className={({ isActive }) => rowClass(isActive, collapsed)}
@@ -133,7 +134,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
                     className={cn("size-4 shrink-0", planned && "opacity-60")}
                   />
                   {collapsed ? (
-                    <span className="sr-only">{item.title}</span>
+                    <span className="sr-only">{title}</span>
                   ) : (
                     <>
                       <span
@@ -142,7 +143,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
                           planned && "text-muted-foreground",
                         )}
                       >
-                        {item.title}
+                        {title}
                       </span>
                       {planned && (
                         <span className="ms-auto rounded-sm border border-dashed border-warning/40 px-1 text-[11px] leading-4 text-warning">
@@ -156,7 +157,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
               return (
                 <li key={item.id}>
                   {collapsed ? (
-                    <Hint text={planned ? `${item.title} (قيد البناء)` : item.title}>
+                    <Hint text={planned ? `${title} (قيد البناء)` : title}>
                       {link}
                     </Hint>
                   ) : (

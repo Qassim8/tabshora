@@ -98,13 +98,6 @@ export const allocationOf = (r: Selectable<DB["paymentAllocations"]>): PaymentAl
 export const amountOfLines = (lines: readonly Pick<PaymentLine, "amountMinor" | "convertedAmountMinor">[]): number =>
   lines.reduce((s, l) => s + (l.convertedAmountMinor ?? l.amountMinor), 0);
 
-/** The cashbox's last live closing, as the rules take it: none or one. */
-export async function lastClosingOf(q: Q, cashboxId: Id) {
-  const last = await q.selectFrom("cashDayClosings").select(["date", "carriedMinor"])
-    .where("cashboxId", "=", cashboxId).where("reopenedAt", "is", null).orderBy("date", "desc").limit(1).executeTakeFirst();
-  return last ? [{ date: day(last.date), carriedMinor: Number(last.carriedMinor), reopenedAt: null }] : [];
-}
-
 /** Every receipt of the family, whatever its state, newest first. */
 export async function familyPayments(q: Q, familyId: Id): Promise<FamilyDetail["payments"]> {
   const payments = await q.selectFrom("payments").selectAll().where("familyAccountId", "=", familyId)

@@ -18,7 +18,7 @@ import {
 } from "../lib/reportTables";
 
 const linkClass =
-  "rounded-sm text-primary underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none";
+  "rounded-sm text-primary underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none max-md:inline-flex max-md:min-h-11 max-md:items-center";
 
 function CellView({
   cell,

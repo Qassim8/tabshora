@@ -44,11 +44,9 @@ export const PermissionAction = z.enum([
   "backdate",
   /** payments: give money back from a receipt (refundPolicy = manual). */
   "refund",
-  /** cashboxes: close a cash day and reopen the last closed one (DEC-030). */
-  "close",
   /**
-   * payments: cancel a receipt whose cash day is already closed (owner and
-   * accountant only). `cancel` alone covers the receipts of an open day.
+   * payments: cancel a receipt of an earlier day (owner and accountant only,
+   * DEC-050). `cancel` alone covers the receipts of today.
    */
   "cancel_closed",
 ]);

@@ -17,7 +17,7 @@ import { movementOf } from "./common";
 import { pageOf, snapshot, whole, type Raw } from "./read";
 
 /**
- * `editedAwayIds` of shared/cashDay.ts in SQL: an expense row an edit
+ * `editedAwayIds` of shared/expenses.ts in SQL: an expense row an edit
  * replaced (`x`), told by a later or a still standing row of its expense.
  */
 const replaced = (x: string) => {
@@ -124,10 +124,6 @@ export function accountingOverview(ctx: Ctx, q: { branchId: Id | null; from: Iso
         left join expense_categories c on c.id = e.category_id
       where ${scope}
       group by m.currency, m.kind, m.direction, m.method, m.occurred_on, c.id, c.name`.execute(tx);
-    const handed = await sql<{ currency: string; amountMinor: string }>`
-      select d.currency, sum(d.handed_over_minor) as amount_minor
-      from cash_day_closings d join branches b on b.id = d.branch_id
-      where d.reopened_at is null and ${scope} group by d.currency`.execute(tx);
     return {
       from,
       to,
@@ -145,7 +141,6 @@ export function accountingOverview(ctx: Ctx, q: { branchId: Id | null; from: Iso
           amountMinor: Number(r.amountMinor),
           category: r.categoryId ? { id: r.categoryId, name: r.categoryName ?? "" } : null,
         })),
-        handedOver: handed.rows.map((h) => ({ currency: h.currency.trim(), amountMinor: Number(h.amountMinor) })),
       }),
     };
   });

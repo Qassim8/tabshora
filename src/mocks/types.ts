@@ -7,7 +7,6 @@ import type {
   CanteenPurchase,
   CanteenRevenue,
   BranchCurrencySetting,
-  CashDayClosing,
   Cashbox,
   CashMovement,
   ChargeAdjustment,
@@ -94,7 +93,6 @@ export type MockDb = {
   canteenRevenues: CanteenRevenue[];
   canteenPurchases: CanteenPurchase[];
   /** One live row per cashbox and day; reopened rows stay as history. */
-  cashDayClosings: CashDayClosing[];
   attendanceSessions: AttendanceSession[];
   attendanceRecords: AttendanceRecord[];
   transportRoutes: TransportRoute[];

@@ -1,6 +1,6 @@
 /**
- * The cash and expense routes (docs/server/02-api.md §7.9). They need the
- * cash module; a route only reads the request and calls the service, which
+ * The expense and accounting routes (docs/server/02-api.md §7.9). They need the
+ * accounting module (`cash`); a route only reads the request and calls the service, which
  * checks the permission and the scope. Money writes carry `Idempotency-Key`.
  */
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -11,7 +11,6 @@ import { Id, IsoDate, JournalEntryType } from "@/shared/schemas";
 import type { Db } from "../db";
 import { requireModule } from "../services/access";
 import { accountingOverview, journal } from "../services/cash/accounting";
-import { closeDay, reopenDay } from "../services/cash/closing";
 import {
   cancelExpense,
   createExpense,
@@ -20,7 +19,7 @@ import {
   setExpenseCategoryActive,
   updateExpense,
 } from "../services/cash/expenses";
-import { getDay, listCashboxes, listClosings, listExpenseCategories, listExpenses, listMovements, overview } from "../services/cash/read";
+import { listExpenseCategories, listExpenses } from "../services/cash/read";
 import { idempotencyKeyOf } from "../services/idempotency";
 import type { Ctx } from "../services/setup/common";
 
@@ -44,26 +43,6 @@ export function registerCashRoutes(app: FastifyInstance, { db, clock }: { db: Db
     return { db, actor: req.actor, modules: app.modules, now: clock(), requestId: String(req.id) };
   };
   const keyOf = (req: FastifyRequest) => idempotencyKeyOf(req.headers["idempotency-key"]);
-
-  api.get("/api/v1/cashboxes", { config: branchScoped, schema: { querystring: BranchQuery } }, async (req) =>
-    listCashboxes(ctxOf(req), req.query),
-  );
-  api.get("/api/v1/cash/overview", { config: branchScoped, schema: { querystring: BranchQuery } }, async (req) =>
-    overview(ctxOf(req), req.query),
-  );
-  api.get("/api/v1/cashboxes/:id/day", { schema: { params: IdParam, querystring: z.object({ date: IsoDate.optional() }) } }, async (req) =>
-    getDay(ctxOf(req), req.params.id, req.query.date),
-  );
-  api.get("/api/v1/cashboxes/:id/movements", { schema: { params: IdParam, querystring: Paging.extend(Between.shape) } }, async (req) =>
-    listMovements(ctxOf(req), req.params.id, req.query),
-  );
-  api.get("/api/v1/cashboxes/:id/closings", { schema: { params: IdParam, querystring: Paging } }, async (req) =>
-    listClosings(ctxOf(req), req.params.id, req.query),
-  );
-  api.post("/api/v1/cash-closings", async (req, reply) => reply.code(201).send(await closeDay(ctxOf(req), keyOf(req), req.body)));
-  api.post("/api/v1/cash-closings/:id/reopen", { schema: { params: IdParam } }, async (req) =>
-    reopenDay(ctxOf(req), keyOf(req), req.params.id, req.body),
-  );
 
   api.get(
     "/api/v1/expenses",

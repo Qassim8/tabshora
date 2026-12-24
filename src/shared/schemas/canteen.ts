@@ -1,7 +1,7 @@
 /**
  * «المقصف» (DEC-049): what the school canteen took each day, in paper notes
  * and coins, and what was bought for it. Its own account: none of it is in
- * the cashbox, the closings, the reports or the journal.
+ * the expenses, the school's reports or the journal.
  */
 import { z } from "zod";
 import {
@@ -131,7 +131,7 @@ export const CanteenTotals = z.object({
 });
 export type CanteenTotals = z.infer<typeof CanteenTotals>;
 
-/** One week, Sunday to Saturday. */
+/** One week, Saturday to Thursday. */
 export const CanteenWeek = z.object({
   from: IsoDate,
   to: IsoDate,
@@ -151,3 +151,38 @@ export const CanteenSummary = z.object({
   totals: z.array(CanteenTotals),
 });
 export type CanteenSummary = z.infer<typeof CanteenSummary>;
+
+/** A row of the report is one day, or one month of a longer period. */
+export const CanteenReportStep = z.enum(["day", "month"]);
+export type CanteenReportStep = z.infer<typeof CanteenReportStep>;
+
+/** «تقرير المقصف» (DEC-050): a period's figures and where they came from. */
+export const CanteenReport = z.object({
+  from: IsoDate,
+  to: IsoDate,
+  today: IsoDate,
+  step: CanteenReportStep,
+  totals: z.array(
+    CanteenTotals.extend({
+      /** Oldest first; a day or month with nothing recorded is left out. */
+      rows: z.array(
+        CanteenTotals.extend({
+          /** The day, or the first day of the month. */
+          start: IsoDate,
+        }),
+      ),
+    }),
+  ),
+  /** The invoices behind the figures, by day; none when a row is a month. */
+  purchases: z.array(
+    CanteenPurchase.pick({
+      id: true,
+      branchId: true,
+      date: true,
+      currency: true,
+      amountMinor: true,
+      description: true,
+    }),
+  ),
+});
+export type CanteenReport = z.infer<typeof CanteenReport>;

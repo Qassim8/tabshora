@@ -37,9 +37,8 @@ export const CashDirection = z.enum(["in", "out"]);
 
 /**
  * Append-only cash ledger, one row per money line (DEC-030). Every receipt
- * line and expense writes one, whatever its method; only `method = cash`
- * is money in the drawer: the day's expected cash and its closing count
- * those alone, the rest is listed as «غير نقدي».
+ * line and expense writes one, whatever its method. The journal, the reports
+ * and the accounting overview are all read from it (DEC-048, DEC-050).
  */
 export const CashMovement = z.object({
   id: Id,
@@ -52,7 +51,6 @@ export const CashMovement = z.object({
   currency: CurrencyCode,
   sourceType: z.enum(["payment", "expense", "closing", "manual"]),
   sourceId: Id.nullable(),
-  /** The cash day it belongs to; never a closed day (DEC-030). */
   occurredOn: IsoDate,
   reversesMovementId: Id.nullable(),
   createdBy: Id,
@@ -88,7 +86,6 @@ export const DEFAULT_EXPENSE_CATEGORIES = [
   "رواتب",
 ] as const;
 
-/** «نقداً من الصندوق» leaves the drawer; «تحويل/بنك» does not. */
 export const ExpenseMethod = z.enum(["cash", "bank_transfer"]);
 export type ExpenseMethod = z.infer<typeof ExpenseMethod>;
 
@@ -114,9 +111,8 @@ export const Expense = z.object({
   description: ExpenseDescription,
   status: ExpenseStatus,
   /**
-   * Cancelling never deletes: reason/by/at + a reversing movement. Before
-   * the day is closed it lands on the expense's own day; after, on the
-   * current open day (`cancelledOn`).
+   * Cancelling never deletes: reason/by/at + a reversing movement, on the
+   * day it is cancelled (`cancelledOn`).
    */
   cancelReason: z.string().nullable(),
   cancelledBy: Id.nullable(),
@@ -127,103 +123,20 @@ export const Expense = z.object({
 export type Expense = z.infer<typeof Expense>;
 
 export const CreateExpenseInput = z.object({
-  cashboxId: Id,
+  branchId: Id,
   categoryId: Id,
   amountMinor: MinorAmount.positive("اكتب مبلغ المصروف"),
   description: ExpenseDescription,
   method: ExpenseMethod.default("cash"),
-  /** Today unless an earlier open day is chosen. */
+  /** Today unless an earlier day is chosen. */
   date: IsoDate,
 });
 export type CreateExpenseInput = z.input<typeof CreateExpenseInput>;
 
-export const UpdateExpenseInput = CreateExpenseInput.omit({ cashboxId: true });
+export const UpdateExpenseInput = CreateExpenseInput.omit({ branchId: true });
 export type UpdateExpenseInput = z.input<typeof UpdateExpenseInput>;
 
 export const CancelExpenseInput = z.object({
   reason: z.string().trim().min(3, "اكتب سبب الإلغاء"),
 });
 export type CancelExpenseInput = z.infer<typeof CancelExpenseInput>;
-
-/** What one cash day holds, frozen into its closing (DEC-030). */
-export const CashDaySummary = z.object({
-  date: IsoDate,
-  currency: CurrencyCode,
-  openingMinor: MinorAmount,
-  receipts: z.object({
-    count: z.int().nonnegative(),
-    amountMinor: MinorAmount,
-  }),
-  /** Receipts cancelled this day (their cash given back). */
-  cancelledReceipts: z.object({
-    count: z.int().nonnegative(),
-    amountMinor: MinorAmount,
-  }),
-  refunds: z.object({ count: z.int().nonnegative(), amountMinor: MinorAmount }),
-  /** Cash expenses net of cancellations written this day. */
-  expenses: z.object({
-    count: z.int().nonnegative(),
-    amountMinor: MinorAmount,
-    byCategory: z.array(
-      z.object({ categoryId: Id, name: z.string(), amountMinor: MinorAmount }),
-    ),
-  }),
-  /** Cash in/out that is none of the above (opening, adjustment). */
-  otherMinor: MinorAmount,
-  expectedMinor: MinorAmount,
-  /** Not in the drawer: listed, never counted. */
-  nonCash: z.array(
-    z.object({
-      method: PaymentMethod,
-      count: z.int().nonnegative(),
-      inMinor: MinorAmount,
-      outMinor: MinorAmount,
-    }),
-  ),
-});
-export type CashDaySummary = z.infer<typeof CashDaySummary>;
-
-/**
- * cash_day_closings: one live row per cashbox and day (one main cashbox per
- * branch). Reopening never deletes: the row keeps who/when/why it was
- * reopened, and closing again writes a new row, so the rows are also the
- * reopen log. Live row = `reopenedAt IS NULL` (partial unique index).
- */
-export const CashDayClosing = z.object({
-  id: Id,
-  cashboxId: Id,
-  branchId: Id,
-  date: IsoDate,
-  currency: CurrencyCode,
-  openingMinor: MinorAmount,
-  expectedMinor: MinorAmount,
-  countedMinor: MinorAmount.nonnegative(),
-  /** counted − expected: above 0 a surplus, below 0 a shortage. */
-  differenceMinor: MinorAmount,
-  handedOverMinor: MinorAmount.nonnegative(),
-  /** counted − handed over: the next day's opening. */
-  carriedMinor: MinorAmount.nonnegative(),
-  notes: z.string().nullable(),
-  /** jsonb snapshot; the statement is printed from it. */
-  summary: CashDaySummary,
-  closedBy: Id,
-  closedAt: IsoDateTime,
-  reopenedBy: Id.nullable(),
-  reopenedAt: IsoDateTime.nullable(),
-  reopenReason: z.string().nullable(),
-});
-export type CashDayClosing = z.infer<typeof CashDayClosing>;
-
-export const CloseCashDayInput = z.object({
-  cashboxId: Id,
-  date: IsoDate,
-  countedMinor: MinorAmount.nonnegative("المبلغ المعدود لا يكون سالباً"),
-  handedOverMinor: MinorAmount.nonnegative().default(0),
-  notes: z.string().trim().max(300).nullable().default(null),
-});
-export type CloseCashDayInput = z.input<typeof CloseCashDayInput>;
-
-export const ReopenCashDayInput = z.object({
-  reason: z.string().trim().min(3, "اكتب سبب إعادة الفتح"),
-});
-export type ReopenCashDayInput = z.infer<typeof ReopenCashDayInput>;

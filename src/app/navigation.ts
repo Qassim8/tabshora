@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { isModuleEnabled, type ModuleKey } from "@/shared/modules";
 import { can } from "@/shared/permissions";
 import type { Grant } from "@/shared/schemas";
@@ -32,6 +33,18 @@ export const canOpen = (route: AppRoute, grants: readonly Grant[]): boolean =>
   route.permission === null ||
   can(grants, route.permission.action, route.permission.resource);
 
+const openChildren = (
+  route: AppRoute,
+  grants: readonly Grant[],
+  modules?: ModuleSet,
+): NavChild[] =>
+  (route.children ?? []).filter(
+    (c) =>
+      (modules === undefined || isModuleEnabled(modules, c.module ?? "core")) &&
+      (c.permission === undefined ||
+        can(grants, c.permission.action, c.permission.resource)),
+  );
+
 /**
  * The links under a sidebar item for this user; empty when fewer than two,
  * since a group of one is just the item itself.
@@ -41,13 +54,24 @@ export function navChildren(
   grants: readonly Grant[],
   modules?: ModuleSet,
 ): NavChild[] {
-  const open = (route.children ?? []).filter(
-    (c) =>
-      (modules === undefined || isModuleEnabled(modules, c.module ?? "core")) &&
-      (c.permission === undefined ||
-        can(grants, c.permission.action, c.permission.resource)),
-  );
+  const open = openChildren(route, grants, modules);
   return open.length > 1 ? open : [];
+}
+
+/**
+ * What an item without a group of links says and opens: itself, or the one
+ * view of it this user may open when that is not the page's first (whoever
+ * records expenses only sees «المصروفات», not «المحاسبة»).
+ */
+export function navItem(
+  route: AppRoute,
+  grants: readonly Grant[],
+  modules?: ModuleSet,
+): { title: string; icon: LucideIcon; to: string } {
+  const [only, ...rest] = openChildren(route, grants, modules);
+  return only?.tab !== undefined && rest.length === 0
+    ? { title: only.title, icon: only.icon, to: `${route.path}?tab=${only.tab}` }
+    : { title: route.title, icon: route.icon, to: route.path };
 }
 
 /**

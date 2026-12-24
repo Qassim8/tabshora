@@ -37,11 +37,6 @@ import {
 } from "./fees";
 import { AuditLog, Grant, Role, User } from "./access";
 import {
-  CashDayClosing,
-  CashDaySummary,
-  CashDirection,
-  CashMovementKind,
-  Cashbox,
   Expense,
   ExpenseCategory,
 } from "./cash";
@@ -410,7 +405,7 @@ export const FamilyDetail = z.object({
     openingBalance: z.boolean(),
     /** payments:create in a branch of the family. */
     receivePayment: z.boolean(),
-    /** payments:cancel (and payments:cancel_closed for a closed day). */
+    /** payments:cancel (and payments:cancel_closed for an earlier day). */
     cancelPayment: z.boolean(),
     /** payments:refund and refundPolicy = manual. */
     refundPayment: z.boolean(),
@@ -633,16 +628,16 @@ export const ReceiptView = z.object({
   /** The receipt's verification page, absolute. */
   verifyPath: z.string().nullable(),
   /**
-   * `cancel`: payments:cancel. `cancelClosed`: payments:cancel_closed, needed
-   * when `dayClosed` (the receipt's cash day is already closed, DEC-030).
+   * `cancel`: payments:cancel. `cancelPast`: payments:cancel_closed, needed
+   * when `dayPassed` (a receipt of an earlier day, DEC-050).
    */
   can: z.object({
     cancel: z.boolean(),
-    cancelClosed: z.boolean(),
+    cancelPast: z.boolean(),
     refund: z.boolean(),
   }),
-  /** The receipt's day was closed: cancelling it needs `cancelClosed`. */
-  dayClosed: z.boolean(),
+  /** The receipt's day is over: cancelling it needs `cancelPast`. */
+  dayPassed: z.boolean(),
   /** The payer's current name and phone (WhatsApp goes to today's number). */
   payerName: z.string(),
   payerPhone: z.string(),
@@ -669,12 +664,7 @@ export const ReceiptVerification = z.object({
 });
 export type ReceiptVerification = z.infer<typeof ReceiptVerification>;
 
-export const CashboxWithBalance = Cashbox.extend({
-  balance: Money,
-});
-export type CashboxWithBalance = z.infer<typeof CashboxWithBalance>;
-
-/* ---------- the cash day (DEC-030) ---------- */
+/* ---------- expenses ---------- */
 
 export const ExpenseCategoryItem = ExpenseCategory.extend({
   /** Used by an expense: switched off, never deleted. */
@@ -689,22 +679,13 @@ export const ExpenseCategoryList = z.object({
 });
 export type ExpenseCategoryList = z.infer<typeof ExpenseCategoryList>;
 
-export const CashDayClosingItem = CashDayClosing.extend({
-  closedByName: z.string(),
-  reopenedByName: z.string().nullable(),
-});
-export type CashDayClosingItem = z.infer<typeof CashDayClosingItem>;
-
 /** An expense as its lists show it, with what the caller may do to it now. */
-const ExpenseView = Expense.extend({
+export const ExpenseListItem = Expense.extend({
   categoryName: z.string(),
-  canEdit: z.boolean(),
-  canCancel: z.boolean(),
-  /** Its day is closed: cancelling writes on today. */
-  dayClosed: z.boolean(),
+  createdByName: z.string(),
+  /** May edit or cancel it: `mayCorrectExpense` in shared/expenses.ts. */
+  canCorrect: z.boolean(),
 });
-
-export const ExpenseListItem = ExpenseView.extend({ createdByName: z.string() });
 export type ExpenseListItem = z.infer<typeof ExpenseListItem>;
 
 /** A page of expenses and what the whole filtered list comes to. */
@@ -715,74 +696,6 @@ export const ExpenseListResult = paginated(ExpenseListItem).extend({
   ),
 });
 export type ExpenseListResult = z.infer<typeof ExpenseListResult>;
-
-/** One line of the day in plain words (a receipt, an expense, a cancellation). */
-export const CashDayEntry = z.object({
-  id: Id,
-  at: IsoDateTime,
-  kind: CashMovementKind,
-  direction: CashDirection,
-  method: PaymentMethod,
-  amountMinor: z.int(),
-  title: z.string(),
-  detail: z.string().nullable(),
-  paymentId: Id.nullable(),
-  expense: ExpenseView.nullable(),
-});
-export type CashDayEntry = z.infer<typeof CashDayEntry>;
-
-export const CashDayView = z.object({
-  cashbox: z.object({
-    id: Id,
-    name: z.string(),
-    branchId: Id,
-    branchName: z.string(),
-    currency: CurrencyCode,
-  }),
-  date: IsoDate,
-  today: IsoDate,
-  /** Frozen from the closing when the day is closed, else computed now. */
-  summary: CashDaySummary,
-  inMinor: z.int(),
-  outMinor: z.int(),
-  closing: CashDayClosingItem.nullable(),
-  entries: z.array(CashDayEntry),
-  /** Days with cash still to close, oldest first (up to today). */
-  pendingDays: z.array(IsoDate),
-  /** Why this day cannot be closed now, or null. */
-  closeBlocker: z.string().nullable(),
-  /** The day that may be reopened (the last closed one). */
-  lastClosing: z.object({ id: Id, date: IsoDate }).nullable(),
-  can: z.object({
-    addExpense: z.boolean(),
-    close: z.boolean(),
-    cancelAfterClosing: z.boolean(),
-    manageCategories: z.boolean(),
-  }),
-});
-export type CashDayView = z.infer<typeof CashDayView>;
-
-/** The home card: each visible cashbox today, and what is left to close. */
-export const CashOverviewItem = z.object({
-  cashboxId: Id,
-  cashboxName: z.string(),
-  branchId: Id,
-  branchName: z.string(),
-  currency: CurrencyCode,
-  today: IsoDate,
-  openingMinor: z.int(),
-  inMinor: z.int(),
-  outMinor: z.int(),
-  expectedMinor: z.int(),
-  todayClosed: z.boolean(),
-  pendingDays: z.array(IsoDate),
-  /** Receipts and expenses of today, for «أين أنا من اليوم؟». */
-  receiptsCount: z.int(),
-  expensesCount: z.int(),
-  /** Anything at all was written on today's day, in any method. */
-  hasActivity: z.boolean(),
-});
-export type CashOverviewItem = z.infer<typeof CashOverviewItem>;
 
 export const AttendanceSheet = z.object({
   sectionId: Id,

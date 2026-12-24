@@ -1,14 +1,13 @@
 /**
  * Bankak transfers paid in Sudanese pounds (DEC-034) on both sides: the
  * equivalent that reaches the account, the school-wide duplicate check, the
- * frozen pounds, rate and equivalent, and the drawer that never sees it.
+ * frozen pounds, rate and equivalent, and the cash that never sees it.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { CashDayClosing, CashMovement, CreatePaymentInput, Id, PaymentLine, SchoolSettings } from "@/shared/schemas";
+import type { CashMovement, CreatePaymentInput, Id, PaymentLine, SchoolSettings } from "@/shared/schemas";
 import { AppError } from "@/shared/errors";
 import { SEED_TODAY } from "@/mocks/seed";
 import { bankakEquivalentMinor } from "@/shared/bankak";
-import { summarizeCashDay } from "@/shared/cashDay";
 import { bankakNotes, receiptMessage, stripDirectionMarks } from "@/shared/messages";
 import { parityTargets, type Parity } from "@/test/parity";
 
@@ -287,53 +286,25 @@ describe.each(parityTargets)("Bankak (%s)", (_kind, make) => {
     });
   });
 
-  describe("the drawer", () => {
-    const dayOf = async (cashboxId: Id, currency: string, date = SEED_TODAY) =>
-      summarizeCashDay({
-        date,
-        currency,
-        movements: await h.probe.rows<CashMovement>("cashMovements", { cashboxId }),
-        closings: await h.probe.rows<CashDayClosing>("cashDayClosings", { cashboxId }),
-        categoryOf: () => null,
-      });
-
-    it("never holds Bankak: it counts as a transfer and is listed apart", async () => {
-      const family = fam().threeKids;
-      const { box, currency } = boxFor(family);
-      const before = await dayOf(box.id, currency);
-      await svc().finance.createPayment(bankak(family));
-      const after = await dayOf(box.id, currency);
-      expect(after.expectedMinor).toBe(before.expectedMinor);
-      expect(after.receipts.amountMinor).toBe(before.receipts.amountMinor);
-      expect(after.nonCash.find((r) => r.method === "bankak_sdg")).toMatchObject({
-        count: 1,
-        inMinor: 25_000,
-      });
-    });
-
-    it("is not stopped by a closed day, which only cash is: nothing is posted to the drawer", async () => {
-      await as("accountant");
-      const { db } = h.seed;
-      const closing = db.cashDayClosings.find((c) => c.reopenedAt === null);
-      if (!closing) throw new Error("the seed has no closed day");
-      const family = db.charges.find(
-        (c) => c.branchId === closing.branchId && c.familyAccountId !== "",
-      )?.familyAccountId;
-      if (!family) throw new Error("no family in the closed day's branch");
-      const { box, currency } = boxFor(family);
-      const sameBox = box.id === closing.cashboxId ? box : null;
-      const cashBefore = sameBox
-        ? (await dayOf(sameBox.id, currency, closing.date)).expectedMinor
-        : null;
-      const p = await svc().finance.createPayment({
-        ...bankak(family),
-        receivedOn: closing.date,
-      });
-      expect(p.status).toBe("approved");
-      if (sameBox)
-        expect((await dayOf(sameBox.id, currency, closing.date)).expectedMinor).toBe(
-          cashBefore,
-        );
-    });
+  it("is a transfer, never cash, in the ledger and in the accounts", async () => {
+    await as("owner");
+    const family = fam().threeKids;
+    const { box, currency } = boxFor(family);
+    const money = async () =>
+      (
+        await svc().cash.accountingOverview({
+          branchId: box.branchId,
+          from: SEED_TODAY,
+          to: SEED_TODAY,
+        })
+      ).currencies.find((c) => c.currency === currency)!;
+    const before = await money();
+    const p = await svc().finance.createPayment(bankak(family));
+    const after = await money();
+    expect(after.cashMinor).toBe(before.cashMinor);
+    expect(after.bankMinor - before.bankMinor).toBe(25_000);
+    expect(
+      (await h.probe.rows<CashMovement>("cashMovements", { sourceId: p.id })).map((m) => [m.method, m.amountMinor]),
+    ).toEqual([["bankak_sdg", 25_000]]);
   });
 });

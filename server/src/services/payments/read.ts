@@ -5,7 +5,7 @@
  */
 import { sql } from "kysely";
 import { offeredMethods } from "@/shared/bankak";
-import { isCashDayLocked } from "@/shared/cashDay";
+import { dayPassed } from "@/shared/expenses";
 import { conflict, notFound } from "@/shared/errors";
 import { unallocatedCredit } from "@/shared/finance";
 import { can } from "@/shared/permissions";
@@ -27,7 +27,7 @@ import { loadFamilies, summariesOf } from "../fees/families";
 import { reachableFamily } from "../fees/read";
 import { day, type Ctx } from "../setup/common";
 import { todayFor } from "../students/common";
-import { onRow, paymentOf, withToken, lastClosingOf } from "./common";
+import { onRow, paymentOf, withToken } from "./common";
 import { leftOn, nextDueOf, openChargesOf, payrollAllowed } from "./family";
 import type { ReceiptKeys } from "./token";
 
@@ -216,7 +216,6 @@ export async function getReceipt(ctx: Ctx, keys: ReceiptKeys, id: Id): Promise<R
     const remainingNowMinor = leftOn(await openChargesOf(tx, family, payment.currency));
     // Cancelling first uses up the payer's credit, then reopens fees.
     const credit = unallocatedCredit(family.money.payments, family.money.allocations).get(payment.currency) ?? 0;
-    const closings = await lastClosingOf(tx, payment.cashboxId);
     const policy = await financePolicyOf(tx);
     const may = (action: "cancel" | "cancel_closed" | "refund") => can(ctx.actor.grants, action, "payments", { branchId: payment.branchId });
     return {
@@ -228,10 +227,10 @@ export async function getReceipt(ctx: Ctx, keys: ReceiptKeys, id: Id): Promise<R
       remainingAfterCancelMinor: remainingNowMinor + Math.max(0, heldMinor - credit),
       heldMinor,
       verifyPath: payment.verificationToken ? `/r/${payment.verificationToken}` : null,
-      dayClosed: payment.status === "approved" && isCashDayLocked(payment.receivedOn, closings),
+      dayPassed: payment.status === "approved" && dayPassed(payment.receivedOn, await todayFor(tx, ctx.now, payment.branchId)),
       can: {
         cancel: payment.status === "approved" && refundedMinor === 0 && may("cancel"),
-        cancelClosed: may("cancel_closed"),
+        cancelPast: may("cancel_closed"),
         refund: payment.status === "approved" && policy.refundPolicy === "manual" && may("refund"),
       },
     };

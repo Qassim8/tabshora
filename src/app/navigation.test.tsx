@@ -5,6 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { createQueryClient } from "@/lib/queryClient";
 import { setActorProvider } from "@/services";
+import { SYSTEM_ROLES } from "@/shared/roles";
 import { resetDb, setDevModule } from "@/mocks/db";
 import type { Seed } from "@/mocks/seed";
 import type { Grant } from "@/shared/schemas";
@@ -18,6 +19,7 @@ import {
   activeChildId,
   navBlocks,
   navChildren,
+  navItem,
   navSections,
 } from "./navigation";
 import { appRoutes } from "./routes";
@@ -55,7 +57,7 @@ describe("navSections", () => {
     const sections = navSections([grant("students"), grant("fees")], {
       includePlanned: false,
     });
-    expect(sections.map((s) => s.id)).toEqual(["home", "finance", "students"]);
+    expect(sections.map((s) => s.id)).toEqual(["home", "students", "finance"]);
     expect(ids(sections)).toContain("students");
     expect(ids(sections)).toContain("families");
     expect(ids(sections)).not.toContain("teachers");
@@ -185,11 +187,11 @@ describe("<SidebarNav> per user", () => {
         .map((a) => a.textContent),
     ).toEqual([
       "الرئيسية",
-      "تحصيل الرسوم",
-      "تحصيل الشهر",
-      "الصندوق",
       "قائمة الطلاب",
       "أولياء الأمور",
+      "تحصيل الرسوم",
+      "تحصيل الشهر",
+      "المصروفات",
       "التقارير",
     ]);
     expect(
@@ -319,9 +321,13 @@ describe("navBlocks", () => {
       ),
     );
     expect(blocks[0]?.label).toBeNull();
-    expect(blocks[0]?.items.map((i) => i.id)).toEqual(["dashboard"]);
+    // «الطلاب» is alone in its group: it needs no title over it.
+    expect(blocks[0]?.items.map((i) => i.id)).toEqual([
+      "dashboard",
+      "students",
+    ]);
     expect(
-      blocks.find((b) => b.label === "تحصيل الرسوم")?.items.map((i) => i.id),
+      blocks.find((b) => b.label === "الرسوم")?.items.map((i) => i.id),
     ).toEqual(["families", "month-collection"]);
     expect(blocks.find((b) => b.label === "الشؤون الأكاديمية")).toBeDefined();
   });
@@ -352,24 +358,90 @@ describe("each role's menu stays small (DEC-031)", () => {
     expect(owner.length).toBeLessThanOrEqual(16);
   });
 
-  it("only the owner and the accountant get «المحاسبة» (DEC-048)", () => {
-    for (const who of ["owner", "accountant"] as const)
+  it("the books are the owner's and the accountant's; who only sees the expenses gets «المصروفات» (DEC-050)", () => {
+    const accounting = appRoutes.find((r) => r.id === "accounting")!;
+    const seed = resetDb("all");
+    const itemOf = (who: keyof Seed["users"]) =>
+      navItem(
+        accounting,
+        grantsFor(
+          seed.users[who],
+          seed.db.userRoles,
+          seed.db.roles,
+          seed.db.permissions,
+        ),
+        defaultEnabledModules(),
+      );
+    for (const who of ["owner", "accountant"] as const) {
       expect(menuOf(who)).toContain("accounting");
+      expect(itemOf(who)).toMatchObject({
+        title: "المحاسبة",
+        to: "/accounting",
+      });
+    }
+    for (const who of ["branchManager", "financeAffairs"] as const) {
+      expect(menuOf(who)).toContain("accounting");
+      expect(itemOf(who)).toMatchObject({
+        title: "المصروفات",
+        to: "/accounting?tab=expenses",
+      });
+    }
+    for (const who of ["studentAffairs", "teacher"] as const)
+      expect(menuOf(who)).not.toContain("accounting");
+  });
+
+  it("has no «الصندوق» for anyone (DEC-050)", () => {
+    expect(appRoutes.map((r) => r.path)).not.toContain("/cash");
+    expect(appRoutes.map((r) => r.title)).not.toContain("الصندوق");
+  });
+
+  it("keeps what belongs together side by side, the student first and the setup last", () => {
+    const list = menuOf("owner");
+    const inOrder = [
+      "dashboard",
+      "students",
+      "families",
+      "month-collection",
+      "payments",
+      "accounting",
+      "canteen",
+      "reports",
+      "academic-years",
+      "school-settings",
+    ].map((id) => list.indexOf(id));
+    expect(inOrder).not.toContain(-1);
+    expect(inOrder).toEqual([...inOrder].sort((a, b) => a - b));
+  });
+
+  it("only the owner, the general manager and the accountant get «المقصف» (DEC-049)", () => {
+    for (const who of ["owner", "accountant"] as const)
+      expect(menuOf(who)).toContain("canteen");
     for (const who of [
       "branchManager",
       "financeAffairs",
       "studentAffairs",
       "teacher",
     ] as const)
-      expect(menuOf(who)).not.toContain("accounting");
-  });
-
-  it("the canteen folds out of the clerk's full menu, and stays in the owner's and the accountant's (DEC-049)", () => {
-    expect(menuOf("financeAffairs")).not.toContain("canteen");
-    expect(menuOf("financeAffairs")).toHaveLength(6);
-    for (const who of ["owner", "accountant"] as const)
-      expect(menuOf(who)).toContain("canteen");
-    expect(menuOf("teacher")).not.toContain("canteen");
+      expect(menuOf(who)).not.toContain("canteen");
+    // No demo user is a general manager: the role itself.
+    const manager = SYSTEM_ROLES.find((r) => r.key === "general_manager")!;
+    const grants = manager.grants.flatMap(([resource, actions]) =>
+      actions.map((action) => ({
+        resource,
+        action,
+        scopeType: "school" as const,
+        scopeId: null,
+      })),
+    );
+    expect(
+      ids(
+        navSections(grants, {
+          includePlanned: false,
+          folded: true,
+          modules: new Set(defaultEnabledModules()),
+        }),
+      ),
+    ).toContain("canteen");
   });
 
   it("the branch manager has reports but not users or setup", () => {
@@ -397,7 +469,7 @@ describe("each role's menu stays small (DEC-031)", () => {
       grant("fees"),
       grant("payments"),
       grant("students"),
-      grant("cashboxes"),
+      grant("expenses"),
       grant("reports"),
     ];
     // The sidebar asks to fold: seven links become six, without the receipts.

@@ -12,11 +12,9 @@ import type {
   CancelDiscountInput,
   CancelPaymentInput,
   CancelExpenseInput,
-  CloseCashDayInput,
   CreateExpenseInput,
   ExpenseCategoryInput,
   IsoDate,
-  ReopenCashDayInput,
   UpdateExpenseInput,
   ChangePayerInput,
   CopyPriceListInput,
@@ -36,12 +34,10 @@ import type {
 } from "@/shared/schemas";
 import {
   services,
-  type ClosingListParams,
   type ExpenseListParams,
   type JournalListParams,
   type FamilyListParams,
   type RegistrationFeesParams,
-  type MovementListParams,
   type PaymentListParams,
 } from "@/services";
 import { queryKeys } from "./keys";
@@ -388,26 +384,7 @@ export const useUpdateMessageTemplates = moneyMutation(
     services.financeSettings.updateMessageTemplates(patch),
 );
 
-/* ---------- cash ---------- */
-
-export function useCashboxes() {
-  const s = useQueryScope();
-  return useQuery({
-    queryKey: queryKeys.cash.cashboxes(s),
-    queryFn: () => services.cash.listCashboxes({ branchId: s.branchId }),
-    enabled: s.userId !== null,
-  });
-}
-
-export function useCashMovements(params: MovementListParams) {
-  const s = useQueryScope();
-  return useQuery({
-    queryKey: queryKeys.cash.movements(s, params),
-    queryFn: () => services.cash.listMovements(params),
-    enabled: s.userId !== null,
-    placeholderData: keepPreviousData,
-  });
-}
+/* ---------- expenses ---------- */
 
 export function useExpenses(params: Omit<ExpenseListParams, "branchId"> = {}) {
   const s = useQueryScope();
@@ -449,43 +426,6 @@ export function useAccountingOverview(
   });
 }
 
-/* ---------- the cash day (DEC-030) ---------- */
-
-/** Each visible cashbox today and the days still to close (home card). */
-export function useCashOverview(opts: { enabled?: boolean } = {}) {
-  const s = useQueryScope();
-  return useQuery({
-    queryKey: queryKeys.cash.overview(s),
-    queryFn: () => services.cash.overview({ branchId: s.branchId }),
-    enabled: s.userId !== null && (opts.enabled ?? true),
-  });
-}
-
-/** One day of a cashbox (today when no date). */
-export function useCashDay(cashboxId: Id | null, date: IsoDate | null = null) {
-  const s = useQueryScope();
-  return useQuery({
-    queryKey: queryKeys.cash.day(s, cashboxId ?? "", date),
-    queryFn: () =>
-      services.cash.getDay({
-        cashboxId: cashboxId ?? "",
-        date: date ?? undefined,
-      }),
-    enabled: s.userId !== null && cashboxId !== null,
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useCashClosings(params: ClosingListParams | null) {
-  const s = useQueryScope();
-  return useQuery({
-    queryKey: queryKeys.cash.closings(s, params ?? { cashboxId: "" }),
-    queryFn: () => services.cash.listClosings(params ?? { cashboxId: "" }),
-    enabled: s.userId !== null && params !== null,
-    placeholderData: keepPreviousData,
-  });
-}
-
 export function useExpenseCategories() {
   const s = useQueryScope();
   return useQuery({
@@ -495,7 +435,7 @@ export function useExpenseCategories() {
   });
 }
 
-/** Cash moved or a day closed: the cash views, the dashboard and the log. */
+/** Money moved: the books, the dashboard, the reports and the log. */
 const cashMutation = <T, R>(fn: (input: T) => Promise<R>) =>
   function useCashMutation() {
     const qc = useQueryClient();
@@ -522,14 +462,6 @@ export const useUpdateExpense = cashMutation(
 export const useCancelExpense = cashMutation(
   ({ id, input, key }: Keyed<{ id: Id; input: CancelExpenseInput }>) =>
     services.cash.cancelExpense(id, input, key),
-);
-export const useCloseCashDay = cashMutation(
-  ({ input, key }: Keyed<{ input: CloseCashDayInput }>) =>
-    services.cash.closeDay(input, key),
-);
-export const useReopenCashDay = cashMutation(
-  ({ id, input, key }: Keyed<{ id: Id; input: ReopenCashDayInput }>) =>
-    services.cash.reopenDay(id, input, key),
 );
 export const useCreateExpenseCategory = cashMutation(
   (input: ExpenseCategoryInput) => services.cash.createExpenseCategory(input),

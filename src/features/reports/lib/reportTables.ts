@@ -7,6 +7,7 @@ import type {
   CurrencyCode,
   DiscountReport,
   Id,
+  IsoDate,
   OversightEvent,
   OversightReport,
   PeriodReport,
@@ -230,17 +231,18 @@ export function discountTables(r: DiscountReport): ReportTable[] {
 /* ---------- oversight ---------- */
 
 const eventKindText = (e: OversightEvent) =>
-  `${oversightKindLabels[e.kind]}${e.afterClosing ? " (بعد الإقفال)" : ""}`;
+  `${oversightKindLabels[e.kind]}${e.late ? " (بعد يومه)" : ""}`;
+
+/** «المصروفات» of one day. */
+export const expensesOfDay = (date: IsoDate): string =>
+  `/accounting?tab=expenses&p=custom&from=${date}&to=${date}`;
 
 /** One line of the oversight table: where it leads is part of the line. */
 export function eventCells(e: OversightEvent): Cell[] {
   const title: Cell = e.link.paymentId
     ? { text: e.title, receiptId: e.link.paymentId }
-    : e.link.cashboxId
-      ? {
-          text: e.title,
-          to: `/cash?box=${e.link.cashboxId}${e.link.date ? `&date=${e.link.date}` : ""}`,
-        }
+    : e.link.expenseDate
+      ? { text: e.title, to: expensesOfDay(e.link.expenseDate) }
       : e.title;
   return [
     formatDateAr(e.date),

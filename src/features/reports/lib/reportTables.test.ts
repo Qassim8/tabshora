@@ -107,7 +107,7 @@ describe("oversight lines", () => {
   const event = (over: Partial<OversightEvent>): OversightEvent => ({
     id: "e",
     kind: "receipt_cancelled",
-    afterClosing: true,
+    late: true,
     at: "2026-12-10T09:00:00+03:00",
     date: "2026-12-10",
     actorId: "u",
@@ -118,57 +118,26 @@ describe("oversight lines", () => {
     currency: "SAR",
     amountMinor: 5000,
     reason: "مكرر",
-    link: { familyAccountId: "f1", paymentId: "p1", cashboxId: null, date: null },
+    link: { familyAccountId: "f1", paymentId: "p1", expenseDate: null },
     ...over,
   });
 
-  it("a receipt line opens the receipt, and says when it was after closing", () => {
+  it("a receipt line opens the receipt, and says when it was after its day", () => {
     const cells = eventCells(event({}));
-    expect(cells[1]).toBe("إلغاء إيصال (بعد الإقفال)");
+    expect(cells[1]).toBe("إلغاء إيصال (بعد يومه)");
     expect(cells[2]).toEqual({ text: "إيصال رقم 12 — أحمد", receiptId: "p1" });
   });
 
-  it("a cash line opens the cash day", () => {
+  it("an expense line opens the expenses of its day", () => {
     const cells = eventCells(
       event({
-        kind: "cash_shortage",
-        afterClosing: false,
-        link: { familyAccountId: null, paymentId: null, cashboxId: "box", date: "2026-12-03" },
+        kind: "expense_cancelled",
+        late: false,
+        link: { familyAccountId: null, paymentId: null, expenseDate: "2026-12-03" },
       }),
     );
-    expect(cells[2]).toEqual({ text: "إيصال رقم 12 — أحمد", to: "/cash?box=box&date=2026-12-03" });
-    expect(cells[1]).toBe("عجز في الصندوق");
-  });
-});
-
-import { cashAlerts } from "./homeAlerts";
-
-describe("the owner's cash warnings", () => {
-  const base = {
-    branchId: "a",
-    branchName: "الرياض",
-    cashboxId: "box",
-    currency: "SAR",
-    expectedMinor: 1000,
-    unclosedDays: [] as string[],
-    todayClosed: false,
-    lastDifferenceMinor: 0,
-    lastDifferenceDate: null,
-    recentDifferences: 0,
-  };
-  it("says nothing when every day is closed and nothing is off", () => {
-    expect(cashAlerts(base)).toEqual([]);
-  });
-  it("names the first unclosed day and how many more", () => {
-    const one = cashAlerts({ ...base, unclosedDays: ["2026-12-03"] });
-    expect(one).toEqual(["لم يُقفل يوم الخميس 3 ديسمبر 2026"]);
-    const two = cashAlerts({ ...base, unclosedDays: ["2026-12-02", "2026-12-03"] });
-    expect(two[0]).toContain("وأيام أخرى: 1");
-  });
-  it("counts the recent differences", () => {
-    expect(cashAlerts({ ...base, recentDifferences: 2 })).toEqual([
-      "فروق في الصندوق آخر 30 يوماً: 2",
-    ]);
+    expect(cells[2]).toEqual({ text: "إيصال رقم 12 — أحمد", to: "/accounting?tab=expenses&p=custom&from=2026-12-03&to=2026-12-03" });
+    expect(cells[1]).toBe("إلغاء مصروف");
   });
 });
 

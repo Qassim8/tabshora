@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CANTEEN_FUTURE } from "@/shared/canteen";
+import { canteenDateProblem } from "@/shared/canteen";
 import {
   IsoDate,
   type CanteenPurchase,
@@ -9,15 +9,18 @@ import {
 } from "@/shared/schemas";
 
 /** Messages say what to do (DEC-028). */
-const dateUpTo = (today: IsoDate) =>
-  IsoDate.refine((d) => d <= today, CANTEEN_FUTURE);
+const canteenDate = (today: IsoDate) =>
+  IsoDate.superRefine((d, ctx) => {
+    const message = canteenDateProblem(d, today);
+    if (message) ctx.addIssue({ code: "custom", message });
+  });
 
 /* ---------- a day's revenue ---------- */
 
 export const revenueSchema = (today: IsoDate) =>
   z
     .object({
-      date: dateUpTo(today),
+      date: canteenDate(today),
       /** Empty means none of it: a day may be all paper. */
       paperMinor: z.int().nullable(),
       coinsMinor: z.int().nullable(),
@@ -57,7 +60,7 @@ export const purchaseSchema = (today: IsoDate) =>
         .trim()
         .min(3, "اكتب ما اشتريته (3 أحرف فأكثر)")
         .max(200, "الوصف أطول من 200 حرف"),
-      date: dateUpTo(today),
+      date: canteenDate(today),
     })
     .refine((v) => (v.amountMinor ?? 0) > 0, {
       path: ["amountMinor"],

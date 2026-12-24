@@ -99,7 +99,7 @@ import {
 } from "@/mocks/ops/discountAlerts";
 import { branchCurrency } from "@/mocks/ops/queries";
 import { familyFeesDraft } from "@/mocks/ops/registerFamily";
-import { paymentDayClosed } from "@/mocks/ops/cash";
+import { dayPassed } from "@/shared/expenses";
 import { firstNameOf } from "@/shared/names";
 import type { MockDb } from "@/mocks/types";
 import type {
@@ -1135,13 +1135,15 @@ export function mockFinance(k: Kernel): FinanceRepository {
           verifyPath: payment.verificationToken
             ? `/r/${payment.verificationToken}`
             : null,
-          dayClosed: paymentDayClosed(db, payment),
+          dayPassed:
+            payment.status === "approved" &&
+            dayPassed(payment.receivedOn, k.today(payment.branchId)),
           can: {
             cancel:
               payment.status === "approved" &&
               refundedMinor === 0 &&
               can(grants, "cancel", "payments", target),
-            cancelClosed: can(grants, "cancel_closed", "payments", target),
+            cancelPast: can(grants, "cancel_closed", "payments", target),
             refund:
               payment.status === "approved" &&
               db.school.financePolicy.refundPolicy === "manual" &&
@@ -1153,7 +1155,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
     createPayment: (input) =>
       k.write("createPayment", input.idempotencyKey, input, () => {
         const box = k.db().cashboxes.find((c) => c.id === input.cashboxId);
-        if (!box) throw notFound("الصندوق");
+        if (!box) throw notFound("مكان الاستلام");
         k.require("create", "payments", { branchId: box.branchId });
         if (input.approve)
           k.require("approve", "payments", { branchId: box.branchId });
@@ -1182,8 +1184,11 @@ export function mockFinance(k: Kernel): FinanceRepository {
         const payment = paymentOrThrow(id);
         const { branchId } = payment;
         k.require("cancel", "payments", { branchId });
-        // A closed day's receipt: only who may cancel after closing (DEC-031).
-        if (paymentDayClosed(k.db(), payment))
+        // An earlier day's receipt: only the accountant or the owner (DEC-050).
+        if (
+          payment.status === "approved" &&
+          dayPassed(payment.receivedOn, k.today(branchId))
+        )
           k.require("cancel_closed", "payments", { branchId });
         return k.transaction(() =>
           cancelPayment(k.opContext(branchId), id, input),

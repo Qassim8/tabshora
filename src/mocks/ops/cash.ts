@@ -1,48 +1,32 @@
 import {
   CancelExpenseInput,
-  CloseCashDayInput,
   CreateExpenseInput,
   ExpenseCategoryInput,
-  ReopenCashDayInput,
   UpdateExpenseInput,
-  type CashDayClosing,
-  type CashMovement,
   type Cashbox,
   type Expense,
   type ExpenseCategory,
   type Id,
-  type IsoDate,
-  type Payment,
 } from "@/shared/schemas";
 import {
-  cashDateBlocker,
-  closeBlocker,
-  closingFigures,
-  isCashDayLocked,
-  reopenBlocker,
+  dayPassed,
   sameCategoryName,
-  summarizeCashDay,
   type CategoryRef,
-} from "@/shared/cashDay";
+} from "@/shared/expenses";
 import { conflict, notFound, validation } from "@/shared/errors";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
 
-/* ---------- reads ---------- */
-
-export const movementsOf = (db: MockDb, cashboxId: Id): CashMovement[] =>
-  db.cashMovements.filter((m) => m.cashboxId === cashboxId);
-
-export const closingsOf = (db: MockDb, cashboxId: Id): CashDayClosing[] =>
-  db.cashDayClosings.filter((c) => c.cashboxId === cashboxId);
-
-export function cashboxOrThrow(db: MockDb, id: Id): Cashbox {
-  const box = db.cashboxes.find((c) => c.id === id);
-  if (!box || box.archivedAt) throw notFound("الصندوق");
+/** Where a branch's money is written: its one ledger. */
+export function ledgerOfBranch(db: MockDb, branchId: Id): Cashbox {
+  const box = db.cashboxes.find(
+    (c) => c.branchId === branchId && c.archivedAt === null,
+  );
+  if (!box) throw notFound("الفرع");
   return box;
 }
 
-/** The category of an expense, by the expense's id (statement lines). */
+/** The category of an expense, by the expense's id. */
 export const categoryOfExpense =
   (db: MockDb) =>
   (expenseId: Id): CategoryRef | null => {
@@ -50,39 +34,6 @@ export const categoryOfExpense =
     const c = e && db.expenseCategories.find((x) => x.id === e.categoryId);
     return c ? { id: c.id, name: c.name } : null;
   };
-
-/** The expense's day is closed: no edit, and cancelling goes to today. */
-export const expenseDayClosed = (db: MockDb, e: Expense): boolean =>
-  isCashDayLocked(e.date, closingsOf(db, e.cashboxId));
-
-/**
- * The receipt's own cash day is closed (or lies before the last closed day).
- * Cancelling it then moves the current day's expected cash, so it needs
- * payments:cancel_closed, not just payments:cancel.
- */
-export const paymentDayClosed = (db: MockDb, p: Payment): boolean =>
-  p.status === "approved" &&
-  isCashDayLocked(p.receivedOn, closingsOf(db, p.cashboxId));
-
-/** Throws the user-facing reason when cash cannot be dated `date`. */
-export function assertCashDateOpen(
-  ctx: OpContext,
-  cashboxId: Id,
-  date: IsoDate,
-) {
-  const why = cashDateBlocker(date, ctx.today, closingsOf(ctx.db, cashboxId));
-  if (why) throw validation(why);
-}
-
-export function summaryOf(db: MockDb, box: Cashbox, date: IsoDate) {
-  return summarizeCashDay({
-    date,
-    currency: box.currency,
-    movements: movementsOf(db, box.id),
-    closings: closingsOf(db, box.id),
-    categoryOf: categoryOfExpense(db),
-  });
-}
 
 /* ---------- expenses ---------- */
 
@@ -120,22 +71,17 @@ function expenseOrThrow(db: MockDb, id: Id): Expense {
   return e;
 }
 
-/**
- * Records an expense. Cash leaves the drawer (a movement out, method cash);
- * «تحويل/بنك» is written with its method and is never counted (DEC-030).
- * Dated today or an earlier day that is still open.
- */
+/** Records an expense dated today or earlier, and its line in the ledger. */
 export function createExpense(
   ctx: OpContext,
   raw: CreateExpenseInput,
 ): Expense {
   const input = parse(CreateExpenseInput, raw);
   const { db } = ctx;
-  const box = cashboxOrThrow(db, input.cashboxId);
+  const box = ledgerOfBranch(db, input.branchId);
   activeCategory(db, input.categoryId);
   if (input.date > ctx.today)
     throw validation("لا يُسجَّل مصروف بتاريخ بعد اليوم");
-  if (input.method === "cash") assertCashDateOpen(ctx, box.id, input.date);
 
   const expense: Expense = {
     id: ctx.newId(),
@@ -205,10 +151,9 @@ export const liveMovementOf = (db: MockDb, expenseId: Id) => {
 };
 
 /**
- * Edits an expense while its day is open (DEC-038: movements are append-only,
- * so an edit reverses the live movement on its old day and writes a new one
- * with the new values, and the expense row is updated). A closed day's
- * expense is cancelled instead.
+ * Edits an expense (DEC-038: movements are append-only, so an edit reverses
+ * the live movement on its own day and writes a new one with the new values,
+ * and the expense row is updated).
  */
 export function updateExpense(
   ctx: OpContext,
@@ -219,15 +164,9 @@ export function updateExpense(
   const { db } = ctx;
   const expense = expenseOrThrow(db, id);
   if (expense.status !== "recorded") throw conflict("المصروف ملغى؛ لا يُعدَّل");
-  if (expenseDayClosed(db, expense))
-    throw conflict(
-      "أُقفل يوم هذا المصروف فلا يُعدَّل؛ يلغيه المحاسب ثم يُسجَّل من جديد",
-    );
   activeCategory(db, input.categoryId, expense.categoryId);
   if (input.date > ctx.today)
     throw validation("لا يُسجَّل مصروف بتاريخ بعد اليوم");
-  if (input.method === "cash")
-    assertCashDateOpen(ctx, expense.cashboxId, input.date);
 
   const before = { ...expense };
   const live = liveMovementOf(db, expense.id);
@@ -277,9 +216,8 @@ export function updateExpense(
 }
 
 /**
- * Cancels without deleting: a reversing movement on the expense's own day
- * while it is open, or on today (the current open day) once that day is
- * closed, so a closed day's figures never change (DEC-023, DEC-030).
+ * Cancels without deleting: a reversing movement dated today, so an earlier
+ * day keeps its figures (DEC-023, DEC-050).
  */
 export function cancelExpense(
   ctx: OpContext,
@@ -290,9 +228,7 @@ export function cancelExpense(
   const { db } = ctx;
   const expense = expenseOrThrow(db, id);
   if (expense.status === "cancelled") throw conflict("المصروف ملغى من قبل");
-  const afterClosing = expenseDayClosed(db, expense);
-  const on = afterClosing ? ctx.today : expense.date;
-  if (expense.method === "cash") assertCashDateOpen(ctx, expense.cashboxId, on);
+  const late = dayPassed(expense.date, ctx.today);
 
   const m = liveMovementOf(db, expense.id);
   if (m)
@@ -301,7 +237,7 @@ export function cancelExpense(
       id: ctx.newId(),
       direction: "in",
       kind: "expense_reversal",
-      occurredOn: on,
+      occurredOn: ctx.today,
       reversesMovementId: m.id,
       createdBy: ctx.actorId,
       createdAt: ctx.now,
@@ -312,11 +248,11 @@ export function cancelExpense(
     cancelReason: reason,
     cancelledBy: ctx.actorId,
     cancelledAt: ctx.now,
-    cancelledOn: on,
+    cancelledOn: ctx.today,
     updatedAt: ctx.now,
   });
   writeAudit(ctx, {
-    action: afterClosing ? "expense.cancel_after_closing" : "expense.cancel",
+    action: late ? "expense.cancel_after_closing" : "expense.cancel",
     entityType: "expense",
     entityId: expense.id,
     branchId: expense.branchId,
@@ -396,98 +332,4 @@ export function deleteExpenseCategory(ctx: OpContext, id: Id): void {
     branchId: null,
     before: c ?? null,
   });
-}
-
-/* ---------- closing ---------- */
-
-/**
- * Closes one cash day: the counted cash against the expected, the
- * difference (with a note when not 0), what was handed to the management,
- * and what is carried to the next day. The whole day is frozen in `summary`.
- */
-export function closeCashDay(
-  ctx: OpContext,
-  raw: CloseCashDayInput,
-): CashDayClosing {
-  const input = parse(CloseCashDayInput, raw);
-  const { db } = ctx;
-  const box = cashboxOrThrow(db, input.cashboxId);
-  const why = closeBlocker({
-    date: input.date,
-    today: ctx.today,
-    movements: movementsOf(db, box.id),
-    closings: closingsOf(db, box.id),
-  });
-  if (why) throw conflict(why);
-  const summary = summaryOf(db, box, input.date);
-  const notes = input.notes?.trim() || null;
-  const fig = closingFigures({
-    expectedMinor: summary.expectedMinor,
-    countedMinor: input.countedMinor,
-    handedOverMinor: input.handedOverMinor,
-    notes,
-  });
-  if (fig.issue) throw validation(fig.issue);
-
-  const closing: CashDayClosing = {
-    id: ctx.newId(),
-    cashboxId: box.id,
-    branchId: box.branchId,
-    date: input.date,
-    currency: box.currency,
-    openingMinor: summary.openingMinor,
-    expectedMinor: summary.expectedMinor,
-    countedMinor: input.countedMinor,
-    differenceMinor: fig.differenceMinor,
-    handedOverMinor: input.handedOverMinor,
-    carriedMinor: fig.carriedMinor,
-    notes,
-    summary,
-    closedBy: ctx.actorId,
-    closedAt: ctx.now,
-    reopenedBy: null,
-    reopenedAt: null,
-    reopenReason: null,
-  };
-  db.cashDayClosings.push(closing);
-  writeAudit(ctx, {
-    action: "cash.close",
-    entityType: "cash_day_closing",
-    entityId: closing.id,
-    branchId: box.branchId,
-    after: closing,
-    reason: notes,
-  });
-  return closing;
-}
-
-/**
- * Reopens the last closed day only, with a reason. The row stays with
- * who/when/why; closing again writes a new row.
- */
-export function reopenCashDay(
-  ctx: OpContext,
-  closingId: Id,
-  raw: ReopenCashDayInput,
-): CashDayClosing {
-  const { reason } = parse(ReopenCashDayInput, raw);
-  const { db } = ctx;
-  const closing = db.cashDayClosings.find((c) => c.id === closingId);
-  if (!closing) throw notFound("إقفال اليوم");
-  const why = reopenBlocker(closing, closingsOf(db, closing.cashboxId));
-  if (why) throw conflict(why);
-  const before = { ...closing };
-  closing.reopenedBy = ctx.actorId;
-  closing.reopenedAt = ctx.now;
-  closing.reopenReason = reason;
-  writeAudit(ctx, {
-    action: "cash.reopen",
-    entityType: "cash_day_closing",
-    entityId: closing.id,
-    branchId: closing.branchId,
-    before,
-    after: closing,
-    reason,
-  });
-  return closing;
 }

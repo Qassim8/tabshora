@@ -1,7 +1,7 @@
 /**
  * What only the server can show for undoing money (B3-1): two requests at
- * once on one receipt, one payer or one discount, a failure in the middle, a
- * day closed while the request waits, and what the database itself refuses.
+ * once on one receipt, one payer or one discount, a failure in the middle,
+ * and what the database itself refuses.
  * The rules both sides share are in src/services/mock/payments.parity.test.ts
  * and discounts.parity.test.ts.
  */
@@ -12,7 +12,7 @@ import type { CreatePaymentInput, Id, Payment, PaymentMethod } from "@/shared/sc
 import { SEED_TODAY } from "@/mocks/seed";
 import { parityTargets } from "@/test/parity";
 import type { Parity } from "@/test/parityTypes";
-import { closeThrough, outcome, races } from "./support/race";
+import { outcome, races } from "./support/race";
 
 const make = parityTargets[0]![1];
 type ServerParity = Parity & { rawPool: pg.Pool };
@@ -20,7 +20,7 @@ type ServerParity = Parity & { rawPool: pg.Pool };
 describe("undoing money on the server", () => {
   let h: ServerParity;
   const raw = () => h.rawPool;
-  const { together, inTurn } = races(raw);
+  const { together } = races(raw);
   const finance = () => h.services.finance;
   const key = () => crypto.randomUUID();
 
@@ -104,20 +104,6 @@ describe("undoing money on the server", () => {
       expect(outcome(all)).toEqual({ ok: 1, codes: ["conflict"] });
       expect(await left()).toBe(before);
     });
-
-    it("the day closed while a cancellation waits: the collector is refused, as after any closing", async () => {
-      await h.as("financeAffairs");
-      const p = await pay(5000);
-      const { cash } = h.services;
-      const { summary: due, pendingDays } = await cash.getDay({ cashboxId: box().id, date: SEED_TODAY });
-      for (const d of pendingDays) if (d < SEED_TODAY) await closeThrough(h.services, box().id, d);
-      const all = await inTurn("select id from cashboxes where id = $1 for update", box().id, [
-        () => cash.closeDay({ cashboxId: box().id, date: SEED_TODAY, countedMinor: due.expectedMinor }, key()),
-        () => cancel(p.id),
-      ]);
-      expect(outcome(all)).toEqual({ ok: 1, codes: ["forbidden"] });
-      expect(await statusOf(p.id)).toBe("approved");
-    });
   });
 
   describe("the payer changes while the request waits", () => {
@@ -150,19 +136,6 @@ describe("undoing money on the server", () => {
     );
     expect(outcome(all)).toEqual({ ok: 1, codes: [] });
     expect((await school()).p).toMatchObject({ refundPolicy: "none", lastBankakRate: "777" });
-  });
-
-  describe("a day already closed", () => {
-    it("today: no cash goes out, whoever asks; a transfer still can", async () => {
-      const cash = await pay(5000);
-      const transfer = await pay(4000, "bank_transfer");
-      await closeThrough(h.services, box().id, SEED_TODAY);
-      for (const undo of [() => cancel(cash.id), () => refund(cash.id, 1000)])
-        await expect(undo()).rejects.toMatchObject({ code: "validation", message: expect.stringContaining("صندوق اليوم مقفل") as string });
-      expect(await held(cash.id)).toEqual({ ledger: 5000, allocated: 5000 });
-      await cancel(transfer.id);
-      expect(await held(transfer.id)).toEqual({ ledger: 0, allocated: 0 });
-    });
   });
 
   describe("a failure in the middle changes nothing, and it works afterwards", () => {

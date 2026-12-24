@@ -223,20 +223,6 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
     expect(await h.probe.rows("cashMovements", { sourceId: p.id })).toHaveLength(1);
   });
 
-  it("a closed day takes no cash; a transfer is not the drawer's", async () => {
-    const family = fam().threeKids;
-    const { box } = boxFor(family);
-    const closed = h.seed.db.cashDayClosings.filter((c) => c.cashboxId === box.id && c.reopenedAt === null).at(-1);
-    if (!closed) throw new Error("the seed has no closed day");
-    await as("accountant");
-    const on = (method: "cash" | "bank_transfer") =>
-      svc().finance.createPayment(input(family, [{ method, amountMinor: 1000 }], { receivedOn: closed.date }));
-    const e = await rejection(on("cash"));
-    expect(e.code).toBe("validation");
-    expect(e.message).toContain("مقفل");
-    expect((await on("bank_transfer")).receivedOn).toBe(closed.date);
-  });
-
   type Movement = Pick<CashMovement, "id" | "kind" | "direction" | "method" | "amountMinor" | "occurredOn" | "reversesMovementId">;
   const movementsOf = (id: Id) => h.probe.rows<Movement>("cashMovements", { sourceId: id });
   const allocationsOf = (paymentId: Id) => h.probe.rows<PaymentAllocation>("paymentAllocations", { paymentId });
@@ -296,16 +282,15 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
       await expectCode(svc().finance.approvePayment(draft.id, crypto.randomUUID()), "conflict");
     });
 
-    it("a closed day's receipt needs payments:cancel_closed, is written down apart, and its cash goes back today", async () => {
+    it("an earlier day's receipt needs payments:cancel_closed, is written down apart, and its cash goes back today", async () => {
       const { box } = boxFor(fam().threeKids);
-      const closed = h.seed.db.cashDayClosings.filter((c) => c.cashboxId === box.id && c.reopenedAt === null).at(-1);
       const old = h.seed.db.payments.find(
         (p) =>
-          p.cashboxId === box.id && p.status === "approved" && p.receivedOn <= (closed?.date ?? "") &&
+          p.cashboxId === box.id && p.status === "approved" && p.receivedOn < SEED_TODAY &&
           h.seed.db.paymentLines.some((l) => l.paymentId === p.id && l.method === "cash"),
       );
-      if (!old) throw new Error("seed: no closed day's cash receipt");
-      expect((await svc().finance.getReceipt(old.id)).dayClosed).toBe(true);
+      if (!old) throw new Error("seed: no earlier day's cash receipt");
+      expect((await svc().finance.getReceipt(old.id)).dayPassed).toBe(true);
       await expectCode(cancel(old.id), "forbidden");
       expect((await svc().finance.getReceipt(old.id)).payment.status).toBe("approved");
       await as("accountant");
@@ -505,11 +490,11 @@ describe.each(parityTargets)("receiving payments (%s)", (_kind, make) => {
           refundedMinor: 0,
           remainingNowMinor: left,
           remainingAfterCancelMinor: left + 2000,
-          dayClosed: false,
-          can: { cancel: true, cancelClosed: false, refund: false },
+          dayPassed: false,
+          can: { cancel: true, cancelPast: false, refund: false },
         });
       await as("accountant");
-      expect((await svc().finance.getReceipt(p.id)).can).toEqual({ cancel: true, cancelClosed: true, refund: false });
+      expect((await svc().finance.getReceipt(p.id)).can).toEqual({ cancel: true, cancelPast: true, refund: false });
       await h.arrange.financePolicy({ refundPolicy: "manual" });
       expect((await svc().finance.getReceipt(p.id)).can.refund).toBe(true);
     });
