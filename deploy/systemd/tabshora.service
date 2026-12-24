@@ -1,0 +1,62 @@
+[Unit]
+Description=Tabshora API server
+After=network.target postgresql@17-main.service
+Wants=postgresql@17-main.service
+# A wrong setting (a missing key of old receipts, say) stops the start: after
+# 30 tries in 5 minutes systemd gives up and the alert goes out.
+StartLimitIntervalSec=5min
+StartLimitBurst=30
+OnFailure=tabshora-alert@%n.service
+
+[Service]
+Type=exec
+User=tabshora
+Group=tabshora
+WorkingDirectory=/opt/tabshora/current/server
+EnvironmentFile=/etc/tabshora/env
+# COMMIT_SHA, written into each release (06-deploy.md §7).
+EnvironmentFile=/opt/tabshora/current/release.env
+ExecStart=/usr/bin/node --enable-source-maps dist/index.js
+Restart=always
+RestartSec=5
+# SIGTERM: the server finishes the open requests, then closes the pool.
+TimeoutStopSec=30
+MemoryMax=1536M
+
+# The one place it writes: the attachment files, FILES_DIR=/var/lib/tabshora/files.
+StateDirectory=tabshora
+StateDirectoryMode=0750
+UMask=0077
+PrivateTmp=yes
+
+# It talks to Caddy and PostgreSQL on this machine and to nobody else.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+# MemoryDenyWriteExecute is left out on purpose: V8 compiles to memory and does not start with it.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

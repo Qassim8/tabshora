@@ -119,6 +119,23 @@ describe("users page", () => {
     expect(seed.db.mustChangePassword).toContain(seed.users.financeAffairs);
   });
 
+  it("a locked account says so, with its failed sign-ins, and is unlocked in one tap", async () => {
+    const user = userEvent.setup();
+    seed.db.accountLocks.push({
+      userId: seed.users.financeAffairs,
+      lockedUntil: new Date(Date.now() + 15 * 60_000).toISOString(),
+      failedLogins: 5,
+    });
+    show();
+    const card = await cardOf("سارة عبد الرحيم");
+    expect(card.getByText("مقفل مؤقتاً")).toBeInTheDocument();
+    expect(card.getByText(/محاولات دخول فاشلة في آخر 24 ساعة/)).toHaveTextContent("5");
+    expect((await cardOf("فاطمة الصادق")).queryByRole("button", { name: "فك القفل" })).not.toBeInTheDocument();
+    await user.click(card.getByRole("button", { name: "فك القفل" }));
+    await waitFor(() => expect(screen.queryByText("مقفل مؤقتاً")).not.toBeInTheDocument());
+    expect(seed.db.auditLogs.some((a) => a.action === "user.unlock")).toBe(true);
+  });
+
   it("a user without the right sees no page content", async () => {
     show("accountant");
     expect(await screen.findByRole("alert")).toBeInTheDocument();

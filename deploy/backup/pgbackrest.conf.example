@@ -1,0 +1,44 @@
+# /etc/pgbackrest/pgbackrest.conf (postgres:postgres 0600)
+# The database's backups and WAL, encrypted on this machine before they leave it.
+# The store is with another provider or in another region than the server.
+
+[global]
+repo1-type=s3
+repo1-path=/pgbackrest
+repo1-s3-endpoint=CHANGE_ME
+repo1-s3-region=CHANGE_ME
+repo1-s3-bucket=CHANGE_ME
+repo1-s3-key=CHANGE_ME
+repo1-s3-key-secret=CHANGE_ME
+# Most stores that are not AWS need `path`; AWS itself takes `host`.
+repo1-s3-uri-style=path
+
+# Generate: openssl rand -base64 48
+# Without it no backup can be read. It is set before stanza-create and never
+# changed after; a copy is kept outside this machine (06-deploy.md §10).
+repo1-cipher-type=aes-256-cbc
+repo1-cipher-pass=CHANGE_ME
+
+# Four weekly full backups, about a month, with the WAL to restore to any
+# moment since the oldest of them.
+repo1-retention-full=4
+repo1-bundle=y
+repo1-block=y
+
+compress-type=zst
+process-max=2
+start-fast=y
+
+# WAL is pushed in the background as soon as a segment is finished. No
+# archive-push-queue-max on purpose: it drops WAL when the store is down for
+# long, and with it the days until the next backup. Instead WAL stays on the
+# disk, and rpo-check.sh reports it after 5 minutes.
+archive-async=y
+spool-path=/var/spool/pgbackrest
+
+log-level-console=info
+log-level-file=detail
+
+[tabshora]
+pg1-path=/var/lib/postgresql/17/main
+pg1-port=5432

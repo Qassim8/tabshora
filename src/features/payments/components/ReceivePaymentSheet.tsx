@@ -528,7 +528,7 @@ function BankakFields({ currency }: { currency: string }) {
       />
       <FormField<ReceivePaymentValues, "rate">
         name="rate"
-        label={`السعر: كم جنيهاً مقابل 1 ${own}`}
+        label={`السعر: كم جنيهاً سودانياً مقابل 1 ${own}`}
         required
         render={({ field, a11y }) => (
           <Input

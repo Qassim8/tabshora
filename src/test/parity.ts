@@ -51,6 +51,11 @@ const makeMock: ParityFactory = async (options) => {
     as: async (who) => {
       actor = seed.users[who];
     },
+    signIn: async (email, password) => {
+      const r = await parity.services.session.login({ email, password });
+      actor = r.userId;
+      return r;
+    },
     actorId: () => actor,
     probe,
     arrange: {
@@ -59,6 +64,16 @@ const makeMock: ParityFactory = async (options) => {
       },
       update: async (table, id, patch) => {
         Object.assign(table === "school" ? db.school : (db[table].find((r) => r.id === id) ?? {}), patch);
+      },
+      insert: async (table, row) => {
+        (db[table] as unknown as Record<string, unknown>[]).push(structuredClone(row));
+      },
+      lockAccount: async (userId, lockedUntil) => {
+        db.accountLocks.push({ userId, lockedUntil, failedLogins: 5 });
+      },
+      grantToRole: async (roleKey, resource, actions) => {
+        const roleId = db.roles.find((r) => r.key === roleKey)?.id ?? "";
+        for (const action of actions) db.permissions.push({ id: crypto.randomUUID(), roleId, resource, action });
       },
     },
     close: async () => undefined,

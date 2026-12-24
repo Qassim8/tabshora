@@ -1,0 +1,14 @@
+#!/bin/bash
+# The admin commands on the production machine, with the server's own settings:
+#   sudo tabshora-admin create-school --name "…" --currency SAR
+#   sudo tabshora-admin create-owner --email … --name "…"
+#   sudo tabshora-admin reset-password <email>
+# A temporary password is printed once, on this terminal only.
+set -euo pipefail
+
+[[ $EUID = 0 ]] || { echo "run it with sudo" >&2; exit 1; }
+[[ ${1:-} != maintenance ]] || { echo "use: systemctl start tabshora-maintenance.service" >&2; exit 2; }
+cd /opt/tabshora/current/server
+# env -i: a DATABASE_URL of the caller's shell must not win over the file's.
+exec runuser -u tabshora -- env -i PATH=/usr/bin:/bin HOME=/nonexistent \
+  /usr/bin/node --env-file=/etc/tabshora/env --import tsx src/cli/main.ts "$@"

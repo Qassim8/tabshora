@@ -60,7 +60,11 @@ npm run admin --prefix server -- reset-password <البريد>
 npm run admin --prefix server -- maintenance
 ```
 
-يعمل بدور القاعدة `tabshora_maintenance` عبر `MAINTENANCE_DATABASE_URL` (لا `DATABASE_URL`)، ويحذف `auth_events` الأقدم من 12 شهراً، والجلسات التي انتهت منذ أكثر من 7 أيام، ومفاتيح التكرار المنتهية، ثم يطبع الأعداد فقط. يُجدوَل بـsystemd timer في B5-1.
+يعمل بدور القاعدة `tabshora_maintenance` عبر `MAINTENANCE_DATABASE_URL` (لا `DATABASE_URL`)، ويحذف `auth_events` الأقدم من 12 شهراً، والجلسات التي انتهت منذ أكثر من 7 أيام، ومفاتيح التكرار المنتهية، ثم يطبع الأعداد فقط. يُجدوَل بـ`deploy/systemd/tabshora-maintenance.timer`.
+
+## النشر
+
+[06-deploy.md](06-deploy.md): من خادم Ubuntu نظيف إلى التشغيل، والنسخ الاحتياطي، والتراجع، وقائمة ما قبل أول مدرسة. الملفات في `deploy/`.
 
 ## الوحدات المفعّلة (DEC-040)
 

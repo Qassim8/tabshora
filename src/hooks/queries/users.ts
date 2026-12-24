@@ -18,7 +18,8 @@ function useUsersMutation<V, R>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () =>
+    // Also after a failure: a lost answer may have been done on the server.
+    onSettled: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.users.all }),
         qc.invalidateQueries({ queryKey: queryKeys.session.all }),
@@ -28,16 +29,24 @@ function useUsersMutation<V, R>(fn: (v: V) => Promise<R>) {
 }
 
 export const useCreateUser = () =>
-  useUsersMutation((input: UserInput) => services.users.create(input));
+  useUsersMutation((v: { input: UserInput; key: Id }) =>
+    services.users.create(v.input, v.key),
+  );
 
 export const useUpdateUser = () =>
-  useUsersMutation((v: { id: Id; input: UserInput }) =>
-    services.users.update(v.id, v.input),
+  useUsersMutation((v: { id: Id; input: UserInput; key: Id }) =>
+    services.users.update(v.id, v.input, v.key),
   );
 
 export const useSetUserActive = () =>
-  useUsersMutation((v: { id: Id; active: boolean }) =>
-    services.users.setActive(v.id, v.active),
+  useUsersMutation((v: { id: Id; active: boolean; key: Id }) =>
+    services.users.setActive(v.id, v.active, v.key),
+  );
+
+/** Ends the lock after wrong passwords. */
+export const useUnlockUser = () =>
+  useUsersMutation((v: { id: Id; key: Id }) =>
+    services.users.unlock(v.id, v.key),
   );
 
 /** Demo sign-in: the email picks the account (the password is not checked). */
@@ -50,7 +59,9 @@ export function useLogin() {
 
 /** A new temporary password for another user; shown once by the caller. */
 export const useResetUserPassword = () =>
-  useUsersMutation((id: Id) => services.users.resetPassword(id));
+  useUsersMutation((v: { id: Id; key: Id }) =>
+    services.users.resetPassword(v.id, v.key),
+  );
 
 /** The signed-in user's own password (also clears a temporary one). */
 export function useChangePassword() {

@@ -22,6 +22,7 @@ import {
   useSchoolSettings,
   useUpdateUser,
 } from "@/hooks/queries";
+import { useFormKey } from "@/hooks/useFormKey";
 import type { CreatedUser, UserListItem } from "@/shared/schemas";
 import { roleAlwaysSchoolWide } from "@/shared/userRules";
 import {
@@ -52,6 +53,7 @@ export function UserSheet({
   onOpenChange,
   onCreated,
 }: Props) {
+  const key = useFormKey();
   const create = useCreateUser();
   const update = useUpdateUser();
   const branches = useAllBranches();
@@ -87,8 +89,8 @@ export function UserSheet({
       form={form}
       onSubmit={async (v) => {
         const input = toUserInput(v, school.data?.defaultCountryCode);
-        if (user) await update.mutateAsync({ id: user.user.id, input });
-        else onCreated?.(await create.mutateAsync(input));
+        if (user) await update.mutateAsync({ id: user.user.id, input, key });
+        else onCreated?.(await create.mutateAsync({ input, key }));
         if (user) toast.success("تم حفظ المستخدم");
         onOpenChange(false);
       }}

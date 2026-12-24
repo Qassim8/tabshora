@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays } from "@/shared/dates";
 import { AppError } from "@/shared/errors";
 import { splitFullName } from "@/shared/names";
-import type { RegisterFamilyInput } from "@/shared/schemas";
+import type { RegisterFamilyInput, RegisterFamilyResult } from "@/shared/schemas";
 import { unpaidChargesOf } from "@/mocks/ops/family";
 import { parityTargets } from "@/test/parity";
 import type { Parity } from "@/test/parityTypes";
@@ -262,16 +262,23 @@ describe("students on the server", () => {
       await raw().query(`
         create function slow_guardian() returns trigger language plpgsql as $$ begin perform pg_sleep(0.3); return new; end $$;
         create trigger slow_guardian before insert on guardians for each row execute function slow_guardian();`);
-      const results = await Promise.allSettled([
-        h.services.students.registerFamily(request("0509994444", [child("ليان محمد الحربي")])),
-        h.services.students.registerFamily(request("0509994444", [child("نورة محمد الحربي", { student: { ...child().student, ...splitFullName("نورة محمد الحربي") } })])),
-      ]);
-      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-      const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
-      expect(rejected.reason).toMatchObject({ code: "conflict" });
+      const names = ["ليان محمد الحربي", "نورة محمد الحربي"] as const;
+      const results = await Promise.allSettled(
+        names.map((name) => h.services.students.registerFamily(request("0509994444", [child(name)]))),
+      );
+      // Either request may take the lock first; what counts is that exactly one does.
+      expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+      const won = results.findIndex((r) => r.status === "fulfilled");
+      const winner = (results[won] as PromiseFulfilledResult<RegisterFamilyResult>).value;
+      const loser = results[1 - won] as PromiseRejectedResult;
+      // Refused for the phone, pointing at the guardian the winner made.
+      expect(loser.reason).toMatchObject({ code: "conflict", details: { guardianId: winner.guardianId } });
       expect((await raw().query("select count(*)::int as n from guardians where phone = '+966509994444'")).rows[0]?.n).toBe(1);
       expect((await raw().query("select count(*)::int as n from family_accounts f join guardians g on g.id = f.guardian_id where g.phone = '+966509994444'")).rows[0]?.n).toBe(1);
-      expect(await h.probe.rows("students", { fullName: "ليان محمد الحربي" })).toHaveLength(1);
+      const stored = await h.probe.rows("students", { fullName: names[won]! });
+      expect(stored.map((s) => s.id)).toEqual(winner.students.map((s) => s.id));
+      expect(stored).toHaveLength(1);
+      expect(await h.probe.rows("students", { fullName: names[1 - won]! })).toHaveLength(0);
     });
 
     it("two requests with the same key at once: one registration, both get its result", async () => {

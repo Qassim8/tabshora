@@ -62,14 +62,28 @@ describe("logs hold no personal data (03-auth-security §8)", () => {
 
   it("pino blanks the sensitive paths even if someone logs them by mistake", async () => {
     f.logs.length = 0;
-    f.app.log.info({
-      req: { headers: { cookie: "tb_access=abc", authorization: "Bearer zzz", "x-csrf-token": "csrf-value" } },
-      body: { password: "p-1", newPassword: "p-2", currentPassword: "p-3" },
-      user: { email: "a@b.example", phone: "+249900000000", fullName: "اسم كامل", documentNumber: "D-123" },
-    }, "oops");
-    const out = f.logs.join("");
-    for (const leak of ["abc", "zzz", "csrf-value", "p-1", "p-2", "p-3", "a@b.example", "249900000000", "اسم كامل", "D-123"])
-      expect(out, leak).not.toContain(leak);
-    expect(out).toContain("[Redacted]");
+    // Every value is unique: a short one ("p-1") also matches a host name such as "ip-10-0-131-24".
+    const secrets = (group: string, ...names: string[]) =>
+      Object.fromEntries(names.map((n) => [n, `LEAK-${group}-${n}`]));
+    const passwords = ["password", "newPassword", "currentPassword"];
+    const logged = {
+      req: { headers: secrets("req", "cookie", "authorization", "x-csrf-token") },
+      res: { headers: secrets("res", "set-cookie") },
+      body: secrets("body", ...passwords),
+      user: secrets("user", ...passwords, "temporaryPassword", "phone", "email", "fullName", "documentNumber", "token"),
+    };
+    // Fastify's own serializers drop the headers before redaction, which would hide a missing
+    // path: here they are let through, so only `redact` stands between them and the log.
+    const asIs = (v: unknown) => v;
+    f.app.log.child({}, { serializers: { req: asIs, res: asIs } }).info(logged, "oops");
+    const blank = (o: object) => Object.fromEntries(Object.keys(o).map((k) => [k, "[Redacted]"]));
+    expect(f.logs.join("")).not.toContain("LEAK-");
+    // Each one is there and blanked, not merely absent.
+    expect(JSON.parse(lines()[0]!)).toMatchObject({
+      req: { headers: blank(logged.req.headers) },
+      res: { headers: blank(logged.res.headers) },
+      body: blank(logged.body),
+      user: blank(logged.user),
+    });
   });
 });

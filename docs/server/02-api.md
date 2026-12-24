@@ -288,12 +288,21 @@
 | `dashboard.summary` | `GET /dashboard/summary?branchId&academicYearId` | جلسة؛ البطاقات بالصلاحية |
 | `audit.list` | `GET /audit-logs?branchId&entityType&entityId&page…` | `audit_log:view` |
 | `users.list` | `GET /users` → `UsersView` | `users:view` (مدرسة) |
-| `users.create` | `POST /users` (`UserInput`) → **`{ user, temporaryPassword }`** | `users:create` 🔒 (بلا الكلمة) |
-| `users.update` | `PUT /users/:id` (`UserInput`) → `User` | `users:update` 🔒 |
-| `users.setActive` | `POST /users/:id/active {active}` → `User` | `users:update` 🔒 (يلغي جلساته عند التعطيل) |
-| — | `POST /users/:id/reset-password` → `{ temporaryPassword }` | `users:update` 🔒 |
+| `users.create` | `POST /users` (`UserInput`) → **`{ user, temporaryPassword }`** | `users:create` 🔁 🔒 (بلا الكلمة) |
+| `users.update` | `PUT /users/:id` (`UserInput`) → `User` | `users:update` 🔁 🔒 |
+| `users.setActive` | `POST /users/:id/active {active}` → `User` | `users:update` 🔁 🔒 (يلغي جلساته عند التعطيل) |
+| `users.resetPassword` | `POST /users/:id/reset-password` → `{ temporaryPassword }` | `users:update` 🔁 🔒 (بلا الكلمة، ويلغي جلساته) |
+| `users.unlock` | `POST /users/:id/unlock` → 204 | `users:update` 🔁 🔒 |
 
 **تغيير في العقد:** `users.create` يعيد `{ user, temporaryPassword }` (الكلمة تظهر للمالك مرة واحدة، 03 §3). وتُضاف `users.resetPassword`. يُحدَّث `contracts.ts` والـmock في B4.
+
+**المستخدمون على الخادم (B4-2):**
+- **النطاق:** الصلاحية على نطاق المدرسة فقط (`managesUsers` في `shared/userRules.ts`). الصلاحية المحصورة بفرع لا تكفي، لأن الحساب ليس صفاً في فرع.
+- **مفتاح التكرار** معامل صريح في كل كتابة، كبقية العقد (DEC-044).
+- **الكلمة المؤقتة لا تُحفظ مع المفتاح.** `idempotency_keys.response_body` يحمل المستخدم وحده. فإعادة `create` أو `resetPassword` بالمفتاح نفسه لا تعيد الكلمة ولا تولّد غيرها، بل `409 conflict` برسالة تقول: أنشئ له «كلمة مرور جديدة» من بطاقته. هذا استثناء من قاعدة «التكرار يعيد الجواب نفسه» (§6)، والعملية نفسها لا تُنفَّذ مرتين.
+- **التسلسل:** كل كتابات المستخدمين تأخذ قفلاً واحداً (`tabshora:users`) داخل معاملتها، ثم تعيد قراءة حالة الفاعل وصلاحيته ومن هم المالكون. فمالكان يعطّل كل منهما الآخر في اللحظة نفسها لا يتركان المدرسة بلا مالك.
+- **`UserListItem`** يزيد حقلين: `lockedUntil` (القفل الساري أو `null`) و`failedLogins` (محاولات الدخول الفاشلة في آخر 24 ساعة، 03 §6).
+- **مستخدم النظام** (`SYSTEM_USER_ID`) لا يظهر في القائمة، وأي عملية عليه `not_found`.
 
 **الوحدات المؤجلة:** `attendance` و`transport` و`employees` لا تُبنى في الخادم. مساراتها تعيد `module_disabled` إلى أن تُفعَّل وحدة وتُبنى.
 

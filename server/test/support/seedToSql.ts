@@ -182,7 +182,7 @@ export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
     "employees",
     "teacherAssignments",
   ],
-  "folded into other tables": ["mustChangePassword", "studentSequence", "paymentSequences"],
+  "folded into other tables": ["mustChangePassword", "accountLocks", "studentSequence", "paymentSequences"],
 };
 
 export const pendingKeys = (): Set<string> =>

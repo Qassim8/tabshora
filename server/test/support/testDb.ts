@@ -26,6 +26,27 @@ const urlFor = (base: string, db: string, user?: string, password?: string) => {
   return u.toString();
 };
 
+/**
+ * Returns the pool's closer. pg's `end()` resolves before the connections have
+ * closed; a database dropped WITH (FORCE) in that gap kills them, and the
+ * 57P01 is an uncaught exception. So this also waits for each client's 'end'.
+ */
+function watch(pool: pg.Pool): () => Promise<void> {
+  const ended: Promise<void>[] = [];
+  pool.on("connect", (client) => {
+    ended.push(new Promise((resolve) => client.once("end", () => resolve())));
+  });
+  // An idle connection that dies must still fail the run, but the error as
+  // raised carries the client, and Vitest would print its password.
+  pool.on("error", (err: Error & { code?: string }) => {
+    throw new Error(`idle test database connection died: ${err.code ?? ""} ${err.message}`);
+  });
+  return async () => {
+    await pool.end();
+    await Promise.all(ended);
+  };
+}
+
 /** A clean, fully migrated database for one test file. */
 export async function createTestDb(template?: string): Promise<TestDb> {
   const adminUrl = inject("adminUrl");
@@ -41,6 +62,10 @@ export async function createTestDb(template?: string): Promise<TestDb> {
     connectionString: urlFor(adminUrl, name, "tabshora_maintenance", inject("maintenancePassword")),
     max: 2,
   });
+  const closers = [watch(maintenance), watch(app), watch(owner)];
+  const close = async () => {
+    for (const end of closers) await end();
+  };
   let released = false;
   return {
     name,
@@ -50,16 +75,10 @@ export async function createTestDb(template?: string): Promise<TestDb> {
     maintenance,
     release: async () => {
       released = true;
-      await maintenance.end();
-      await app.end();
-      await owner.end();
+      await close();
     },
     drop: async () => {
-      if (!released) {
-        await maintenance.end();
-        await app.end();
-        await owner.end();
-      }
+      if (!released) await close();
       const c = new pg.Client({ connectionString: adminUrl });
       await c.connect();
       await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);

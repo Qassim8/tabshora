@@ -178,6 +178,7 @@ export async function getPaymentDraft(
         creditMinor: summary?.creditMinor ?? 0,
       });
     }
+    const school = await tx.selectFrom("schoolSettings").select("referenceCurrency").executeTakeFirstOrThrow();
     return {
       familyAccountId: family.account.id,
       payerName: family.guardian.fullName,
@@ -188,7 +189,8 @@ export async function getPaymentDraft(
       payrollAllowed: payrollAllowed(family, policy.payrollDeductionForAll),
       canBackdate: can(ctx.actor.grants, "backdate", "payments", { branchId }),
       refundPolicy: policy.refundPolicy,
-      lastBankakRate: policy.lastBankakRate,
+      // Per unit of the school's currency: never offered for another one.
+      lastBankakRate: currencies.every((c) => c === school.referenceCurrency.trim()) ? policy.lastBankakRate : null,
     };
   });
 }

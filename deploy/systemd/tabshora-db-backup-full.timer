@@ -1,0 +1,11 @@
+[Unit]
+Description=Tabshora full database backup, every Sunday
+
+[Timer]
+OnCalendar=Sun *-*-* 02:00:00
+RandomizedDelaySec=10min
+Persistent=true
+Unit=tabshora-db-backup@full.service
+
+[Install]
+WantedBy=timers.target
