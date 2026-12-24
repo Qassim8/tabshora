@@ -178,9 +178,16 @@ describe("transactions that lost a race run again (04 §0.3)", () => {
     let holding = 0;
     let release!: () => void;
     const both = new Promise<void>((r) => (release = r));
-    const op = (first: number, second: number) =>
-      inTransaction(db, async (tx) => {
+    let locked!: () => void;
+    const survivorHasBoth = new Promise<void>((r) => (locked = r));
+    const op = (first: number, second: number) => {
+      let tries = 0;
+      return inTransaction(db, async (tx) => {
         attempts += 1;
+        // The victim's retry can lock its first row again before the survivor,
+        // still waking up, takes it: a second real deadlock and a fourth
+        // attempt. So the retry waits until the survivor holds both rows.
+        if (++tries > 1) await survivorHasBoth;
         await sql`select id from lockdemo where id = ${first} for update`.execute(
           tx,
         );
@@ -193,8 +200,10 @@ describe("transactions that lost a race run again (04 §0.3)", () => {
         await sql`select id from lockdemo where id = ${second} for update`.execute(
           tx,
         );
+        locked();
         return "done";
       });
+    };
     const out = await Promise.all([op(1, 2), op(2, 1)]);
     expect(out).toEqual(["done", "done"]);
     expect(attempts).toBe(3); // 2 first attempts + the retry of the victim
