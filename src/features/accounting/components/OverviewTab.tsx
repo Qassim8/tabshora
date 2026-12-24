@@ -5,12 +5,15 @@ import { PageSection } from "@/components/ui/page-section";
 import { QueryState } from "@/components/ui/query-state";
 import { StatCard } from "@/components/ui/stat-card";
 import { PeriodPicker } from "@/features/reports/components/PeriodPicker";
+import { CanteenFigures } from "@/features/canteen/components/CanteenFigures";
 import { useReportPeriod } from "@/features/reports/hooks/useReportPeriod";
 import {
   useAccountingOverview,
+  useCanteenSummary,
   useCashOverview,
   usePeriodReport,
 } from "@/hooks/queries";
+import { usePermission } from "@/auth/usePermission";
 import { useModule } from "@/hooks/useModule";
 import { money } from "@/shared/money";
 import { CASH_NET_NOTE } from "@/shared/reports";
@@ -27,6 +30,8 @@ type Range = { from: string; to: string };
 export function OverviewTab() {
   const { picker, range, incomplete } = useReportPeriod();
   const overview = useAccountingOverview(range);
+  const canteenOn = useModule("canteen");
+  const seesCanteen = usePermission("view", "canteen");
   return (
     <>
       <PeriodPicker {...picker} />
@@ -44,6 +49,7 @@ export function OverviewTab() {
               {data.currencies.map((f) => (
                 <CurrencyBlock key={f.currency} figures={f} range={range} />
               ))}
+              {canteenOn && seesCanteen && <Canteen range={range} />}
             </>
           )}
         </QueryState>
@@ -130,6 +136,35 @@ function CurrencyBlock({
         <ExpenseBars slices={f.expenses} currency={f.currency} />
       </PageSection>
     </>
+  );
+}
+
+/** The canteen's own figures, beside the school's and never in them (DEC-049). */
+function Canteen({ range }: { range: Range }) {
+  const summary = useCanteenSummary(range);
+  return (
+    <PageSection
+      title="المقصف"
+      description="حساب مستقل في الفترة المختارة؛ لا يدخل في أرقام المدرسة أعلاه."
+      actions={
+        <Link
+          to="/canteen"
+          className="inline-flex h-11 items-center text-small font-medium text-primary hover:underline sm:h-9"
+        >
+          صفحة المقصف
+        </Link>
+      }
+    >
+      <QueryState query={summary}>
+        {(s) => (
+          <div className="grid gap-3">
+            {s.totals.map((t) => (
+              <CanteenFigures key={t.currency} totals={t} />
+            ))}
+          </div>
+        )}
+      </QueryState>
+    </PageSection>
   );
 }
 

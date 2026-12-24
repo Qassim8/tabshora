@@ -54,8 +54,8 @@ describe("loadEnv", () => {
   });
 
   it("ENABLED_MODULES: the first release when empty, else the listed keys (DEC-040)", () => {
-    expect(loadEnv(good).ENABLED_MODULES).toEqual(["core", "fees", "cash"]);
-    expect(loadEnv({ ...good, ENABLED_MODULES: "" }).ENABLED_MODULES).toEqual(["core", "fees", "cash"]);
+    expect(loadEnv(good).ENABLED_MODULES).toEqual(["core", "fees", "cash", "canteen"]);
+    expect(loadEnv({ ...good, ENABLED_MODULES: "" }).ENABLED_MODULES).toEqual(["core", "fees", "cash", "canteen"]);
     expect(
       loadEnv({ ...good, ENABLED_MODULES: " core, fees ,identity,platforms,fees" }).ENABLED_MODULES,
     ).toEqual(["core", "fees", "identity", "platforms"]);

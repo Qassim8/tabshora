@@ -5,6 +5,15 @@
  */
 import type {
   AccountingOverview,
+  CancelCanteenInput,
+  CanteenPurchase,
+  CanteenRevenue,
+  CanteenSummary,
+  CanteenWeek,
+  CreateCanteenPurchaseInput,
+  CreateCanteenRevenueInput,
+  UpdateCanteenPurchaseInput,
+  UpdateCanteenRevenueInput,
   ExpenseListResult,
   JournalEntryType,
   JournalPage,
@@ -842,6 +851,29 @@ export interface CashRepository {
   reopenDay(closingId: Id, input: ReopenCashDayInput, key: IdempotencyKey): Promise<CashDayClosing>;
 }
 
+/* ---------- canteen ---------- */
+
+/**
+ * «المقصف» (DEC-049): its own account of daily revenue (paper and coins) and
+ * purchases. Nothing here reaches the cashbox, the reports or the journal.
+ */
+export interface CanteenRepository {
+  /** The week (Sunday to Saturday) of `date`, or of today. `canteen:view`. */
+  week(params: BranchFilter & { date?: IsoDate }): Promise<CanteenWeek>;
+  /** What a period comes to, per currency (the accounting overview). */
+  summary(
+    params: BranchFilter & { from: IsoDate; to: IsoDate },
+  ): Promise<CanteenSummary>;
+  /** One per branch and day; a second one for the day is refused. */
+  createRevenue(input: CreateCanteenRevenueInput, key: IdempotencyKey): Promise<CanteenRevenue>;
+  updateRevenue(id: Id, input: UpdateCanteenRevenueInput, key: IdempotencyKey): Promise<CanteenRevenue>;
+  /** With a reason; the row stays, and its day may be entered again. */
+  cancelRevenue(id: Id, input: CancelCanteenInput, key: IdempotencyKey): Promise<CanteenRevenue>;
+  createPurchase(input: CreateCanteenPurchaseInput, key: IdempotencyKey): Promise<CanteenPurchase>;
+  updatePurchase(id: Id, input: UpdateCanteenPurchaseInput, key: IdempotencyKey): Promise<CanteenPurchase>;
+  cancelPurchase(id: Id, input: CancelCanteenInput, key: IdempotencyKey): Promise<CanteenPurchase>;
+}
+
 /* ---------- attendance ---------- */
 
 export type AttendanceDailyParams = BranchFilter &
@@ -948,6 +980,7 @@ export interface Services {
   financeSettings: FinanceSettingsRepository;
   publicReceipts: PublicReceiptsRepository;
   cash: CashRepository;
+  canteen: CanteenRepository;
   attendance: AttendanceRepository;
   transport: TransportRepository;
   employees: EmployeesRepository;

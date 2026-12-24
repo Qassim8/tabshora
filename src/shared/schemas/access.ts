@@ -19,6 +19,8 @@ export const Resource = z.enum([
   "expenses",
   /** Expense categories: add, archive (owner, accountant). */
   "expense_categories",
+  /** The canteen's daily revenue and purchases (DEC-049). */
+  "canteen",
   "attendance",
   "transport",
   "employees",

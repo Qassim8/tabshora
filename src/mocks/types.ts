@@ -4,6 +4,8 @@ import type {
   AttendanceSession,
   AuditLog,
   Branch,
+  CanteenPurchase,
+  CanteenRevenue,
   BranchCurrencySetting,
   CashDayClosing,
   Cashbox,
@@ -88,6 +90,9 @@ export type MockDb = {
   cashMovements: CashMovement[];
   expenseCategories: ExpenseCategory[];
   expenses: Expense[];
+  /** The canteen's own account (DEC-049): never in the cash ledger. */
+  canteenRevenues: CanteenRevenue[];
+  canteenPurchases: CanteenPurchase[];
   /** One live row per cashbox and day; reopened rows stay as history. */
   cashDayClosings: CashDayClosing[];
   attendanceSessions: AttendanceSession[];

@@ -45,6 +45,8 @@ import { daysToClose } from "@/shared/cashDay";
 import { createRng } from "./rng";
 import { addDays, demoCurrencies, emptyTables, seedRoles } from "./seed";
 import type { MockDb, OpContext } from "./types";
+import { canteenWeekOf } from "@/shared/canteen";
+import { createCanteenPurchase, createCanteenRevenue } from "./ops/canteen";
 import { monthDue } from "@/shared/monthCollection";
 import { writeAudit } from "./ops/audit";
 import {
@@ -1251,6 +1253,35 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
   spend(day2, cat("صيانة"), "إصلاح مكيف الفصل", minor(350), "cash");
   spend(day2, cat("مواد تموينية"), "منظفات ومواد نظافة", minor(120), "cash");
   spend(day3, cat("فواتير وخدمات"), "فاتورة المياه", minor(180), "cash");
+
+  /* ---------- the canteen (DEC-049): four weeks up to yesterday ---------- */
+  {
+    // Its own generator, ids included: nothing else in the demo shifts.
+    const rng = createRng(DEMO_SEED + 4);
+    const ctx = (by: Id, date: IsoDate, h: number): OpContext => ({
+      ...opCtx(by, date, h),
+      newId: () => rng.uuid(),
+    });
+    const firstDay = addDays(canteenWeekOf(today).from, -21);
+    for (let d = firstDay; d < today; d = addDays(d, 1)) {
+      if (!isSchoolDay(d)) continue;
+      createCanteenRevenue(ctx(financeAffairs.id, d, 13), {
+        branchId: branch.id,
+        date: d,
+        paperMinor: minor(rng.int(18, 42) * 10),
+        coinsMinor: minor(rng.int(20, 90)),
+      });
+      const weekday = new Date(`${d}T00:00:00Z`).getUTCDay();
+      if (weekday === 0 || weekday === 3)
+        createCanteenPurchase(ctx(financeAffairs.id, d, 9), {
+          branchId: branch.id,
+          date: d,
+          amountMinor: minor(rng.int(30, 60) * 10),
+          description:
+            weekday === 0 ? "عصائر وبسكويت من المورّد" : "خبز وجبن للسندويتشات",
+        });
+    }
+  }
 
   // Reminders already sent from «تحصيل الشهر»: some late payers were asked a
   // few days ago, some more than a week ago, the rest never.

@@ -17,6 +17,7 @@ import {
   ClipboardListIcon,
   ClipboardPasteIcon,
   CoinsIcon,
+  CupSodaIcon,
   FileClockIcon,
   FileUpIcon,
   GraduationCapIcon,
@@ -380,6 +381,20 @@ export const appRoutes: readonly AppRoute[] = [
     permission: view("cashboxes"),
     status: "ready",
     page: () => import("@/features/cash/pages/CashPage"),
+  },
+  {
+    // Its own account, apart from the cashbox (DEC-049). In a menu already
+    // full it folds: the home page and «الصندوق» lead to it.
+    id: "canteen",
+    module: "canteen",
+    path: "/canteen",
+    title: "المقصف",
+    icon: CupSodaIcon,
+    group: "finance",
+    permission: view("canteen"),
+    foldable: true,
+    status: "ready",
+    page: () => import("@/features/canteen/pages/CanteenPage"),
   },
   {
     // The school's books in one place (DEC-048), for whoever oversees them.

@@ -92,6 +92,9 @@ describe("quick actions", () => {
     expect(
       keys([grant("students"), grant("students", "create")], DEFAULT),
     ).toEqual(["register-student", "import-students", "find-student"]);
+    const canteen = [grant("canteen", "create")];
+    expect(keys(canteen, DEFAULT)).toEqual([]);
+    expect(keys(canteen, [...DEFAULT, "canteen"])).toEqual(["canteen-revenue"]);
     const custom = [
       {
         key: "x",

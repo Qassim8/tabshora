@@ -3,6 +3,7 @@ import { CurrentUser, LoginResult } from "@/shared/schemas";
 import type { Services, SessionRepository } from "../contracts";
 import { createRequester, type RequesterDeps } from "./request";
 import { httpAttachments } from "./attachments";
+import { httpCanteen } from "./canteen";
 import { httpCash } from "./cash";
 import { httpEnrollments } from "./enrollments";
 import { httpFinance, httpFinanceSettings, httpPublicReceipts } from "./finance";
@@ -66,6 +67,7 @@ export function createHttpServices(
       finance: partly("finance", httpFinance(request)),
       financeSettings: httpFinanceSettings(request),
       cash: httpCash(request),
+      canteen: httpCanteen(request),
       publicReceipts: httpPublicReceipts(request),
       users: httpUsers(request),
     } as unknown as Services, {

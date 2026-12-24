@@ -18,6 +18,7 @@ import { SingleBranch, registerSingleBranch } from "./services/singleBranch";
 import { registerEnrollmentRoutes } from "./http/enrollmentRoutes";
 import { createFileStore } from "./files/store";
 import { registerAttachmentRoutes } from "./http/attachmentRoutes";
+import { registerCanteenRoutes } from "./http/canteenRoutes";
 import { registerCashRoutes } from "./http/cashRoutes";
 import { registerAuthRoutes } from "./http/authRoutes";
 import { registerSetupRoutes } from "./http/setupRoutes";
@@ -105,6 +106,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   registerFeesRoutes(app, deps.db, clock);
   registerPaymentRoutes(app, { db: deps.db, clock, keys: env.RECEIPT_TOKEN_KEYS });
   registerCashRoutes(app, { db: deps.db, clock });
+  registerCanteenRoutes(app, { db: deps.db, clock });
   registerPublicRoutes(app, { db: deps.db, clock });
   registerEnrollmentRoutes(app, deps.db, clock);
   registerUserRoutes(app, deps.db, clock);

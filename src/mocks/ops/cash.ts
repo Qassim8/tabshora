@@ -86,7 +86,8 @@ export function summaryOf(db: MockDb, box: Cashbox, date: IsoDate) {
 
 /* ---------- expenses ---------- */
 
-function parse<T>(
+/** The input as its schema gives it, or validation with the first message. */
+export function parse<T>(
   schema: {
     safeParse: (
       v: unknown,

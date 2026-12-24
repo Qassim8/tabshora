@@ -349,7 +349,7 @@ describe("each role's menu stays small (DEC-031)", () => {
   it("the owner gets reports and users on top of the collection and setup pages", () => {
     const owner = menuOf("owner");
     expect(owner).toEqual(expect.arrayContaining(["reports", "users"]));
-    expect(owner.length).toBeLessThanOrEqual(15);
+    expect(owner.length).toBeLessThanOrEqual(16);
   });
 
   it("only the owner and the accountant get «المحاسبة» (DEC-048)", () => {
@@ -362,6 +362,14 @@ describe("each role's menu stays small (DEC-031)", () => {
       "teacher",
     ] as const)
       expect(menuOf(who)).not.toContain("accounting");
+  });
+
+  it("the canteen folds out of the clerk's full menu, and stays in the owner's and the accountant's (DEC-049)", () => {
+    expect(menuOf("financeAffairs")).not.toContain("canteen");
+    expect(menuOf("financeAffairs")).toHaveLength(6);
+    for (const who of ["owner", "accountant"] as const)
+      expect(menuOf(who)).toContain("canteen");
+    expect(menuOf("teacher")).not.toContain("canteen");
   });
 
   it("the branch manager has reports but not users or setup", () => {
