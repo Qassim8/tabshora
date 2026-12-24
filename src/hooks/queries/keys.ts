@@ -11,6 +11,7 @@ import type {
   FamilyListParams,
   ClosingListParams,
   ExpenseListParams,
+  JournalListParams,
   GuardianListParams,
   IdentityReportParams,
   PlatformQueueParams,
@@ -161,6 +162,10 @@ export const queryKeys = {
       ["cash", "movements", s.userId, p] as const,
     expenses: (s: QueryScope, p: Omit2<ExpenseListParams, "branchId">) =>
       ["cash", "expenses", s, p] as const,
+    journal: (s: QueryScope, p: Omit2<JournalListParams, "branchId">) =>
+      ["cash", "journal", s.userId, s.branchId, p] as const,
+    accounting: (s: QueryScope, p: { from: IsoDate; to: IsoDate }) =>
+      ["cash", "accounting", s.userId, s.branchId, p] as const,
     overview: (s: QueryScope) => ["cash", "overview", s] as const,
     day: (s: QueryScope, cashboxId: Id, date: IsoDate | null) =>
       ["cash", "day", s.userId, cashboxId, date] as const,

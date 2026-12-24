@@ -25,8 +25,8 @@ import type {
   CashMovement,
   CashOverviewItem,
   CashboxWithBalance,
-  Expense,
   ExpenseCategoryList,
+  ExpenseListResult,
   Id,
   IsoDate,
   Paginated,
@@ -39,7 +39,7 @@ import type { Ctx } from "../setup/common";
 import { todayFor } from "../students/common";
 import { boxAt, boxOf, bookOf, categoryOf, closingOf, expenseOf, expensesBehind, movementOf, onBranch, summaryOf, type Q } from "./common";
 
-const snapshot = <T>(ctx: Ctx, fn: (tx: Tx) => Promise<T>): Promise<T> =>
+export const snapshot = <T>(ctx: Ctx, fn: (tx: Tx) => Promise<T>): Promise<T> =>
   ctx.db.transaction().setIsolationLevel("repeatable read").setAccessMode("read only").execute(fn);
 
 /** The active cashboxes the caller sees, with their branch's name. */
@@ -187,12 +187,12 @@ const closingItems = (q: Q) =>
 type ClosingItemRow = Awaited<ReturnType<ReturnType<typeof closingItems>["execute"]>>[number];
 const itemOf = (r: ClosingItemRow): CashDayClosingItem => ({ ...closingOf(r), closedByName: r.closedByName, reopenedByName: r.reopenedByName });
 
-type Raw = Record<string, unknown>;
+export type Raw = Record<string, unknown>;
 
 /** Newest first unless the request says otherwise. */
-const pageOf = (raw: Raw, spec: PageSpec) => readPage({ ...raw, sortDir: raw.sortDir ?? "desc" }, spec);
+export const pageOf = (raw: Raw, spec: PageSpec) => readPage({ ...raw, sortDir: raw.sortDir ?? "desc" }, spec);
 
-const whole = (conditions: Expression<SqlBool>[]) =>
+export const whole = (conditions: Expression<SqlBool>[]) =>
   conditions.length ? sql<SqlBool>`${sql.join(conditions, sql` and `)}` : sql<SqlBool>`true`;
 
 /** `GET /cashboxes/:id/closings`: reopened rows included, they are the log of reopening. */
@@ -225,7 +225,7 @@ export async function listMovements(ctx: Ctx, cashboxId: Id, raw: Raw & { from?:
 export type ExpenseListQuery = Raw & { branchId: Id | null; categoryId?: Id; from?: IsoDate; to?: IsoDate };
 
 /** `GET /expenses`. */
-export async function listExpenses(ctx: Ctx, raw: ExpenseListQuery): Promise<Paginated<Expense>> {
+export async function listExpenses(ctx: Ctx, raw: ExpenseListQuery): Promise<ExpenseListResult> {
   const f = listAccess(ctx.actor, "view", "expenses");
   const p = pageOf(raw, { sorts: { date: "date" }, defaultSort: "date", idColumn: "id" });
   const words = normalizeArabic(p.search ?? "");
@@ -237,11 +237,42 @@ export async function listExpenses(ctx: Ctx, raw: ExpenseListQuery): Promise<Pag
     ...(raw.to ? [sql<SqlBool>`date <= ${raw.to}::date`] : []),
     ...(words ? [sql<SqlBool>`position(${words} in arabic_norm(description)) > 0`] : []),
   ]);
-  const total = await ctx.db.selectFrom("expenses").select(sql<string>`count(*)`.as("n")).where(where).executeTakeFirstOrThrow();
-  const rows = await ctx.db.selectFrom("expenses").selectAll().where(where)
-    .orderBy("date", p.sortDir).orderBy("createdAt", p.sortDir).orderBy("id")
-    .limit(p.pageSize).offset((p.page - 1) * p.pageSize).execute();
-  return { items: rows.map(expenseOf), total: Number(total.n), page: p.page, pageSize: p.pageSize };
+  const { grants, userId } = ctx.actor;
+  return snapshot(ctx, async (tx) => {
+    const sums = await tx.selectFrom("expenses")
+      .select(["currency", sql<string>`count(*)`.as("n"), sql<string>`count(*) filter (where status = 'recorded')`.as("live"),
+        sql<string>`coalesce(sum(amount_minor) filter (where status = 'recorded'), 0)`.as("spent")])
+      .where(where).groupBy("currency").orderBy("currency").execute();
+    // The page first, then its names: the filters above are on expenses alone.
+    const rows = await tx.selectFrom("expenses").selectAll()
+      .select([
+        sql<string>`(select c.name from expense_categories c where c.id = expenses.category_id)`.as("categoryName"),
+        sql<string>`(select u.full_name from users u where u.id = expenses.created_by)`.as("createdByName"),
+        // Closed, or before the last closed day: what isCashDayLocked says.
+        sql<boolean>`exists (select 1 from cash_day_closings d where d.cashbox_id = expenses.cashbox_id
+          and d.reopened_at is null and d.date >= expenses.date)`.as("dayClosed"),
+      ])
+      .where(where)
+      .orderBy("date", p.sortDir).orderBy("createdAt", p.sortDir).orderBy("id")
+      .limit(p.pageSize).offset((p.page - 1) * p.pageSize).execute();
+    return {
+      items: rows.map((r) => {
+        const expense = expenseOf(r);
+        return {
+          ...expense,
+          categoryName: r.categoryName,
+          createdByName: r.createdByName,
+          dayClosed: r.dayClosed,
+          ...expenseRights({ expense, dayClosed: r.dayClosed, grants, actorId: userId }),
+        };
+      }),
+      total: sums.reduce((n, s) => n + Number(s.n), 0),
+      page: p.page,
+      pageSize: p.pageSize,
+      totals: sums.filter((s) => Number(s.live) > 0)
+        .map((s) => ({ currency: s.currency.trim(), count: Number(s.live), amountMinor: Number(s.spent) })),
+    };
+  });
 }
 
 /** `GET /expense-categories`: school-wide; the used ones can only be switched off. */

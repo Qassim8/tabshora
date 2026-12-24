@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import {
+  AccountingOverview,
   CashboxWithBalance,
   CashDayClosing,
   CashDayClosingItem,
@@ -14,6 +15,8 @@ import {
   Expense,
   ExpenseCategory,
   ExpenseCategoryList,
+  ExpenseListResult,
+  JournalPage,
   paginated,
 } from "@/shared/schemas";
 import type { CashRepository } from "../contracts";
@@ -25,7 +28,10 @@ export const httpCash = (request: Requester): CashRepository => {
     listCashboxes: async ({ branchId }) => z.array(CashboxWithBalance).parse(await request("/v1/cashboxes", { query: { branchId } })),
     listMovements: async ({ cashboxId, ...query }) =>
       paginated(CashMovement).parse(await request(`/v1/cashboxes/${cashboxId}/movements`, { query })),
-    listExpenses: async (p) => paginated(Expense).parse(await request("/v1/expenses", { query: { ...p } })),
+    listExpenses: async (p) => ExpenseListResult.parse(await request("/v1/expenses", { query: { ...p } })),
+    journal: async (p) => JournalPage.parse(await request("/v1/journal", { query: { ...p } })),
+    accountingOverview: async (p) =>
+      AccountingOverview.parse(await request("/v1/accounting/overview", { query: { ...p } })),
     overview: async ({ branchId }) => z.array(CashOverviewItem).parse(await request("/v1/cash/overview", { query: { branchId } })),
     getDay: async ({ cashboxId, date }) => CashDayView.parse(await request(`/v1/cashboxes/${cashboxId}/day`, { query: { date } })),
     listClosings: async ({ cashboxId, ...query }) =>

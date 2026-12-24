@@ -4,14 +4,21 @@ import type {
   CashMovement,
   Cashbox,
   Expense,
+  ExpenseListItem,
   Grant,
   Id,
   PermissionAction,
   Resource,
 } from "@/shared/schemas";
 import type { CashRepository } from "../contracts";
-import { forbidden, notFound } from "@/shared/errors";
+import { forbidden, notFound, validation } from "@/shared/errors";
 import { allows, can } from "@/shared/permissions";
+import {
+  accountingFigures,
+  journalEntry,
+  JOURNAL_KINDS,
+} from "@/shared/journal";
+import { periodProblem } from "@/shared/reports";
 import { matchesSearch } from "@/shared/text";
 import { money } from "@/shared/money";
 import {
@@ -31,6 +38,7 @@ import { addDays } from "@/shared/dates";
 import {
   cancelExpense,
   cashboxOrThrow,
+  categoryOfExpense,
   categoryInUse,
   closeCashDay,
   closingsOf,
@@ -44,6 +52,7 @@ import {
   summaryOf,
   updateExpense,
 } from "@/mocks/ops/cash";
+import { ledgerOfBranches, reportBranches } from "@/mocks/ops/reports";
 import type { MockDb } from "@/mocks/types";
 import { byText, page, type Kernel } from "./kernel";
 
@@ -87,6 +96,37 @@ function entryOf(
       rights: rightsOf(db, grants, actorId, e),
     },
   });
+}
+
+/** An expense as the list shows it. */
+const expenseItem = (
+  db: MockDb,
+  grants: Grant[],
+  actorId: Id,
+  e: Expense,
+): ExpenseListItem => ({
+  ...e,
+  categoryName:
+    db.expenseCategories.find((c) => c.id === e.categoryId)?.name ?? "",
+  dayClosed: expenseDayClosed(db, e),
+  ...rightsOf(db, grants, actorId, e),
+  createdByName: userName(db, e.createdBy),
+});
+
+/** What a list of expenses comes to, per currency, without the cancelled. */
+function expenseTotals(rows: readonly Expense[]) {
+  const by = new Map<string, { count: number; amountMinor: number }>();
+  for (const e of rows) {
+    if (e.status !== "recorded") continue;
+    const t = by.get(e.currency) ?? { count: 0, amountMinor: 0 };
+    by.set(e.currency, {
+      count: t.count + 1,
+      amountMinor: t.amountMinor + e.amountMinor,
+    });
+  }
+  return [...by]
+    .map(([currency, t]) => ({ currency, ...t }))
+    .sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
 export function mockCash(k: Kernel): CashRepository {
@@ -176,11 +216,109 @@ export function mockCash(k: Kernel): CashRepository {
               (!params.to || e.date <= params.to) &&
               matchesSearch(params.search ?? "", e.description),
           );
+        const { user, grants } = f.actor;
+        const p = page(
+          rows,
+          { sortBy: "date", sortDir: "desc", ...params },
+          { date: byText((e) => e.date + e.createdAt) },
+        );
+        return {
+          ...p,
+          items: p.items.map((e) => expenseItem(k.db(), grants, user.id, e)),
+          totals: expenseTotals(rows),
+        };
+      }),
+
+    journal: (params) =>
+      k.run(() => {
+        const f = k.access("view", "oversight");
+        const db = k.db();
+        const edited = editedAwayIds(db.cashMovements);
+        const rows = db.cashMovements
+          .filter(
+            (m) =>
+              allows(f, { branchId: m.branchId }) &&
+              (params.branchId === null || m.branchId === params.branchId) &&
+              (!params.type || JOURNAL_KINDS[params.type].includes(m.kind)) &&
+              (!params.sourceId || m.sourceId === params.sourceId) &&
+              (!params.from || m.occurredOn >= params.from) &&
+              (!params.to || m.occurredOn <= params.to) &&
+              !edited.has(m.id),
+          )
+          .map((m) => {
+            const p = db.payments.find((x) => x.id === m.sourceId);
+            const e = db.expenses.find((x) => x.id === m.sourceId);
+            const payment = p && {
+              id: p.id,
+              number: p.number,
+              payerName: p.receipt?.payer.fullName ?? null,
+            };
+            const expense = e && {
+              description: e.description,
+              categoryName: categoryOfExpense(db)(e.id)?.name ?? "",
+            };
+            const entry = journalEntry(m, {
+              payment,
+              expense,
+              createdByName: userName(db, m.createdBy),
+            });
+            return {
+              entry,
+              words: [
+                entry.number,
+                payment?.number,
+                payment?.payerName,
+                expense?.description,
+                expense?.categoryName,
+              ],
+            };
+          })
+          .filter((r) => matchesSearch(params.search ?? "", ...r.words))
+          .map((r) => r.entry);
         return page(
           rows,
           { sortBy: "date", sortDir: "desc", ...params },
-          { date: byText((e) => e.date) },
+          { date: byText((e) => e.date + e.at) },
         );
+      }),
+
+    accountingOverview: ({ branchId, from, to }) =>
+      k.run(() => {
+        const f = k.access("view", "oversight");
+        const why = periodProblem({ kind: "custom", from, to });
+        if (why) throw validation(why);
+        const db = k.db();
+        const today = k.today(branchId);
+        const branches = reportBranches(
+          db,
+          branchId,
+          (id) => id !== null && allows(f, { branchId: id }),
+        );
+        const category = categoryOfExpense(db);
+        const ids = new Set(branches.map((b) => b.id));
+        return {
+          from,
+          to,
+          today,
+          currencies: accountingFigures({
+            period: { from, to },
+            today,
+            currencies: branches.map((b) => b.currency).sort(),
+            facts: ledgerOfBranches(db, branches).map((m) => ({
+              ...m,
+              category:
+                m.sourceType === "expense" && m.sourceId
+                  ? category(m.sourceId)
+                  : null,
+            })),
+            handedOver: liveClosings(db.cashDayClosings)
+              .filter((c) => ids.has(c.branchId))
+              .map((c) => ({
+                currency: c.currency,
+                amountMinor: c.handedOverMinor,
+              })),
+          }),
+        };
       }),
 
     overview: ({ branchId }) =>

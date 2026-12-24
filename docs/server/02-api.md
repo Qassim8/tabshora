@@ -269,7 +269,9 @@
 | `overview` | `GET /cash/overview?branchId` → `CashOverviewItem[]` | `cashboxes:view` |
 | `getDay` | `GET /cashboxes/:id/day?date` → `CashDayView` | `cashboxes:view` |
 | `listClosings` | `GET /cashboxes/:id/closings?page…` | `cashboxes:view` |
-| `listExpenses` | `GET /expenses?branchId&categoryId&from&to&page…` | `expenses:view` |
+| `listExpenses` | `GET /expenses?branchId&categoryId&from&to&page…` → `ExpenseListResult` (اسم التصنيف ومن سجّله، وما يجوز للمستخدم، ومجموع القائمة كلها بلا الملغى) | `expenses:view` |
+| `journal` | `GET /journal?branchId&type&sourceId&from&to&search&page…` → `JournalPage`؛ مشتق من `cash_movements` (DEC-048) | `oversight:view` |
+| `accountingOverview` | `GET /accounting/overview?branchId&from&to` → `AccountingOverview`؛ الفروع النشطة فقط كالتقارير | `oversight:view` |
 | `listExpenseCategories` | `GET /expense-categories` | `expenses:view` |
 | `createExpenseCategory` / `setExpenseCategoryActive` / `deleteExpenseCategory` | `POST /expense-categories` · `POST /expense-categories/:id/active {active}` · `DELETE /expense-categories/:id` (غير المستخدم فقط) | `expense_categories:*` 🔒 |
 | `createExpense` | `POST /expenses` (`CreateExpenseInput`) → `Expense` | `expenses:create` 🔁 🔒 |

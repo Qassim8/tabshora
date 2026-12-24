@@ -1,18 +1,16 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { LockIcon, PencilIcon, XCircleIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MoneyText } from "@/components/ui/money-text";
 import { PageSection } from "@/components/ui/page-section";
 import { EmptyState } from "@/components/ui/states";
-import { useCancelExpense } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { formatDateAr } from "@/shared/dates";
 import { paymentMethodLabels } from "@/shared/labels";
 import { money } from "@/shared/money";
 import type { CashDayEntry, CashDayView, Expense } from "@/shared/schemas";
+import { CancelExpenseDialog } from "./CancelExpenseDialog";
 
 const timeOf = (iso: string) =>
   new Intl.DateTimeFormat("ar-u-nu-latn", {
@@ -179,9 +177,7 @@ export function CashDayEntries({
   onEdit: (e: Expense) => void;
   onOpenReceipt: (paymentId: string) => void;
 }) {
-  const [cancelling, setCancelling] = useState<CashDayEntry | null>(null);
-  const [cancelKey, setCancelKey] = useState("");
-  const cancel = useCancelExpense();
+  const [cancelling, setCancelling] = useState<CashDayEntry["expense"]>(null);
   const cur = view.cashbox.currency;
   return (
     <PageSection
@@ -255,10 +251,7 @@ export function CashDayEntries({
                         variant="ghost"
                         size="sm"
                         className="text-destructive"
-                        onClick={() => {
-                          setCancelKey(crypto.randomUUID());
-                          setCancelling(e);
-                        }}
+                        onClick={() => setCancelling(e.expense)}
                         aria-label={`إلغاء المصروف: ${e.detail ?? ""}`}
                       >
                         <XCircleIcon aria-hidden />
@@ -272,36 +265,12 @@ export function CashDayEntries({
           })}
         </ul>
       )}
-      <ConfirmDialog
-        open={cancelling !== null}
-        onOpenChange={(o) => !o && setCancelling(null)}
-        title="إلغاء المصروف"
-        tone="destructive"
-        description={
-          cancelling?.expense?.dayClosed
-            ? "يومه مقفل: يُسجَّل الإلغاء في صندوق اليوم، ويبقى اليوم المقفل كما هو."
-            : "يعود المبلغ إلى نقد يومه، ويبقى المصروف في السجل ملغى."
-        }
-        confirmLabel="إلغاء المصروف"
-        cancelLabel="تراجع"
-        requireReason
-        reasonLabel="سبب الإلغاء"
-        reasonMinLength={3}
-        onConfirm={async (reason) => {
-          if (!cancelling?.expense) return;
-          try {
-            await cancel.mutateAsync({
-              id: cancelling.expense.id,
-              input: { reason: reason ?? "" },
-              key: cancelKey,
-            });
-            toast.success("أُلغي المصروف");
-          } catch (err) {
-            toast.error(err instanceof Error ? err.message : "تعذّر الإلغاء");
-            throw err;
-          }
-        }}
-      />
+      {cancelling && (
+        <CancelExpenseDialog
+          expense={cancelling}
+          onClose={() => setCancelling(null)}
+        />
+      )}
     </PageSection>
   );
 }

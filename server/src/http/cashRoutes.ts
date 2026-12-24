@@ -7,9 +7,10 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { AppError } from "@/shared/errors";
-import { Id, IsoDate } from "@/shared/schemas";
+import { Id, IsoDate, JournalEntryType } from "@/shared/schemas";
 import type { Db } from "../db";
 import { requireModule } from "../services/access";
+import { accountingOverview, journal } from "../services/cash/accounting";
 import { closeDay, reopenDay } from "../services/cash/closing";
 import {
   cancelExpense,
@@ -68,6 +69,19 @@ export function registerCashRoutes(app: FastifyInstance, { db, clock }: { db: Db
     "/api/v1/expenses",
     { config: branchScoped, schema: { querystring: Paging.extend({ ...BranchQuery.shape, ...Between.shape, categoryId: Id.optional() }) } },
     async (req) => listExpenses(ctxOf(req), req.query),
+  );
+  api.get(
+    "/api/v1/journal",
+    {
+      config: branchScoped,
+      schema: { querystring: Paging.extend({ ...BranchQuery.shape, ...Between.shape, type: JournalEntryType.optional(), sourceId: Id.optional() }) },
+    },
+    async (req) => journal(ctxOf(req), req.query),
+  );
+  api.get(
+    "/api/v1/accounting/overview",
+    { config: branchScoped, schema: { querystring: BranchQuery.extend({ from: IsoDate, to: IsoDate }) } },
+    async (req) => accountingOverview(ctxOf(req), req.query),
   );
   api.post("/api/v1/expenses", async (req, reply) => reply.code(201).send(await createExpense(ctxOf(req), keyOf(req), req.body)));
   api.put("/api/v1/expenses/:id", { schema: { params: IdParam } }, async (req) =>

@@ -4,6 +4,10 @@
  * Every method is async and enforces the caller's permissions and scope.
  */
 import type {
+  AccountingOverview,
+  ExpenseListResult,
+  JournalEntryType,
+  JournalPage,
   AcademicYearInput,
   AddSectionsInput,
   BranchAdminItem,
@@ -785,6 +789,15 @@ export type MovementListParams = ListParams & {
 export type ExpenseListParams = ListParams &
   BranchFilter & { categoryId?: Id; from?: IsoDate; to?: IsoDate };
 
+/** `type`: one kind of entry; `sourceId`: the entries of one receipt or expense. */
+export type JournalListParams = ListParams &
+  BranchFilter & {
+    type?: JournalEntryType;
+    sourceId?: Id;
+    from?: IsoDate;
+    to?: IsoDate;
+  };
+
 export type ClosingListParams = ListParams & { cashboxId: Id };
 
 /**
@@ -794,7 +807,18 @@ export type ClosingListParams = ListParams & { cashboxId: Id };
 export interface CashRepository {
   listCashboxes(filter: BranchFilter): Promise<CashboxWithBalance[]>;
   listMovements(params: MovementListParams): Promise<Paginated<CashMovement>>;
-  listExpenses(params: ExpenseListParams): Promise<Paginated<Expense>>;
+  /** With what the caller may do to each now, and the total of the filter. */
+  listExpenses(params: ExpenseListParams): Promise<ExpenseListResult>;
+  /**
+   * «القيود اليومية» (DEC-048): the ledger in debit and credit, newest first.
+   * What an edited expense replaced is left out, as in the cash day.
+   * `oversight:view` (owner, accountant).
+   */
+  journal(params: JournalListParams): Promise<JournalPage>;
+  /** «نظرة عامة»: collected, spent and net of a period. `oversight:view`. */
+  accountingOverview(
+    params: BranchFilter & { from: IsoDate; to: IsoDate },
+  ): Promise<AccountingOverview>;
   /** Each visible cashbox today and the days left to close (home card). */
   overview(filter: BranchFilter): Promise<CashOverviewItem[]>;
   /** One day of one cashbox: figures, lines, closing and what may be done. */
