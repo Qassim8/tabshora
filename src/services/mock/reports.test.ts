@@ -357,35 +357,3 @@ describe("oversight report", () => {
     expect(old.events).toEqual([]);
   });
 });
-
-describe("the owner's home", () => {
-  it("today, the month against due and the arrears", async () => {
-    const before = await svc.reports.ownerHome({ branchId: null });
-    expect(before.today).toBe(SEED_TODAY);
-    const cur = before.collection[0];
-    expect(cur?.arrearsMinor).toBeGreaterThan(0);
-    await svc.finance.createPayment(cashPayment(4_000));
-    const after = await svc.reports.ownerHome({ branchId: null });
-    const sar = (h: typeof after) =>
-      h.collection.find((c) => c.currency === rydBox().currency);
-    expect(
-      (sar(after)?.collectedTodayMinor ?? 0) - (sar(before)?.collectedTodayMinor ?? 0),
-    ).toBe(4_000);
-  });
-
-  it("a branch manager sees no oversight events", async () => {
-    as("branchManager");
-    const h = await svc.reports.ownerHome({ branchId: null });
-    expect(h.events).toEqual([]);
-    as("owner");
-    expect((await svc.reports.ownerHome({ branchId: null })).events.length).toBeLessThanOrEqual(5);
-  });
-
-  it("is refused to those without reports, and shows the finance clerk no oversight events", async () => {
-    as("studentAffairs");
-    expect((await rejection(svc.reports.ownerHome({ branchId: null }))).code).toBe("forbidden");
-    as("financeAffairs");
-    const h = await svc.reports.ownerHome({ branchId: null });
-    expect(h.events).toEqual([]);
-  });
-});

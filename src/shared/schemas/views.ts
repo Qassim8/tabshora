@@ -40,7 +40,6 @@ import {
   Expense,
   ExpenseCategory,
 } from "./cash";
-import { AttendanceSession, AttendanceStatus } from "./attendance";
 import { TransportRoute } from "./transport";
 import { CountryCode, DocumentType, IdentityFieldSchema } from "./identity";
 
@@ -530,39 +529,6 @@ export const CurrentUser = z.object({
 });
 export type CurrentUser = z.infer<typeof CurrentUser>;
 
-export const DashboardSummary = z.object({
-  activeStudents: z.int(),
-  newStudents: z.int(),
-  withdrawnStudents: z.int(),
-  teachers: z.int(),
-  activeSections: z.int(),
-  /** Rate over the last recorded school day, null if none. */
-  lastDayAttendanceRate: z.number().nullable(),
-  /** Change vs the previous recorded day, in percentage points. */
-  attendanceRateChange: z.number().nullable(),
-  attendanceByDay: z.array(
-    z.object({
-      date: IsoDate,
-      present: z.int(),
-      absent: z.int(),
-      late: z.int(),
-      excused: z.int(),
-    }),
-  ),
-  /** Active enrollments per month of the year (cumulative by start date). */
-  enrollmentByMonth: z.array(z.object({ month: z.string(), count: z.int() })),
-  /** Per currency, never summed across currencies. */
-  collections: z.array(
-    z.object({
-      currency: CurrencyCode,
-      collectedMinor: z.int(),
-      overdueMinor: z.int(),
-    }),
-  ),
-  recentActivity: z.array(AuditLog.extend({ actorName: z.string() })),
-});
-export type DashboardSummary = z.infer<typeof DashboardSummary>;
-
 export const PaymentListItem = Payment.extend({
   /** The payer guardian (the receipt is the family's). */
   payerName: z.string(),
@@ -696,22 +662,6 @@ export const ExpenseListResult = paginated(ExpenseListItem).extend({
   ),
 });
 export type ExpenseListResult = z.infer<typeof ExpenseListResult>;
-
-export const AttendanceSheet = z.object({
-  sectionId: Id,
-  date: IsoDate,
-  session: AttendanceSession.nullable(),
-  rows: z.array(
-    z.object({
-      enrollmentId: Id,
-      studentId: Id,
-      fullName: z.string(),
-      status: AttendanceStatus.nullable(),
-      note: z.string().nullable(),
-    }),
-  ),
-});
-export type AttendanceSheet = z.infer<typeof AttendanceSheet>;
 
 export const RouteListItem = TransportRoute.extend({
   branchName: z.string(),

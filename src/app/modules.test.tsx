@@ -203,6 +203,7 @@ describe("services and modules", () => {
     expect(
       await code(services.students.getIdentity(seed.db.students[0]?.id ?? "")),
     ).toBe("module_disabled");
+    expect(setDevModule("attendance", false)).toBeNull();
     expect(
       await code(
         services.attendance.getSheet(

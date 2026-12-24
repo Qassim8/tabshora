@@ -175,6 +175,10 @@ export const queryKeys = {
   },
   attendance: {
     all: ["attendance"] as const,
+    day: (s: QueryScope, date: IsoDate | null) =>
+      ["attendance", "day", s, date] as const,
+    absences: (s: QueryScope, p: { from: IsoDate; to: IsoDate }) =>
+      ["attendance", "absences", s, p] as const,
     sheet: (s: QueryScope, sectionId: Id, date: IsoDate) =>
       ["attendance", "sheet", s.userId, sectionId, date] as const,
   },
@@ -207,11 +211,13 @@ export const queryKeys = {
       ["reports", "discounts", s.userId, s.branchId, p] as const,
     oversight: (s: QueryScope, p: OversightParams) =>
       ["reports", "oversight", s.userId, s.branchId, p] as const,
-    ownerHome: (s: QueryScope) =>
-      ["reports", "owner-home", s.userId, s.branchId] as const,
   },
   dashboard: {
     all: ["dashboard"] as const,
-    summary: (s: QueryScope) => ["dashboard", "summary", s] as const,
+    money: (s: QueryScope) =>
+      ["dashboard", "money", s.userId, s.branchId] as const,
+    students: (s: QueryScope) => ["dashboard", "students", s] as const,
+    activity: (s: QueryScope) =>
+      ["dashboard", "activity", s.userId, s.branchId] as const,
   },
 };

@@ -4,8 +4,10 @@ import { mockAcademic, mockSchool, mockSession } from "./core";
 import { mockPlatforms } from "./platforms";
 import { mockEnrollments } from "./enrollments";
 import { mockAttachments, mockGuardians, mockStudents } from "./students";
+import { mockAttendance } from "./attendance";
 import { mockCanteen } from "./canteen";
 import { mockCash } from "./cash";
+import { mockDashboard } from "./dashboard";
 import { mockReports } from "./reports";
 import { mockUsers } from "./users";
 import {
@@ -14,9 +16,7 @@ import {
   mockPublicReceipts,
 } from "./finance";
 import {
-  mockAttendance,
   mockAudit,
-  mockDashboard,
   mockEmployees,
   mockTransport,
 } from "./operations";

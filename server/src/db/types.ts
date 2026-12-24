@@ -51,6 +51,29 @@ export interface Attachments {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface AttendanceRecords {
+  editReason: string | null;
+  enrollmentId: string;
+  id: Generated<string>;
+  note: string | null;
+  sessionId: string;
+  status: string;
+  studentId: string;
+}
+
+export interface AttendanceSessions {
+  academicYearId: string;
+  branchId: string;
+  date: Timestamp;
+  id: Generated<string>;
+  period: Generated<number>;
+  sectionId: string;
+  takenAt: Generated<Timestamp>;
+  takenBy: string;
+  updatedAt: Timestamp | null;
+  updatedBy: string | null;
+}
+
 export interface AuditLogs {
   action: string;
   actorId: string;
@@ -672,6 +695,8 @@ export interface Users {
 export interface DB {
   academicYears: AcademicYears;
   attachments: Attachments;
+  attendanceRecords: AttendanceRecords;
+  attendanceSessions: AttendanceSessions;
   auditLogs: AuditLogs;
   authEvents: AuthEvents;
   branchCurrencySettings: BranchCurrencySettings;

@@ -26,7 +26,7 @@ function StatCard({
       data-slot="stat-card"
       aria-busy={loading || undefined}
       className={cn(
-        "grid gap-3 rounded-xl border bg-card p-5 text-card-foreground",
+        "grid content-start gap-3 rounded-xl border bg-card p-5 text-card-foreground",
         className,
       )}
     >

@@ -353,11 +353,10 @@ function eventOf(
 export function oversightEvents(
   db: MockDb,
   input: {
-    period: Period | null;
+    period: Period;
     branchId: Id | null;
     userId: Id | null;
     visible: Visible;
-    limit?: number;
   },
 ): OversightEvent[] {
   const out: OversightEvent[] = [];
@@ -367,12 +366,11 @@ export function oversightEvents(
     if (log.branchId === null || !input.visible(log.branchId)) continue;
     if (input.branchId !== null && log.branchId !== input.branchId) continue;
     if (input.userId !== null && log.actorId !== input.userId) continue;
-    if (input.period && !inPeriod(localDate(db, log.branchId, log.at), input.period))
-      continue;
+    if (!inPeriod(localDate(db, log.branchId, log.at), input.period)) continue;
     out.push(eventOf(db, log, facts.kind, facts.late));
   }
   out.sort((a, b) => b.at.localeCompare(a.at));
-  return input.limit ? out.slice(0, input.limit) : out;
+  return out;
 }
 
 export function oversightReport(

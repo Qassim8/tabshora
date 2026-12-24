@@ -2,12 +2,10 @@ import {
   AddGuardianLinkInput,
   MAX_GUARDIANS_PER_STUDENT,
   RegisterStudentInput,
-  SaveAttendanceInput,
   UpdateGuardianInput,
   UpdateStudentInput,
   UpdateStudentSensitiveInput,
   hasSensitiveContent,
-  type AttendanceSession,
   type Enrollment,
   type Guardian,
   type Id,
@@ -30,7 +28,7 @@ import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
 import { requireOwnPhoto } from "./attachments";
 import { cleanGuardianIdentity, cleanIdentityInput } from "./identity";
-import { activeEnrollment, isEnrolledOn } from "./queries";
+import { activeEnrollment } from "./queries";
 import { ensureFamilyAccount, unpaidChargesOf } from "./family";
 
 export const formatStudentNumber = (n: number) =>
@@ -607,97 +605,4 @@ export function setPayer(
     before: { payerGuardianId: previous?.guardianId ?? null },
     after: { payerGuardianId: guardianId },
   });
-}
-
-/** One session per section/date/period; saving again edits it (with reason). */
-export function saveAttendance(
-  ctx: OpContext,
-  raw: SaveAttendanceInput,
-): AttendanceSession {
-  const parsed = SaveAttendanceInput.safeParse(raw);
-  if (!parsed.success)
-    throw validation("بيانات الحضور غير صالحة", parsed.error.issues);
-  const input = parsed.data;
-  const { db } = ctx;
-  const section = db.sections.find((s) => s.id === input.sectionId);
-  if (!section) throw notFound("الشعبة");
-  if (
-    new Set(input.records.map((r) => r.enrollmentId)).size !==
-    input.records.length
-  ) {
-    throw validation("لا يُسجّل الطالب مرتين في الجلسة نفسها");
-  }
-  for (const r of input.records) {
-    const e = db.enrollments.find((x) => x.id === r.enrollmentId);
-    if (!e || e.sectionId !== section.id || !isEnrolledOn(e, input.date)) {
-      throw validation("طالب غير مسجل في هذه الشعبة بهذا التاريخ");
-    }
-  }
-
-  let session = db.attendanceSessions.find(
-    (s) =>
-      s.sectionId === section.id &&
-      s.date === input.date &&
-      s.period === input.period,
-  );
-  const isEdit = session !== undefined;
-  if (isEdit && !input.editReason)
-    throw validation("سبب التعديل مطلوب عند تعديل حضور مسجل");
-  const before = session ? { ...session } : null;
-
-  if (!session) {
-    session = {
-      id: ctx.newId(),
-      sectionId: section.id,
-      branchId: section.branchId,
-      academicYearId: section.academicYearId,
-      date: input.date,
-      period: input.period,
-      takenBy: ctx.actorId,
-      takenAt: ctx.now,
-      updatedBy: null,
-      updatedAt: null,
-    };
-    db.attendanceSessions.push(session);
-  } else {
-    session.updatedBy = ctx.actorId;
-    session.updatedAt = ctx.now;
-  }
-  const sessionId = session.id;
-  for (const r of input.records) {
-    const existing = db.attendanceRecords.find(
-      (x) => x.sessionId === sessionId && x.enrollmentId === r.enrollmentId,
-    );
-    const studentId = db.enrollments.find(
-      (e) => e.id === r.enrollmentId,
-    )?.studentId;
-    if (!studentId) throw notFound("التسجيل");
-    if (existing) {
-      if (existing.status !== r.status || existing.note !== r.note) {
-        existing.status = r.status;
-        existing.note = r.note;
-        existing.editReason = input.editReason;
-      }
-    } else {
-      db.attendanceRecords.push({
-        id: ctx.newId(),
-        sessionId,
-        enrollmentId: r.enrollmentId,
-        studentId,
-        status: r.status,
-        note: r.note,
-        editReason: null,
-      });
-    }
-  }
-  writeAudit(ctx, {
-    action: isEdit ? "attendance.update" : "attendance.create",
-    entityType: "attendance_session",
-    entityId: session.id,
-    branchId: section.branchId,
-    before,
-    after: session,
-    reason: input.editReason,
-  });
-  return session;
 }

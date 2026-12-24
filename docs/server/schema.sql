@@ -920,6 +920,37 @@ CREATE TABLE canteen_purchases (
 );
 CREATE INDEX canteen_purchases_branch_date_idx ON canteen_purchases (branch_id, date);
 
+-- Daily attendance per section (DEC-051): one sheet a day, one record a student.
+CREATE TABLE attendance_sessions (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  section_id        uuid NOT NULL REFERENCES sections(id),
+  branch_id         uuid NOT NULL REFERENCES branches(id),
+  academic_year_id  uuid NOT NULL REFERENCES academic_years(id),
+  date              date NOT NULL,
+  -- 0 = the whole day, the only one recorded; the others are kept for lesson periods.
+  period            smallint NOT NULL DEFAULT 0 CHECK (period >= 0),
+  taken_by          uuid NOT NULL REFERENCES users(id),
+  taken_at          timestamptz NOT NULL DEFAULT now(),
+  updated_by        uuid REFERENCES users(id),
+  updated_at        timestamptz,
+  CONSTRAINT attendance_sessions_no_friday CHECK (extract(isodow FROM date) <> 5),
+  CONSTRAINT attendance_sessions_edit_shape CHECK ((updated_by IS NULL) = (updated_at IS NULL))
+);
+CREATE UNIQUE INDEX attendance_sessions_day_idx ON attendance_sessions (section_id, date, period);
+CREATE INDEX attendance_sessions_year_date_idx ON attendance_sessions (academic_year_id, date);
+
+CREATE TABLE attendance_records (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id     uuid NOT NULL REFERENCES attendance_sessions(id),
+  enrollment_id  uuid NOT NULL REFERENCES enrollments(id),
+  student_id     uuid NOT NULL REFERENCES students(id),
+  status         text NOT NULL CHECK (status IN ('present','absent','late','excused')),
+  note           text CHECK (length(note) <= 200),
+  edit_reason    text CHECK (length(edit_reason) <= 200)
+);
+CREATE UNIQUE INDEX attendance_records_student_idx ON attendance_records (session_id, enrollment_id);
+CREATE INDEX attendance_records_history_idx ON attendance_records (student_id, session_id);
+
 -- ---------------------------------------------------------------------
 -- 9. Audit and idempotency
 -- ---------------------------------------------------------------------
@@ -1123,7 +1154,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'payments','payment_lines','payment_allocations','payment_refunds','charges',
     'charge_adjustments','cash_movements','cash_day_closings','expenses',
-    'canteen_revenues','canteen_purchases','receipt_counters','audit_logs','auth_events','exchange_rates']
+    'canteen_revenues','canteen_purchases','attendance_sessions','attendance_records','receipt_counters','audit_logs','auth_events','exchange_rates']
   LOOP
     EXECUTE format('CREATE TRIGGER %I_no_truncate BEFORE TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION forbid_change()', t, t);
   END LOOP;
@@ -1166,7 +1197,8 @@ REVOKE DELETE, TRUNCATE ON
   payments, payment_lines, payment_allocations, payment_refunds,
   charges, charge_adjustments, cash_movements, cash_day_closings,
   expenses, receipt_counters, family_accounts, audit_logs, auth_events,
-  exchange_rates, school_counters, canteen_revenues, canteen_purchases
+  exchange_rates, school_counters, canteen_revenues, canteen_purchases,
+  attendance_sessions, attendance_records
 FROM tabshora_app;
 -- Append-only tables: no UPDATE either (the triggers say the same).
 REVOKE UPDATE ON

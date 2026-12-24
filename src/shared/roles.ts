@@ -143,7 +143,7 @@ export const SYSTEM_ROLES: RoleDef[] = [
       ["external_platform", ["view"]],
       ["guardians", ["view", "create", "update"]],
       ["enrollments", ["view", "create", "update"]],
-      ["attendance", ["view", "create", "update"]],
+      ["attendance", ["view", "create", "update", "export"]],
       ["employees", ["view"]],
     ],
   },

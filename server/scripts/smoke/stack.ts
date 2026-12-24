@@ -1,7 +1,7 @@
 /**
  * The whole system on this machine for the smoke test: a throwaway PostgreSQL
  * (initdb in a temp folder), the migrations, the demo school, the API server
- * and the web app with VITE_DATA_SOURCE=http. Every secret is made up here and
+ * and the built web app with VITE_DATA_SOURCE=http. Every secret is made up here and
  * lives as long as the run; everything is on 127.0.0.1 and stops with `stop`.
  */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -118,12 +118,19 @@ export async function startStack(): Promise<Stack> {
       FILES_DIR: filesDir,
       ENABLED_MODULES: "",
     });
-    const web = start(
-      "web",
-      [path.join(root, "node_modules/vite/bin/vite.js"), "--port", String(webPort), "--strictPort"],
-      root,
-      { VITE_DATA_SOURCE: "http", API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` },
-    );
+    // The built app, as a school gets it. The development server sends every
+    // module as its own file, hundreds a page: the browser runs out of
+    // resources now and then, and the page stays blank.
+    const vite = path.join(root, "node_modules/vite/bin/vite.js");
+    const webDir = path.join(dir, "web");
+    execFileSync(process.execPath, [vite, "build", "--outDir", webDir, "--logLevel", "error"], {
+      cwd: root,
+      env: { ...process.env, VITE_DATA_SOURCE: "http" },
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    const web = start("web", [vite, "preview", "--outDir", webDir, "--port", String(webPort), "--strictPort"], root, {
+      API_PROXY_TARGET: `http://127.0.0.1:${apiPort}`,
+    });
     await answers(`http://127.0.0.1:${apiPort}/api/health`, api.child, "the server", api.file);
     await answers(origin, web.child, "the web app", web.file);
     return { origin, email, password, ownerUrl, dir, stop };

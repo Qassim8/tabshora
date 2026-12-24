@@ -162,23 +162,3 @@ export const DiscountReport = z.object({
   byKind: z.array(GroupTotal),
 });
 export type DiscountReport = z.infer<typeof DiscountReport>;
-
-/* ---------- the owner's home ---------- */
-
-export const HomeCollection = z.object({
-  currency: CurrencyCode,
-  collectedTodayMinor: z.int(),
-  collectedMonthMinor: z.int(),
-  dueMonthMinor: z.int(),
-  /** Cumulative, all years, up to today. */
-  arrearsMinor: z.int(),
-});
-
-export const OwnerHome = z.object({
-  today: IsoDate,
-  collection: z.array(HomeCollection),
-  /** Empty without the oversight right. */
-  events: z.array(OversightEvent),
-});
-export type OwnerHome = z.infer<typeof OwnerHome>;
-export type HomeCollection = z.infer<typeof HomeCollection>;

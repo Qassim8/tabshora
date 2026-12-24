@@ -204,49 +204,6 @@ describe("today follows the school/branch timezone (DEC-011)", () => {
   });
 });
 
-describe("mutations write audit rows", () => {
-  it("saving attendance twice requires an edit reason", async () => {
-    as("teacher");
-    const sectionId =
-      db.userRoles.find((r) => r.userId === seed.users.teacher)?.scopeId ?? "";
-    const sheet = await svc.attendance.getSheet(sectionId, "2026-12-06");
-    const records = sheet.rows.map((r) => ({
-      enrollmentId: r.enrollmentId,
-      status: "present" as const,
-      note: null,
-    }));
-    await svc.attendance.save({
-      sectionId,
-      date: "2026-12-06",
-      period: 0,
-      records,
-      editReason: null,
-    });
-    await expectCode(
-      svc.attendance.save({
-        sectionId,
-        date: "2026-12-06",
-        period: 0,
-        records,
-        editReason: null,
-      }),
-      "validation",
-    );
-    await svc.attendance.save({
-      sectionId,
-      date: "2026-12-06",
-      period: 0,
-      records,
-      editReason: "تصحيح",
-    });
-    expect(
-      db.attendanceSessions.filter(
-        (s) => s.sectionId === sectionId && s.date === "2026-12-06",
-      ),
-    ).toHaveLength(1);
-  });
-});
-
 describe("network simulation", () => {
   it("fails before touching data", async () => {
     svc = make({ failRate: 1 });
@@ -283,26 +240,5 @@ describe("network simulation", () => {
     const first = res.items[0];
     if (first) first.fullName = "تعديل محلي";
     expect(db.students.some((s) => s.fullName === "تعديل محلي")).toBe(false);
-  });
-});
-
-describe("dashboard", () => {
-  it("keeps money per currency for the owner", async () => {
-    const d = await svc.dashboard.summary({
-      branchId: null,
-      academicYearId: year(),
-    });
-    expect(d.collections.map((c) => c.currency).sort()).toEqual(["SAR", "USD"]);
-    expect(d.activeStudents).toBeGreaterThan(100);
-  });
-
-  it("hides money and audit from a teacher", async () => {
-    as("teacher");
-    const d = await svc.dashboard.summary({
-      branchId: null,
-      academicYearId: year(),
-    });
-    expect(d.collections).toEqual([]);
-    expect(d.recentActivity).toEqual([]);
   });
 });
