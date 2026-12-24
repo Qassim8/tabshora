@@ -37,7 +37,7 @@ export const moduleRegistry: readonly ModuleDef[] = [
   { key: "identity", label: "بيانات الهوية", requires: ["core"], defaultEnabled: false },
   { key: "platforms", label: "المنصات الخارجية", requires: ["identity"], defaultEnabled: false },
   { key: "multi_currency", label: "تعدد العملات", requires: ["core"], defaultEnabled: false },
-  { key: "attendance", label: "الحضور", requires: ["core"], defaultEnabled: false },
+  { key: "attendance", label: "الحضور", requires: ["core"], defaultEnabled: true },
   { key: "transport", label: "الترحيل", requires: ["core"], defaultEnabled: false },
   { key: "staff", label: "الموظفون والرواتب والجدول", requires: ["core"], defaultEnabled: false },
 ];

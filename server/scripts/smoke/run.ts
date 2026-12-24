@@ -18,7 +18,7 @@ import { startStack, type Stack } from "./stack";
 
 /** Answers that are expected until their task is built (05-delivery-plan). */
 const KNOWN: { url: RegExp; status: number; why: string }[] = [
-  { url: /\/api\/v1\/(reports|dashboard)\b/, status: 404, why: "B4" },
+  { url: /\/api\/v1\/reports\b/, status: 404, why: "B4" },
 ];
 
 type Step = { name: string; run: (page: Page, stack: Stack, say: (s: string) => void) => Promise<void> };
@@ -286,6 +286,46 @@ const steps: Step[] = [
       await page.getByRole("heading", { name: "أين المال الآن" }).waitFor();
       await open(page, stack, "/accounting?tab=journal");
       await page.getByRole("table", { name: "القيود اليومية" }).waitFor();
+    },
+  },
+  {
+    name: "attendance",
+    run: async (page, stack, say) => {
+      await open(page, stack, "/attendance");
+      // The day may be recorded already by an earlier run.
+      const button = page.locator("main").getByRole("button", { name: /^(تسجيل|تعديل) حضور/ }).first();
+      const section = ((await button.getAttribute("aria-label")) ?? "").replace(/^\S+ حضور /, "");
+      await button.click();
+      const sheet = page.getByRole("dialog").first();
+      const student = sheet.getByRole("group").first();
+      await student.getByText("غائب", { exact: true }).click();
+      const why = sheet.getByLabel(/^سبب التعديل/);
+      if (await why.count()) await why.fill("تجربة");
+      await write(page, /\/attendance\/sheet$/, () => sheet.getByRole("button", { name: /^حفظ/ }).click());
+      await sheet.waitFor({ state: "detached" });
+      await settled(page);
+      await page.locator("main").getByRole("button", { name: `تعديل حضور ${section}` }).waitFor();
+      await open(page, stack, "/attendance?tab=report");
+      await page.getByRole("heading", { name: "الطلاب الأكثر غياباً" }).waitFor();
+      say(`${section} is recorded with one absent, and listed in the absences`);
+    },
+  },
+  {
+    name: "home",
+    run: async (page, stack, say) => {
+      await open(page, stack, "/");
+      for (const name of [
+        "صافي الربح هذا الشهر",
+        "المحصّل والمصروف شهرياً",
+        "عدد الطلاب",
+        "الطلاب حسب الصف",
+        "الأكثر تأخراً في السداد",
+        "آخر الإلغاءات والتصحيحات",
+      ])
+        await page.locator("main").getByRole("heading", { name, exact: true }).first().waitFor();
+      if (await page.locator("main").getByRole("button", { name: "إعادة المحاولة" }).count())
+        throw new Error("a block of the home page did not load");
+      say("the owner's home has its figures and charts");
     },
   },
   {

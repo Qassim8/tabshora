@@ -70,6 +70,23 @@ export function formatDateAr(date: IsoDate): string {
   return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")}`;
 }
 
+const nameOf = (at: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("ar-u-nu-latn-ca-gregory", {
+    ...options,
+    timeZone: "UTC",
+  }).format(new Date(`${at}T00:00:00Z`));
+
+/** "ديسمبر" of "2026-12", with its year when asked. */
+export const monthNameAr = (month: string, withYear = false): string =>
+  nameOf(`${month}-01`, {
+    month: "long",
+    ...(withYear ? { year: "numeric" } : {}),
+  });
+
+/** "3 ديسمبر": a day where the year is already known. */
+export const dayMonthAr = (date: IsoDate): string =>
+  nameOf(date, { day: "numeric", month: "long" });
+
 /** Calendar arithmetic on a date with no time (no zone involved). */
 export function addDays(date: IsoDate, days: number): IsoDate {
   const d = new Date(`${date}T00:00:00Z`);

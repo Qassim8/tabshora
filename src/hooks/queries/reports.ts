@@ -55,13 +55,3 @@ export function useOversightReport(
     placeholderData: keepPreviousData,
   });
 }
-
-/** The owner's / branch manager's home. */
-export function useOwnerHome(enabled = true) {
-  const s = useQueryScope();
-  return useQuery({
-    queryKey: queryKeys.reports.ownerHome(s),
-    queryFn: () => services.reports.ownerHome({ branchId: s.branchId }),
-    enabled: enabled && s.userId !== null,
-  });
-}

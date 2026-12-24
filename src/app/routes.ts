@@ -48,23 +48,22 @@ export type NavGroupId =
   | "academic"
   | "finance"
   | "accounting"
-  | "attendance"
   | "transport"
   | "staff"
   | "payroll"
   | "settings";
 
 /**
- * Sidebar order and headings (§15, DEC-050): the student first, then what is
+ * Sidebar order and headings (§15, DEC-050): the student first (the files,
+ * then the attendance, DEC-051), then what is
  * asked of the parents, then the school's own money (its books, the canteen,
  * the reports), then the setup.
  */
 export const navGroups: readonly { id: NavGroupId; label: string }[] = [
   { id: "home", label: "الرئيسية" },
-  { id: "students", label: "الطلاب" },
+  { id: "students", label: "الطلاب والحضور" },
   { id: "finance", label: "الرسوم" },
   { id: "accounting", label: "المالية" },
-  { id: "attendance", label: "الحضور" },
   { id: "transport", label: "الترحيل" },
   { id: "staff", label: "الموظفون" },
   { id: "payroll", label: "الرواتب" },
@@ -157,7 +156,7 @@ export const appRoutes: readonly AppRoute[] = [
     permission: null,
     status: "ready",
     contextFree: true,
-    page: () => import("@/pages/Dashboard"),
+    page: () => import("@/features/home/pages/HomePage"),
   },
 
   // الطلاب
@@ -252,6 +251,17 @@ export const appRoutes: readonly AppRoute[] = [
     status: "ready",
     inNav: false,
     page: () => import("@/features/families/pages/GuardianRedirectPage"),
+  },
+  {
+    id: "attendance",
+    module: "attendance",
+    path: "/attendance",
+    title: "الحضور",
+    icon: CalendarCheckIcon,
+    group: "students",
+    permission: view("attendance"),
+    status: "ready",
+    page: () => import("@/features/attendance/pages/AttendancePage"),
   },
   {
     id: "enrollments",
@@ -434,19 +444,6 @@ export const appRoutes: readonly AppRoute[] = [
     group: "finance",
     permission: view("fees"),
     status: "planned",
-  },
-
-  // الحضور
-  {
-    id: "attendance",
-    module: "attendance",
-    path: "/attendance",
-    title: "الحضور",
-    icon: CalendarCheckIcon,
-    group: "attendance",
-    permission: view("attendance"),
-    status: "ready",
-    page: () => import("@/pages/Attendance"),
   },
 
   // الترحيل

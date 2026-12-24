@@ -7,8 +7,8 @@ import {
 } from "./modules";
 
 describe("modules", () => {
-  it("the first release is core, fees, cash and the canteen (DEC-049)", () => {
-    expect(defaultEnabledModules()).toEqual(["core", "fees", "cash", "canteen"]);
+  it("the first release is core, fees, cash, the canteen and attendance (DEC-051)", () => {
+    expect(defaultEnabledModules()).toEqual(["core", "fees", "cash", "canteen", "attendance"]);
   });
 
   it("refuses platforms without identity", () => {

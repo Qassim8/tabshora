@@ -110,6 +110,8 @@
 | `cash_day_closings` | — | إقفالات ما قبل DEC-050: سجل لا يقرؤه الخادم ولا يضيف إليه، ويحرسه `cash_closings_guard`. |
 | `canteen_revenues` | `CanteenRevenue` | حساب المقصف المستقل (DEC-049): `paper_minor` و`coins_minor` (مجموعهما > 0)؛ صف حي واحد لكل (فرع، تاريخ) بفهرس جزئي `WHERE status = 'recorded'`، والملغى يُخلي اليوم. لا `DELETE`. |
 | `canteen_purchases` | `CanteenPurchase` | فاتورة مشتريات: `amount_minor > 0` و`description` (3–200). قيد شكل للإلغاء. لا `DELETE`. |
+| `attendance_sessions` | `AttendanceSession` | حضور شعبة في يوم (DEC-051): فهرس فريد على (شعبة، تاريخ، `period`)، و`period = 0` = اليوم كله. قيد يرفض الجمعة، و`updated_by`/`updated_at` معاً أو لا شيء. لا `DELETE`. |
+| `attendance_records` | `AttendanceRecord` | حالة كل طالب في الجلسة: فريد على (جلسة، تسجيل)؛ `status` من أربع قيم، و`note` و`edit_reason` (≤ 200). لا `DELETE`. |
 
 ### 2.9 التدقيق والتكرار
 

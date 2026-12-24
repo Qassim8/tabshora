@@ -20,3 +20,4 @@ export * from "./users";
 export * from "./familyRegistration";
 export * from "./accounting";
 export * from "./canteen";
+export * from "./dashboard";

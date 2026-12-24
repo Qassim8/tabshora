@@ -161,6 +161,8 @@ export const SPECS: readonly Spec[] = [
   { mock: "expenses", table: "expenses" },
   { mock: "canteenRevenues", table: "canteen_revenues" },
   { mock: "canteenPurchases", table: "canteen_purchases" },
+  { mock: "attendanceSessions", table: "attendance_sessions" },
+  { mock: "attendanceRecords", table: "attendance_records" },
   { mock: "cashMovements", table: "cash_movements" },
 ];
 
@@ -174,8 +176,6 @@ export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
     "platformAssignments",
   ],
   "deferred modules": [
-    "attendanceSessions",
-    "attendanceRecords",
     "transportRoutes",
     "routeStops",
     "transportSubscriptions",

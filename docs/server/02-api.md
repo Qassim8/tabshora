@@ -291,14 +291,30 @@
 | `updatePurchase` | `PUT /canteen/purchases/:id` | `canteen:update` |
 | `cancelPurchase` | `POST /canteen/purchases/:id/cancel` (سبب إلزامي) | `canteen:cancel` |
 
+#### 7.9.2 الحضور — `AttendanceRepository` (DEC-051)
+
+الوحدة `attendance` والمورد `attendance`، والنطاق حتى الشعبة (المعلم يرى شعبه وحدها). القواعد في `shared/attendance.ts` للجانبين.
+
+| الدالة | المسار | الصلاحية |
+| --- | --- | --- |
+| `day` | `GET /attendance/day?branchId&academicYearId&date` → `AttendanceDay` (بلا `date` = اليوم، أو آخر يوم دراسي) | `attendance:view` |
+| `getSheet` | `GET /attendance/sheet?sectionId&date` → `AttendanceSheet` | `attendance:view` |
+| `save` | `PUT /attendance/sheet` (`SaveAttendanceInput`: الشعبة كلها) → `AttendanceSession` | `attendance:create`، وللمسجَّل `attendance:update` 🔁 🔒 |
+| `absences` | `GET /attendance/absences?branchId&academicYearId&from&to` → `AbsenceReport` | `attendance:view` (وزر التصدير بـ`export`) |
+
+- **`version`** في `save` هو ما أعادته الورقة عند فتحها (`sheetVersion`)؛ إن تغيّرت بعده فالجواب `conflict`.
+- قائمة الطلاب يجب أن تطابق المسجلين في الشعبة في ذلك اليوم، وإلا `validation`.
+- `editReason` إلزامي لتعديل يوم سابق. نص الملاحظات لا يدخل سجل العمليات.
+
 ### 7.10 التقارير والرئيسية والتدقيق والمستخدمون
 
 | الدالة | المسار | الصلاحية |
 | --- | --- | --- |
 | `reports.periodReport` | `GET /reports/period?branchId&from&to` → `PeriodReport` | `reports:view` |
 | `reports.discounts` / `reports.oversight` | `GET /reports/discounts?…&userId` · `/reports/oversight?…` | `oversight:view` (المالك والمحاسب) |
-| `reports.ownerHome` | `GET /reports/owner-home?branchId` → `OwnerHome` | `reports:view` |
-| `dashboard.summary` | `GET /dashboard/summary?branchId&academicYearId` | جلسة؛ البطاقات بالصلاحية |
+| `dashboard.money` | `GET /dashboard/money?branchId` → `MoneyDashboard` (لكل عملة: اليوم، الشهر، المستحق، المتأخر، الصافي، 14 يوماً، 12 شهراً، الطرق، المصروفات) | `reports:view` والوحدة `fees` |
+| `dashboard.students` | `GET /dashboard/students?branchId&academicYearId` → `StudentsDashboard` | `students:view` |
+| `dashboard.activity` | `GET /dashboard/activity?branchId` → `ActivityDashboard` | `oversight:view` (الإلغاءات والتصحيحات) أو `audit_log:view` (كل العمليات) |
 | `audit.list` | `GET /audit-logs?branchId&entityType&entityId&page…` | `audit_log:view` |
 | `users.list` | `GET /users` → `UsersView` | `users:view` (مدرسة) |
 | `users.create` | `POST /users` (`UserInput`) → **`{ user, temporaryPassword }`** | `users:create` 🔁 🔒 (بلا الكلمة) |
@@ -317,7 +333,9 @@
 - **`UserListItem`** يزيد حقلين: `lockedUntil` (القفل الساري أو `null`) و`failedLogins` (محاولات الدخول الفاشلة في آخر 24 ساعة، 03 §6).
 - **مستخدم النظام** (`SYSTEM_USER_ID`) لا يظهر في القائمة، وأي عملية عليه `not_found`.
 
-**الوحدات المؤجلة:** `attendance` و`transport` و`employees` لا تُبنى في الخادم. مساراتها تعيد `module_disabled` إلى أن تُفعَّل وحدة وتُبنى.
+**الرئيسية (DEC-051):** الأرقام من `shared/dashboard.ts` للجانبين. مسارات `reports.*` لم تُبنَ بعد (B4-1).
+
+**الوحدات المؤجلة:** `transport` و`employees` لا تُبنى في الخادم. مساراتها تعيد `module_disabled` إلى أن تُفعَّل وحدة وتُبنى.
 
 ### 7.11 الصحة والتشغيل
 

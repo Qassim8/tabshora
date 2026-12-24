@@ -45,6 +45,9 @@ import type {
   WithdrawStudentInput,
   AccountStanding,
   AcademicYear,
+  AbsenceReport,
+  ActivityDashboard,
+  AttendanceDay,
   AttendanceSheet,
   AuditLogItem,
   Branch,
@@ -88,7 +91,6 @@ import type {
   CreatePaymentInput,
   Currency,
   CurrentUser,
-  DashboardSummary,
   DemoUser,
   EmployeeKind,
   EmployeeListItem,
@@ -131,6 +133,7 @@ import type {
   IsoDateTime,
   MessageTemplates,
   MessageTemplatesPatch,
+  MoneyDashboard,
   MonthCollection,
   Payment,
   PaymentDraft,
@@ -150,6 +153,7 @@ import type {
   StudentAccount,
   StudentDetail,
   StudentListItem,
+  StudentsDashboard,
   StudentStatus,
   DiscountReport,
   UserInput,
@@ -160,7 +164,6 @@ import type {
   TemporaryPassword,
   User,
   OversightReport,
-  OwnerHome,
   PeriodReport,
   TransportSubscription,
   UpdateStudentInput,
@@ -855,12 +858,24 @@ export interface CanteenRepository {
 
 /* ---------- attendance ---------- */
 
-export type AttendanceDailyParams = BranchFilter &
-  YearFilter & { from: IsoDate; to: IsoDate };
-
+/**
+ * Daily attendance per section (DEC-051): one sheet a day, saved whole. Whoever
+ * has it for a section (the teacher) sees and records that section alone.
+ */
 export interface AttendanceRepository {
+  /** The sections of a day, recorded or not; no `date`: the last school day. `attendance:view`. */
+  day(params: BranchFilter & YearFilter & { date?: IsoDate }): Promise<AttendanceDay>;
   getSheet(sectionId: Id, date: IsoDate): Promise<AttendanceSheet>;
-  save(input: SaveAttendanceInput): Promise<AttendanceSession>;
+  /**
+   * `attendance:create` the first time, `attendance:update` after it. An
+   * earlier day's correction needs a reason, and a sheet someone else saved
+   * meanwhile is a `conflict`.
+   */
+  save(input: SaveAttendanceInput, key: IdempotencyKey): Promise<AttendanceSession>;
+  /** «سجل الغياب»: the days of a period and who was away or late. `attendance:view`. */
+  absences(
+    params: BranchFilter & YearFilter & { from: IsoDate; to: IsoDate },
+  ): Promise<AbsenceReport>;
 }
 
 /* ---------- transport ---------- */
@@ -894,8 +909,17 @@ export interface AuditRepository {
   list(params: AuditListParams): Promise<Paginated<AuditLogItem>>;
 }
 
+/** The blocks of «الرئيسية» (DEC-051); attendance and the canteen have their own. */
 export interface DashboardRepository {
-  summary(params: BranchFilter & YearFilter): Promise<DashboardSummary>;
+  /** Collected, due, late, spent and the net, with the days and months. `reports:view`. */
+  money(params: BranchFilter): Promise<MoneyDashboard>;
+  /** How many, by grade and by month. `students:view`. */
+  students(params: BranchFilter & YearFilter): Promise<StudentsDashboard>;
+  /**
+   * The last operations: cancellations and corrections for whoever has
+   * `oversight:view`, else the log for whoever has `audit_log:view`.
+   */
+  activity(params: BranchFilter): Promise<ActivityDashboard>;
 }
 
 /* ---------- reports (DEC-031) ---------- */
@@ -914,8 +938,6 @@ export interface ReportsRepository {
   discounts(params: OversightParams): Promise<DiscountReport>;
   /** Cancellations, refunds, back-dated receipts, reopened days, differences. `oversight:view`. */
   oversight(params: OversightParams): Promise<OversightReport>;
-  /** The owner's / branch manager's home: today, month, cash per branch, last events. */
-  ownerHome(params: BranchFilter): Promise<OwnerHome>;
 }
 
 /* ---------- users (DEC-031) ---------- */

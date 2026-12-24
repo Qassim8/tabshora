@@ -44,7 +44,9 @@ import { deriveFullName } from "@/shared/names";
 import { createRng } from "./rng";
 import { addDays, demoCurrencies, emptyTables, seedRoles } from "./seed";
 import type { MockDb, OpContext } from "./types";
+import { attendanceDateProblem } from "@/shared/attendance";
 import { canteenWeekOf, isCanteenDay } from "@/shared/canteen";
+import { isEnrolledOn } from "./ops/queries";
 import { createCanteenPurchase, createCanteenRevenue } from "./ops/canteen";
 import { monthDue } from "@/shared/monthCollection";
 import { writeAudit } from "./ops/audit";
@@ -69,6 +71,8 @@ export type DemoUsers = {
   studentAffairs: Id;
   /** المسؤول المالي وشؤون الطلاب: the one person doing the daily work. */
   financeAffairs: Id;
+  generalManager: Id;
+  teacher: Id;
 };
 
 export type DemoScenarios = {
@@ -1275,6 +1279,94 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
     }
   }
 
+  /* ---------- attendance (DEC-051): four weeks, today half recorded ---------- */
+
+  // Their own generator, ids included: nothing else in the demo shifts.
+  const dayRng = createRng(DEMO_SEED + 5);
+  const generalManager = mkUser(
+    dayRng.uuid(),
+    "سامية عبدالرحيم",
+    "general.manager@tabshora.example",
+  );
+  const teacher = mkUser(
+    dayRng.uuid(),
+    "أمل الصادق",
+    "teacher@tabshora.example",
+  );
+  const placed = (sectionId: Id, date: IsoDate) =>
+    db.enrollments.filter(
+      (e) => e.sectionId === sectionId && isEnrolledOn(e, date),
+    );
+  const yearSections = db.sections.filter((s) => s.academicYearId === year.id);
+  const teacherSections = yearSections
+    .filter((s) => placed(s.id, today).length > 0)
+    .slice(0, 2);
+  const give = (
+    userId: Id,
+    roleKey: string,
+    scopeType: "school" | "section",
+    scopeId: Id | null,
+  ) =>
+    db.userRoles.push({
+      id: dayRng.uuid(),
+      userId,
+      roleId: must(roleByKey.get(roleKey), roleKey).id,
+      scopeType,
+      scopeId,
+      ...base(schoolStart),
+    });
+  give(generalManager.id, "general_manager", "school", null);
+  for (const s of teacherSections) give(teacher.id, "teacher", "section", s.id);
+  {
+    // A few students are away often: the list of the most absent has a point.
+    const often = new Set(
+      db.enrollments.filter(() => dayRng.next() < 0.1).map((e) => e.id),
+    );
+    const firstDay = addDays(today, -27);
+    for (let d = firstDay; d <= today; d = addDays(d, 1)) {
+      if (attendanceDateProblem(d, today, year)) continue;
+      yearSections.forEach((s, i) => {
+        const enrolled = placed(s.id, d);
+        if (enrolled.length === 0 || (d === today && i % 2 === 0)) return;
+        const own = teacherSections.some((t) => t.id === s.id);
+        const sessionId = dayRng.uuid();
+        db.attendanceSessions.push({
+          id: sessionId,
+          sectionId: s.id,
+          branchId: s.branchId,
+          academicYearId: year.id,
+          date: d,
+          period: 0,
+          takenBy: own ? teacher.id : affairs.id,
+          // Today's is early, so it is never still to come.
+          takenAt: d === today ? at(d, 0, 5) : at(d, 7, 40),
+          updatedBy: null,
+          updatedAt: null,
+        });
+        for (const e of enrolled) {
+          const r = dayRng.next() * (often.has(e.id) ? 0.25 : 1);
+          const status =
+            r < 0.03
+              ? "absent"
+              : r < 0.05
+                ? "excused"
+                : r < 0.09
+                  ? "late"
+                  : "present";
+          db.attendanceRecords.push({
+            id: dayRng.uuid(),
+            sessionId,
+            enrollmentId: e.id,
+            studentId: e.studentId,
+            status,
+            note: status === "excused" ? "إجازة مرضية" : null,
+            editReason: null,
+          });
+        }
+      });
+    }
+  }
+
   // Reminders already sent from «تحصيل الشهر»: some late payers were asked a
   // few days ago, some more than a week ago, the rest never.
   {
@@ -1310,6 +1402,8 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
       accountant: accountant.id,
       studentAffairs: affairs.id,
       financeAffairs: financeAffairs.id,
+      generalManager: generalManager.id,
+      teacher: teacher.id,
     },
     scenarios: {
       branchId: branch.id,

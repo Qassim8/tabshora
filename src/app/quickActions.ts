@@ -1,5 +1,6 @@
 import {
   BanknoteIcon,
+  CalendarCheckIcon,
   CupSodaIcon,
   FileUpIcon,
   SearchIcon,
@@ -55,6 +56,16 @@ export const quickActions: readonly QuickAction[] = [
     permission: { resource: "students", action: "create" },
     module: "core",
     priority: 10,
+    built: true,
+  },
+  {
+    key: "take-attendance",
+    label: "تسجيل الحضور",
+    icon: CalendarCheckIcon,
+    target: { route: "/attendance" },
+    permission: { resource: "attendance", action: "create" },
+    module: "attendance",
+    priority: 11,
     built: true,
   },
   {
