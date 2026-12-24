@@ -48,6 +48,8 @@ export type Arrange = {
   financePolicy(patch: Partial<FinancePolicy>): Promise<void>;
   /** Writes these fields on one row, as if it had been so all along. */
   update(table: "academicYears" | "guardians" | "school", id: Id, patch: Record<string, unknown>): Promise<void>;
+  /** Adds reference rows no screen creates (currencies, exchange rates). */
+  insert(table: "currencies" | "exchangeRates", row: Record<string, unknown>): Promise<void>;
   /** Locks this account until then, as wrong passwords would (the demo has none). */
   lockAccount(id: Id, until: IsoDateTime): Promise<void>;
   /** Gives a role these rights, as if the school had defined it so. */

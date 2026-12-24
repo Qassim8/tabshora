@@ -65,6 +65,9 @@ const makeMock: ParityFactory = async (options) => {
       update: async (table, id, patch) => {
         Object.assign(table === "school" ? db.school : (db[table].find((r) => r.id === id) ?? {}), patch);
       },
+      insert: async (table, row) => {
+        (db[table] as unknown as Record<string, unknown>[]).push(structuredClone(row));
+      },
       lockAccount: async (userId, lockedUntil) => {
         db.accountLocks.push({ userId, lockedUntil, failedLogins: 5 });
       },

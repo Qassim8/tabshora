@@ -245,8 +245,9 @@ export function createPayment(
           }
         : null,
     });
-    // The next Bankak payment starts from this rate (DEC-032).
-    if (l.foreign) {
+    // The next Bankak payment starts from this rate (DEC-032). It is pounds per
+    // unit of the school's currency, so a branch in another one does not write it.
+    if (l.foreign && exchangeRate === null) {
       const rate = parseBankakRate(l.foreign.rate);
       if (rate !== null) db.school.financePolicy.lastBankakRate = rate;
     }

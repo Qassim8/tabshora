@@ -1092,7 +1092,12 @@ export function mockFinance(k: Kernel): FinanceRepository {
           payrollAllowed: payrollDeductionAllowed(db, family.id),
           canBackdate: can(grants, "backdate", "payments", { branchId }),
           refundPolicy: db.school.financePolicy.refundPolicy,
-          lastBankakRate: db.school.financePolicy.lastBankakRate,
+          // Per unit of the school's currency: never offered for another one.
+          lastBankakRate: options.every(
+            (o) => o.currency === db.school.referenceCurrency,
+          )
+            ? db.school.financePolicy.lastBankakRate
+            : null,
         };
       }),
 

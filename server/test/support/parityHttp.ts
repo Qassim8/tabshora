@@ -218,6 +218,13 @@ const makeHttp: ParityFactory = async (options) => {
         const set = keys.map((k, i) => `${snake(k)} = $${i + 2}`).join(", ");
         await f.t.owner.query(`update ${TABLE_OF[table] ?? snake(table)} set ${set} where id = $1`, [id, ...keys.map((k) => patch[k])]);
       },
+      insert: async (table, row) => {
+        const keys = Object.keys(row);
+        await f.t.owner.query(
+          `insert into ${snake(table)} (${keys.map(snake).join(", ")}) values (${keys.map((_, i) => `$${i + 1}`).join(", ")})`,
+          keys.map((k) => row[k]),
+        );
+      },
       lockAccount: async (id, until) => {
         await f.t.owner.query("update users set locked_until = $2 where id = $1", [id, until]);
       },

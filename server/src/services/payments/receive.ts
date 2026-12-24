@@ -199,7 +199,8 @@ async function receive(tx: Tx, ctx: Ctx, keys: ReceiptKeys, input: Input): Promi
   const payment = input.approve
     ? await approve(tx, ctx, keys, { draft, academicYearId: year.id, lines, family, plan, today })
     : draft;
-  await keepBankakRate(tx, lines, policy.lastBankakRate);
+  // The kept rate is pounds per unit of the school's currency; a branch in another one does not write it.
+  if (exchangeRate === null) await keepBankakRate(tx, lines, policy.lastBankakRate);
   return payment;
 }
 
