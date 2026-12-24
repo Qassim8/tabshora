@@ -18,6 +18,7 @@ import type {
   GenderPolicy,
   GuardianRelation,
   IdentityField,
+  JournalEntryType,
   PaymentMethod,
   PaymentStatus,
   PermissionAction,
@@ -143,6 +144,16 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
   cheque: "شيك",
   payroll_deduction: "خصم من الراتب",
   bankak_sdg: "تحويل بنكك (جنيه سوداني)",
+};
+
+/** «القيود اليومية» (DEC-048): what an entry is, and the filter's choices. */
+export const journalEntryTypeLabels: Record<JournalEntryType, string> = {
+  fee_collection: "تحصيل الرسوم",
+  fee_cancellation: "إلغاء إيصال",
+  fee_refund: "استرداد رسوم",
+  expense: "مصروف",
+  expense_cancellation: "إلغاء مصروف",
+  other: "أخرى",
 };
 
 export const chargeStatusLabels: Record<ChargeStatus, string> = {

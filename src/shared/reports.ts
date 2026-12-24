@@ -289,7 +289,7 @@ export const UNCATEGORIZED = { id: "uncategorized", name: "بلا تصنيف" };
 
 /** Expenses of the period per category, per currency, largest first. */
 export function expenseBreakdown(
-  rows: readonly LedgerRow[],
+  rows: readonly Omit<LedgerRow, "branchId">[],
   period: Pick<ReportPeriod, "from" | "to">,
   categoryOf: CategoryOf,
 ): ExpenseBreakdown[] {

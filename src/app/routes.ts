@@ -6,6 +6,7 @@ import type { ComponentType } from "react";
 import {
   BadgeCheckIcon,
   BadgeDollarSignIcon,
+  BanknoteArrowDownIcon,
   BookOpenIcon,
   Building2Icon,
   BusIcon,
@@ -24,7 +25,9 @@ import {
   LayersIcon,
   LayoutDashboardIcon,
   MapIcon,
+  NotebookTextIcon,
   ReceiptIcon,
+  ScaleIcon,
   SchoolIcon,
   SettingsIcon,
   ShieldCheckIcon,
@@ -44,6 +47,7 @@ export type NavGroupId =
   | "academic"
   | "finance"
   | "cash"
+  | "accounting"
   | "attendance"
   | "transport"
   | "staff"
@@ -55,6 +59,7 @@ export type NavGroupId =
 export const navGroups: readonly { id: NavGroupId; label: string }[] = [
   { id: "home", label: "الرئيسية" },
   { id: "finance", label: "تحصيل الرسوم" },
+  { id: "accounting", label: "المحاسبة" },
   { id: "students", label: "الطلاب" },
   { id: "academic", label: "الشؤون الأكاديمية" },
   { id: "cash", label: "الصندوق والمصروفات" },
@@ -375,6 +380,34 @@ export const appRoutes: readonly AppRoute[] = [
     permission: view("cashboxes"),
     status: "ready",
     page: () => import("@/features/cash/pages/CashPage"),
+  },
+  {
+    // The school's books in one place (DEC-048), for whoever oversees them.
+    id: "accounting",
+    module: "cash",
+    path: "/accounting",
+    title: "المحاسبة",
+    icon: ScaleIcon,
+    group: "accounting",
+    permission: view("oversight"),
+    status: "ready",
+    children: [
+      { id: "accounting-overview", title: "نظرة عامة", icon: ScaleIcon },
+      {
+        id: "accounting-expenses",
+        title: "المصروفات",
+        icon: BanknoteArrowDownIcon,
+        tab: "expenses",
+        permission: view("expenses"),
+      },
+      {
+        id: "accounting-journal",
+        title: "القيود اليومية",
+        icon: NotebookTextIcon,
+        tab: "journal",
+      },
+    ],
+    page: () => import("@/features/accounting/pages/AccountingPage"),
   },
   {
     id: "arrears",

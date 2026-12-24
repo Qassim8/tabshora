@@ -695,6 +695,27 @@ export const CashDayClosingItem = CashDayClosing.extend({
 });
 export type CashDayClosingItem = z.infer<typeof CashDayClosingItem>;
 
+/** An expense as its lists show it, with what the caller may do to it now. */
+const ExpenseView = Expense.extend({
+  categoryName: z.string(),
+  canEdit: z.boolean(),
+  canCancel: z.boolean(),
+  /** Its day is closed: cancelling writes on today. */
+  dayClosed: z.boolean(),
+});
+
+export const ExpenseListItem = ExpenseView.extend({ createdByName: z.string() });
+export type ExpenseListItem = z.infer<typeof ExpenseListItem>;
+
+/** A page of expenses and what the whole filtered list comes to. */
+export const ExpenseListResult = paginated(ExpenseListItem).extend({
+  /** Per currency, cancelled ones left out. */
+  totals: z.array(
+    z.object({ currency: CurrencyCode, count: z.int(), amountMinor: z.int() }),
+  ),
+});
+export type ExpenseListResult = z.infer<typeof ExpenseListResult>;
+
 /** One line of the day in plain words (a receipt, an expense, a cancellation). */
 export const CashDayEntry = z.object({
   id: Id,
@@ -706,13 +727,7 @@ export const CashDayEntry = z.object({
   title: z.string(),
   detail: z.string().nullable(),
   paymentId: Id.nullable(),
-  expense: Expense.extend({
-    categoryName: z.string(),
-    canEdit: z.boolean(),
-    canCancel: z.boolean(),
-    /** Its day is closed: cancelling writes on today. */
-    dayClosed: z.boolean(),
-  }).nullable(),
+  expense: ExpenseView.nullable(),
 });
 export type CashDayEntry = z.infer<typeof CashDayEntry>;
 

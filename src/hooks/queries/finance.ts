@@ -38,6 +38,7 @@ import {
   services,
   type ClosingListParams,
   type ExpenseListParams,
+  type JournalListParams,
   type FamilyListParams,
   type RegistrationFeesParams,
   type MovementListParams,
@@ -415,6 +416,35 @@ export function useExpenses(params: Omit<ExpenseListParams, "branchId"> = {}) {
     queryFn: () =>
       services.cash.listExpenses({ ...params, branchId: s.branchId }),
     enabled: s.userId !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/* ---------- accounting (DEC-048) ---------- */
+
+/** «القيود اليومية»; null = nothing to fetch yet. */
+export function useJournal(
+  params: Omit<JournalListParams, "branchId"> | null,
+) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.cash.journal(s, params ?? {}),
+    queryFn: () => services.cash.journal({ ...params, branchId: s.branchId }),
+    enabled: s.userId !== null && params !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAccountingOverview(
+  range: { from: IsoDate; to: IsoDate } | null,
+) {
+  const s = useQueryScope();
+  const params = range ?? { from: "", to: "" };
+  return useQuery({
+    queryKey: queryKeys.cash.accounting(s, params),
+    queryFn: () =>
+      services.cash.accountingOverview({ ...params, branchId: s.branchId }),
+    enabled: s.userId !== null && range !== null,
     placeholderData: keepPreviousData,
   });
 }
