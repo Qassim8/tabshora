@@ -280,6 +280,21 @@
 | `closeDay` | `POST /cash-closings` (`CloseCashDayInput`) → `CashDayClosing` | `cashboxes:close` 🔁 🔒 |
 | `reopenDay` | `POST /cash-closings/:id/reopen` (`ReopenCashDayInput`) | `cashboxes:close` 🔁 🔒 |
 
+#### 7.9.1 المقصف — `CanteenRepository` (DEC-049)
+
+الوحدة `canteen` والمورد `canteen`. كل كتابة بـ`Idempotency-Key` وسطر في سجل العمليات، ولا تكتب في `cash_movements`. الأسبوع من الأحد إلى السبت.
+
+| العملية | النقطة | الصلاحية |
+| --- | --- | --- |
+| `week` | `GET /canteen/week?branchId&date` → `CanteenWeek` (بلا `date` = هذا الأسبوع) | `canteen:view` |
+| `summary` | `GET /canteen/summary?branchId&from&to` → `CanteenSummary` (بلا الملغى، ومجموع لكل عملة) | `canteen:view` |
+| `createRevenue` | `POST /canteen/revenues`؛ يوم له إيراد حي ← `conflict` | `canteen:create` |
+| `updateRevenue` | `PUT /canteen/revenues/:id` | `canteen:update` |
+| `cancelRevenue` | `POST /canteen/revenues/:id/cancel` (سبب إلزامي) | `canteen:cancel` |
+| `createPurchase` | `POST /canteen/purchases` | `canteen:create` |
+| `updatePurchase` | `PUT /canteen/purchases/:id` | `canteen:update` |
+| `cancelPurchase` | `POST /canteen/purchases/:id/cancel` (سبب إلزامي) | `canteen:cancel` |
+
 ### 7.10 التقارير والرئيسية والتدقيق والمستخدمون
 
 | الدالة | المسار | الصلاحية |

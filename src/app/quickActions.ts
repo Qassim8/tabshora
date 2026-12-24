@@ -1,5 +1,6 @@
 import {
   BanknoteIcon,
+  CupSodaIcon,
   FileUpIcon,
   SearchIcon,
   UserPlusIcon,
@@ -54,6 +55,16 @@ export const quickActions: readonly QuickAction[] = [
     permission: { resource: "students", action: "create" },
     module: "core",
     priority: 10,
+    built: true,
+  },
+  {
+    key: "canteen-revenue",
+    label: "إيراد المقصف",
+    icon: CupSodaIcon,
+    target: { route: "/canteen?add=revenue" },
+    permission: { resource: "canteen", action: "create" },
+    module: "canteen",
+    priority: 12,
     built: true,
   },
   {

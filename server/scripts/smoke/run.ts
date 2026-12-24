@@ -310,6 +310,48 @@ const steps: Step[] = [
     },
   },
   {
+    name: "canteen",
+    run: async (page, stack, say) => {
+      await open(page, stack, "/canteen");
+      await page.getByRole("button", { name: /^(إدخال|تعديل) إيراد اليوم$/ }).click();
+      const sheet = page.getByRole("dialog").first();
+      await sheet.getByLabel(/^الورق/).fill("350");
+      await sheet.getByLabel(/^الحديد/).fill("42.5");
+      const revenue = await write<{ id: string; paperMinor: number; coinsMinor: number }>(page, /\/canteen\/revenues(\/[^/]+)?$/, () =>
+        sheet.getByRole("button", { name: /^حفظ/ }).click(),
+      );
+      if (revenue.paperMinor !== 35_000 || revenue.coinsMinor !== 4_250) throw new Error(`saved ${revenue.paperMinor} and ${revenue.coinsMinor}`);
+      await sheet.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "تعديل إيراد اليوم" }).waitFor();
+
+      const what = `عصائر ${Date.now() % 100_000}`;
+      const figures = page.getByRole("region", { name: "أرقام الأسبوع" });
+      const invoices = async () => Number(/عدد الفواتير: (\d+)/.exec(await figures.innerText())?.[1]);
+      const before = await invoices();
+      await page.getByRole("button", { name: "إضافة فاتورة" }).click();
+      const bill = page.getByRole("dialog").first();
+      await bill.getByLabel(/^المبلغ/).fill("120");
+      await bill.getByLabel(/^ماذا اشتريت؟/).fill(what);
+      await write(page, /\/canteen\/purchases$/, () => bill.getByRole("button", { name: "حفظ الفاتورة" }).click());
+      await bill.waitFor({ state: "detached" });
+      await figures.getByText(`عدد الفواتير: ${before + 1}`).waitFor();
+      await page.getByRole("button", { name: `إلغاء فاتورة ${what}` }).click();
+      const ask = page.getByRole("alertdialog");
+      await ask.getByLabel(/سبب الإلغاء/).fill("فاتورة تجربة");
+      await write(page, /\/canteen\/purchases\/[^/]+\/cancel$/, () => ask.getByRole("button", { name: "إلغاء الفاتورة" }).click());
+      await ask.waitFor({ state: "detached" });
+      await figures.getByText(`عدد الفواتير: ${before}`).waitFor();
+
+      // Still there after a reload, and shown in the accounting overview.
+      await open(page, stack, "/canteen");
+      await page.getByRole("list", { name: "إيراد أيام الأسبوع" }).getByText("392.50").first().waitFor();
+      await open(page, stack, "/accounting");
+      await page.getByRole("heading", { name: "المقصف", exact: true }).waitFor();
+      await page.locator("main").getByText("صافي المقصف").waitFor();
+      say("a day's paper and coins are saved, an invoice is added and cancelled, the overview shows the canteen");
+    },
+  },
+  {
     name: "price-list",
     run: async (page, stack, say) => {
       const prices = async () => {

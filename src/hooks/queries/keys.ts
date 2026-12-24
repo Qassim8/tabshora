@@ -173,6 +173,13 @@ export const queryKeys = {
       ["cash", "closings", s.userId, p] as const,
     categories: (s: QueryScope) => ["cash", "categories", s.userId] as const,
   },
+  canteen: {
+    all: ["canteen"] as const,
+    week: (s: QueryScope, date: IsoDate | null) =>
+      ["canteen", "week", s.userId, s.branchId, date] as const,
+    summary: (s: QueryScope, p: { from: IsoDate; to: IsoDate }) =>
+      ["canteen", "summary", s.userId, s.branchId, p] as const,
+  },
   attendance: {
     all: ["attendance"] as const,
     sheet: (s: QueryScope, sectionId: Id, date: IsoDate) =>

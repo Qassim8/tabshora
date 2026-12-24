@@ -214,6 +214,8 @@ export const emptyTables = (): Omit<MockDb, "school" | "currencies"> => ({
   cashMovements: [],
   expenseCategories: [],
   expenses: [],
+  canteenRevenues: [],
+  canteenPurchases: [],
   cashDayClosings: [],
   attendanceSessions: [],
   attendanceRecords: [],

@@ -1,14 +1,16 @@
 import { useBranchMode } from "@/hooks/useBranchMode";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import {
+  CupSodaIcon,
   FileTextIcon,
   LockIcon,
   LockOpenIcon,
   PlusIcon,
   TagsIcon,
 } from "lucide-react";
+import { usePermission } from "@/auth/usePermission";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DisabledReason } from "@/components/ui/disabled-reason";
@@ -26,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/states";
 import { useCashDay, useCashOverview, useReopenCashDay } from "@/hooks/queries";
+import { useModule } from "@/hooks/useModule";
 import { formatDateAr } from "@/shared/dates";
 import { IsoDate, type CashDayView, type Expense } from "@/shared/schemas";
 import { ReceiptSheet } from "@/features/payments/components/ReceiptSheet";
@@ -55,6 +58,8 @@ export default function CashPage() {
   const day = useCashDay(boxId, date);
 
   const { single } = useBranchMode();
+  const canteenOn = useModule("canteen");
+  const seesCanteen = usePermission("view", "canteen") && canteenOn;
   const set = (patch: Record<string, string | null>) =>
     setParams(
       (prev) => {
@@ -73,6 +78,16 @@ export default function CashPage() {
       <PageHeader
         title="الصندوق"
         description={`نقد اليوم في ${single ? "صندوق المدرسة" : "صندوق الفرع"}: ما دخل وما خرج، ثم إقفال اليوم بالمبلغ المعدود.`}
+        actions={
+          seesCanteen && (
+            <Button asChild variant="outline">
+              <Link to="/canteen">
+                <CupSodaIcon aria-hidden />
+                المقصف
+              </Link>
+            </Button>
+          )
+        }
       />
       <QueryState
         query={overview}

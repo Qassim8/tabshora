@@ -108,6 +108,8 @@
 | `expenses` | `Expense` | `method CHECK (cash, bank_transfer)`؛ قيد شكل للإلغاء (`cancelled_on` إلزامي). |
 | `cash_movements` | `CashMovement` | `direction`، `kind`، **`method` في كل صف (DEC-030)**، `occurred_on`؛ قيد: العكس وحده يحمل `reverses_movement_id`. تُلحق فقط. |
 | `cash_day_closings` | `CashDayClosing` | قيد حسابي: `difference = counted − expected` و`carried = counted − handed_over`؛ الفرق يشترط ملاحظة؛ صف حي واحد لكل (صندوق، تاريخ) بفهرس جزئي `WHERE reopened_at IS NULL`. |
+| `canteen_revenues` | `CanteenRevenue` | حساب المقصف المستقل (DEC-049): `paper_minor` و`coins_minor` (مجموعهما > 0)؛ صف حي واحد لكل (فرع، تاريخ) بفهرس جزئي `WHERE status = 'recorded'`، والملغى يُخلي اليوم. لا `DELETE`. |
+| `canteen_purchases` | `CanteenPurchase` | فاتورة مشتريات: `amount_minor > 0` و`description` (3–200). قيد شكل للإلغاء. لا `DELETE`. |
 
 ### 2.9 التدقيق والتكرار
 

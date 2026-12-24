@@ -72,7 +72,7 @@ CREATE TABLE permissions (
     'school_settings','branches','academic','students','student_sensitive',
     'student_identity','external_platform','guardians','enrollments','fees',
     'finance_settings','payments','cashboxes','expenses','expense_categories',
-    'attendance','transport','employees','payroll','reports','oversight',
+    'canteen','attendance','transport','employees','payroll','reports','oversight',
     'users','audit_log')),
   action    text NOT NULL CONSTRAINT permissions_action_check CHECK (action IN (
     'view','create','update','approve','cancel','export','backdate','refund',
@@ -877,6 +877,49 @@ CREATE TABLE cash_day_closings (
 CREATE UNIQUE INDEX cash_closings_live_idx ON cash_day_closings (cashbox_id, date) WHERE reopened_at IS NULL;
 CREATE INDEX cash_closings_box_date_idx ON cash_day_closings (cashbox_id, date DESC);
 
+-- The school canteen (DEC-049): its own account, never in cash_movements.
+CREATE TABLE canteen_revenues (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  branch_id      uuid NOT NULL REFERENCES branches(id),
+  date           date NOT NULL,
+  currency       char(3) NOT NULL REFERENCES currencies(code),
+  paper_minor    bigint NOT NULL CHECK (paper_minor >= 0),
+  coins_minor    bigint NOT NULL CHECK (coins_minor >= 0),
+  notes          text CHECK (length(notes) <= 200),
+  status         text NOT NULL DEFAULT 'recorded' CHECK (status IN ('recorded','cancelled')),
+  cancel_reason  text,
+  cancelled_by   uuid REFERENCES users(id),
+  cancelled_at   timestamptz,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_at     timestamptz NOT NULL DEFAULT now(),
+  created_by     uuid NOT NULL REFERENCES users(id),
+  CONSTRAINT canteen_revenues_some_money CHECK (paper_minor + coins_minor > 0),
+  CONSTRAINT canteen_revenues_cancel_shape CHECK (
+    (status = 'cancelled') = (cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL AND cancel_reason IS NOT NULL))
+);
+-- One live revenue per branch and day; a cancelled one leaves the day free.
+CREATE UNIQUE INDEX canteen_revenues_live_idx ON canteen_revenues (branch_id, date) WHERE status = 'recorded';
+CREATE INDEX canteen_revenues_branch_date_idx ON canteen_revenues (branch_id, date);
+
+CREATE TABLE canteen_purchases (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  branch_id      uuid NOT NULL REFERENCES branches(id),
+  date           date NOT NULL,
+  currency       char(3) NOT NULL REFERENCES currencies(code),
+  amount_minor   bigint NOT NULL CHECK (amount_minor > 0),
+  description    text NOT NULL CHECK (length(btrim(description)) BETWEEN 3 AND 200),
+  status         text NOT NULL DEFAULT 'recorded' CHECK (status IN ('recorded','cancelled')),
+  cancel_reason  text,
+  cancelled_by   uuid REFERENCES users(id),
+  cancelled_at   timestamptz,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_at     timestamptz NOT NULL DEFAULT now(),
+  created_by     uuid NOT NULL REFERENCES users(id),
+  CONSTRAINT canteen_purchases_cancel_shape CHECK (
+    (status = 'cancelled') = (cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL AND cancel_reason IS NOT NULL))
+);
+CREATE INDEX canteen_purchases_branch_date_idx ON canteen_purchases (branch_id, date);
+
 -- ---------------------------------------------------------------------
 -- 9. Audit and idempotency
 -- ---------------------------------------------------------------------
@@ -1101,7 +1144,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'payments','payment_lines','payment_allocations','payment_refunds','charges',
     'charge_adjustments','cash_movements','cash_day_closings','expenses',
-    'receipt_counters','audit_logs','auth_events','exchange_rates']
+    'canteen_revenues','canteen_purchases','receipt_counters','audit_logs','auth_events','exchange_rates']
   LOOP
     EXECUTE format('CREATE TRIGGER %I_no_truncate BEFORE TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION forbid_change()', t, t);
   END LOOP;
@@ -1118,7 +1161,7 @@ BEGIN
     'external_platforms','external_registrations','platform_assignments','fee_items',
     'price_list_entries','discount_presets','family_accounts','charges',
     'discount_suggestion_dismissals','payment_schedules','cashboxes','payments',
-    'expense_categories','expenses']
+    'expense_categories','expenses','canteen_revenues','canteen_purchases']
   LOOP
     EXECUTE format('CREATE TRIGGER %I_touch BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION touch_updated_at()', t, t);
   END LOOP;
@@ -1144,7 +1187,7 @@ REVOKE DELETE, TRUNCATE ON
   payments, payment_lines, payment_allocations, payment_refunds,
   charges, charge_adjustments, cash_movements, cash_day_closings,
   expenses, receipt_counters, family_accounts, audit_logs, auth_events,
-  exchange_rates, school_counters
+  exchange_rates, school_counters, canteen_revenues, canteen_purchases
 FROM tabshora_app;
 -- Append-only tables: no UPDATE either (the triggers say the same).
 REVOKE UPDATE ON

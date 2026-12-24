@@ -4,6 +4,7 @@
  * refuses (duplicates, checks, the immutability triggers) and says it in words.
  */
 import { AppError } from "@/shared/errors";
+import { CANTEEN_DAY_TAKEN } from "@/shared/canteen";
 import { EMAIL_TAKEN_MESSAGE } from "@/shared/userRules";
 
 type PgError = {
@@ -30,6 +31,7 @@ export const UNIQUE_MESSAGES: Record<string, string> = {
   cash_closings_live_idx: "هذا اليوم مقفل من قبل",
   cash_movements_reverses_idx: "أُلغي هذا المبلغ أو عُدِّل من قبل؛ حدّث الصفحة",
   expense_categories_name_idx: "يوجد تصنيف بهذا الاسم",
+  canteen_revenues_live_idx: CANTEEN_DAY_TAKEN,
   payments_idempotency_key_key: "مفتاح منع التكرار مستخدم لسند آخر",
   idempotency_keys_pkey: "مفتاح منع التكرار مستخدم من قبل",
 };

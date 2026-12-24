@@ -106,6 +106,39 @@ export interface Branches {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface CanteenPurchases {
+  amountMinor: Int8;
+  branchId: string;
+  cancelledAt: Timestamp | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  date: Timestamp;
+  description: string;
+  id: Generated<string>;
+  status: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface CanteenRevenues {
+  branchId: string;
+  cancelledAt: Timestamp | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  coinsMinor: Int8;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  date: Timestamp;
+  id: Generated<string>;
+  notes: string | null;
+  paperMinor: Int8;
+  status: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Cashboxes {
   archivedAt: Timestamp | null;
   branchId: string;
@@ -643,6 +676,8 @@ export interface DB {
   authEvents: AuthEvents;
   branchCurrencySettings: BranchCurrencySettings;
   branches: Branches;
+  canteenPurchases: CanteenPurchases;
+  canteenRevenues: CanteenRevenues;
   cashboxes: Cashboxes;
   cashDayClosings: CashDayClosings;
   cashMovements: CashMovements;

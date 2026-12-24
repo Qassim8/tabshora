@@ -6,6 +6,7 @@ export * from "./attachments";
 export * from "./platforms";
 export * from "./guardians";
 export * from "./finance";
+export * from "./canteen";
 export * from "./operations";
 export * from "./enrollments";
 export * from "./setup";

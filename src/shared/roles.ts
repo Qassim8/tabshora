@@ -21,6 +21,7 @@ export const ALL_RESOURCES: Resource[] = [
   "cashboxes",
   "expenses",
   "expense_categories",
+  "canteen",
   "attendance",
   "transport",
   "employees",
@@ -125,6 +126,7 @@ export const SYSTEM_ROLES: RoleDef[] = [
       // «cancel» = cancelling after the day closed, or anyone's expense.
       ["expenses", ["view", "create", "update", "cancel"]],
       ["expense_categories", ["view", "create", "update"]],
+      ["canteen", ["view", "create", "update", "cancel"]],
       ["reports", ["view", "export"]],
       ["oversight", ["view", "export"]],
     ],
@@ -167,6 +169,8 @@ export const SYSTEM_ROLES: RoleDef[] = [
       // due, expenses, net cash) but not the oversight ones (DEC-032).
       ["expenses", ["view", "create", "update"]],
       ["cashboxes", ["view", "close"]],
+      // Records and corrects the canteen; cancelling is the accountant's (DEC-049).
+      ["canteen", ["view", "create", "update"]],
       ["reports", ["view", "export"]],
     ],
   },

@@ -159,6 +159,8 @@ export const SPECS: readonly Spec[] = [
   // B3-2, before the movements that point at them.
   { mock: "expenseCategories", table: "expense_categories" },
   { mock: "expenses", table: "expenses" },
+  { mock: "canteenRevenues", table: "canteen_revenues" },
+  { mock: "canteenPurchases", table: "canteen_purchases" },
   // The closings after the movements: no cash is written on a closed day.
   { mock: "cashMovements", table: "cash_movements" },
   { mock: "cashDayClosings", table: "cash_day_closings" },
