@@ -83,19 +83,12 @@ VALUES ('00000000-0000-0000-0000-000000000101','00000000-0000-0000-0000-00000000
 UPDATE cash_movements SET amount_minor=1 WHERE id='00000000-0000-0000-0000-000000000101';
 DELETE FROM cash_movements WHERE id='00000000-0000-0000-0000-000000000101';
 
-\echo '--- T9 close 2026-12-18, then cash dated 18th or 17th must FAIL; a transfer dated 17th is fine; 19th is fine'
+\echo '--- T9 a closing made before DEC-050 stops no cash'
 INSERT INTO cash_day_closings (id, cashbox_id, branch_id, date, currency, opening_minor, expected_minor, counted_minor, difference_minor, handed_over_minor, carried_minor, summary, closed_by)
 VALUES ('00000000-0000-0000-0000-000000000201','00000000-0000-0000-0000-0000000000d1','00000000-0000-0000-0000-0000000000b1','2026-12-18','SAR',0,50000,50000,0,0,50000,'{}','00000000-0000-0000-0000-000000000001');
 INSERT INTO cash_movements (cashbox_id, branch_id, direction, kind, method, amount_minor, currency, source_type, occurred_on, created_by)
-VALUES ('00000000-0000-0000-0000-0000000000d1','00000000-0000-0000-0000-0000000000b1','in','payment','cash',100,'SAR','payment','2026-12-18','00000000-0000-0000-0000-000000000001');
-INSERT INTO cash_movements (cashbox_id, branch_id, direction, kind, method, amount_minor, currency, source_type, occurred_on, created_by)
-VALUES ('00000000-0000-0000-0000-0000000000d1','00000000-0000-0000-0000-0000000000b1','in','payment','cash',100,'SAR','payment','2026-12-17','00000000-0000-0000-0000-000000000001');
-INSERT INTO cash_movements (cashbox_id, branch_id, direction, kind, method, amount_minor, currency, source_type, occurred_on, created_by)
-VALUES ('00000000-0000-0000-0000-0000000000d1','00000000-0000-0000-0000-0000000000b1','in','payment','bankak_sdg',100,'SAR','payment','2026-12-17','00000000-0000-0000-0000-000000000001')
-RETURNING 'non-cash on a closed day accepted' AS ok;
-INSERT INTO cash_movements (cashbox_id, branch_id, direction, kind, method, amount_minor, currency, source_type, occurred_on, created_by)
-VALUES ('00000000-0000-0000-0000-0000000000d1','00000000-0000-0000-0000-0000000000b1','in','payment','cash',100,'SAR','payment','2026-12-19','00000000-0000-0000-0000-000000000001')
-RETURNING 'cash on an open day accepted' AS ok;
+VALUES ('00000000-0000-0000-0000-0000000000d1','00000000-0000-0000-0000-0000000000b1','in','payment','cash',100,'SAR','payment','2026-12-18','00000000-0000-0000-0000-000000000001')
+RETURNING 'cash on a day closed before DEC-050 accepted' AS ok;
 
 \echo '--- T10 closing: math check must FAIL; summary edit must FAIL; reopen once ok, twice FAIL'
 INSERT INTO cash_day_closings (cashbox_id, branch_id, date, currency, opening_minor, expected_minor, counted_minor, difference_minor, handed_over_minor, carried_minor, summary, closed_by)
@@ -104,10 +97,6 @@ UPDATE cash_day_closings SET counted_minor=1 WHERE id='00000000-0000-0000-0000-0
 UPDATE cash_day_closings SET reopened_by='00000000-0000-0000-0000-000000000001', reopened_at=now(), reopen_reason='خطأ في العد'
  WHERE id='00000000-0000-0000-0000-000000000201' RETURNING 'reopened' AS ok;
 UPDATE cash_day_closings SET reopen_reason='مرة ثانية' WHERE id='00000000-0000-0000-0000-000000000201';
-INSERT INTO cash_movements (cashbox_id, branch_id, direction, kind, method, amount_minor, currency, source_type, occurred_on, created_by)
-VALUES ('00000000-0000-0000-0000-0000000000d1','00000000-0000-0000-0000-0000000000b1','in','payment','cash',100,'SAR','payment','2026-12-18','00000000-0000-0000-0000-000000000001')
-RETURNING 'cash on the reopened day accepted' AS ok;
-
 \echo '--- T10b a cancelled discount: a wrong amount and a second reversal must FAIL'
 INSERT INTO charges (id, family_account_id, academic_year_id, branch_id, kind, description, amount_minor, currency, charged_on, created_by)
 VALUES ('00000000-0000-0000-0000-000000000300','00000000-0000-0000-0000-0000000000f1','00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000b1',

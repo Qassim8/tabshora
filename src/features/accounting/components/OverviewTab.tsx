@@ -10,7 +10,6 @@ import { useReportPeriod } from "@/features/reports/hooks/useReportPeriod";
 import {
   useAccountingOverview,
   useCanteenSummary,
-  useCashOverview,
   usePeriodReport,
 } from "@/hooks/queries";
 import { usePermission } from "@/auth/usePermission";
@@ -66,13 +65,9 @@ function CurrencyBlock({
   range: Range;
 }) {
   const feesOn = useModule("fees");
-  const drawers = useCashOverview();
   const m = (amountMinor: number) => (
     <MoneyText value={money(amountMinor, f.currency)} />
   );
-  const inDrawer = (drawers.data ?? [])
-    .filter((b) => b.currency === f.currency)
-    .reduce((s, b) => s + b.expectedMinor, 0);
   return (
     <>
       <section aria-label="أداء الفترة" className="grid gap-3">
@@ -100,22 +95,16 @@ function CurrencyBlock({
         title="أين المال الآن"
         description="حتى اليوم، مهما كانت الفترة المختارة."
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <StatCard
-            label="نقد في الصندوق"
-            loading={drawers.isPending}
-            value={drawers.isError ? "تعذّر العرض" : m(inDrawer)}
-            hint="المتوقع في الصندوق اليوم"
+            label="النقد"
+            value={m(f.cashMinor)}
+            hint="ما وصل نقداً ناقص ما صُرف نقداً"
           />
           <StatCard
             label="البنك والتحويلات"
             value={m(f.bankMinor)}
             hint="ما وصل بغير النقد ناقص ما صُرف منه"
-          />
-          <StatCard
-            label="المُسلَّم للإدارة"
-            value={m(f.handedOverMinor)}
-            hint="مجموع ما سُلّم عند إقفال الأيام"
           />
         </div>
       </PageSection>

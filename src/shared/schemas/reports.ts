@@ -82,26 +82,22 @@ export const OversightKind = z.enum([
   "receipt_cancelled",
   "refund",
   "backdated",
-  "day_reopened",
   "expense_cancelled",
-  "cash_shortage",
-  "cash_surplus",
 ]);
 
-/** A line that opens something: the family, a receipt or the cash day. */
+/** A line that opens something: a receipt or the expenses of a day. */
 export const OversightLink = z.object({
   familyAccountId: Id.nullable(),
   paymentId: Id.nullable(),
-  /** The cashbox and day, for cash lines. */
-  cashboxId: Id.nullable(),
-  date: IsoDate.nullable(),
+  /** The day of the expense, for an expense. */
+  expenseDate: IsoDate.nullable(),
 });
 
 export const OversightEvent = z.object({
   id: Id,
   kind: OversightKind,
-  /** The receipt or expense belonged to a day that was already closed. */
-  afterClosing: z.boolean(),
+  /** Undone on a later day than its own. */
+  late: z.boolean(),
   at: IsoDateTime,
   date: IsoDate,
   actorId: Id,
@@ -178,30 +174,11 @@ export const HomeCollection = z.object({
   arrearsMinor: z.int(),
 });
 
-export const HomeBranchCash = z.object({
-  branchId: Id,
-  branchName: z.string(),
-  cashboxId: Id,
-  currency: CurrencyCode,
-  /** Cash expected in the drawer now. */
-  expectedMinor: z.int(),
-  /** Days with cash not closed, before today. */
-  unclosedDays: z.array(IsoDate),
-  todayClosed: z.boolean(),
-  /** The last closed day's difference (shortage < 0), 0 when none. */
-  lastDifferenceMinor: z.int(),
-  lastDifferenceDate: IsoDate.nullable(),
-  /** Shortages and surpluses of closings in the last 30 days. */
-  recentDifferences: z.int(),
-});
-
 export const OwnerHome = z.object({
   today: IsoDate,
   collection: z.array(HomeCollection),
-  cash: z.array(HomeBranchCash),
   /** Empty without the oversight right. */
   events: z.array(OversightEvent),
 });
 export type OwnerHome = z.infer<typeof OwnerHome>;
 export type HomeCollection = z.infer<typeof HomeCollection>;
-export type HomeBranchCash = z.infer<typeof HomeBranchCash>;

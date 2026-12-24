@@ -9,7 +9,6 @@
 import crypto from "node:crypto";
 import { sql } from "kysely";
 import { BANKAK_CURRENCY, cashboxAccepts, normalizeBankakRef, parseBankakRate } from "@/shared/bankak";
-import { cashDateBlocker } from "@/shared/cashDay";
 import { conflict, notFound, validation } from "@/shared/errors";
 import { allocatePayment } from "@/shared/finance";
 import { NO_YEAR_FOR_RECEIPT, formatReceiptNumber, receiptYearOf } from "@/shared/receiptNumber";
@@ -35,7 +34,7 @@ import { reachableFamily } from "../fees/read";
 import { runIdempotent } from "../idempotency";
 import { blankToNull, day, decimalText, type Ctx } from "../setup/common";
 import { todayFor } from "../students/common";
-import { amountOfLines, lastClosingOf, lineOf, onRow, paymentOf, withToken } from "./common";
+import { amountOfLines, lineOf, onRow, paymentOf, withToken } from "./common";
 import { openChargesOf, payrollAllowed } from "./family";
 import { buildReceipt } from "./snapshot";
 import { currentKeyVersion, receiptToken, receiptTokenHash, type ReceiptKeys } from "./token";
@@ -51,8 +50,8 @@ export async function createPayment(ctx: Ctx, keys: ReceiptKeys, key: string, ra
   const input = parsed.data;
   if (input.idempotencyKey.toLowerCase() !== key) throw validation("مفتاح منع التكرار في الطلب لا يطابق النموذج؛ أعد المحاولة");
   const box = await ctx.db.selectFrom("cashboxes").select("branchId").where("id", "=", input.cashboxId).executeTakeFirst();
-  if (!box) throw notFound("الصندوق");
-  onRow(ctx, "create", box.branchId, "الصندوق");
+  if (!box) throw notFound("مكان الاستلام");
+  onRow(ctx, "create", box.branchId, "مكان الاستلام");
   if (input.approve) requirePermission(ctx.actor, "approve", "payments", { branchId: box.branchId });
   const view = listAccess(ctx.actor, "view", "fees");
   await reachableFamily(ctx.db, input.familyAccountId, view);
@@ -88,7 +87,6 @@ export async function approvePayment(ctx: Ctx, keys: ReceiptKeys, key: string, i
       } catch {
         throw conflict(EXCEEDS_NOW);
       }
-      if (lines.some((l) => l.method === "cash")) await assertCashDateOpen(tx, row.cashboxId, day(row.receivedOn), today);
       return { status: 200, body: await approve(tx, ctx, keys, { draft: paymentOf(row), academicYearId: row.academicYearId, lines, family, plan, today }) };
     },
   );
@@ -124,8 +122,8 @@ async function receive(tx: Tx, ctx: Ctx, keys: ReceiptKeys, input: Input): Promi
   const today = await todayFor(tx, ctx.now, branchId);
   if (input.receivedOn > today) throw validation("لا يُسجَّل إيصال بتاريخ بعد اليوم");
   if (input.receivedOn < today) requirePermission(ctx.actor, "backdate", "payments", { branchId });
-  if (box.archivedAt) throw validation("الصندوق غير متاح");
-  if (box.currency.trim() !== input.currency) throw validation("عملة الإيصال تختلف عن عملة الصندوق؛ اختر صندوقاً بنفس العملة");
+  if (box.archivedAt) throw validation("مكان الاستلام غير متاح");
+  if (box.currency.trim() !== input.currency) throw validation("عملة الإيصال تختلف عن عملة الفرع؛ راجع إعدادات الفرع");
   const accepted = await tx.selectFrom("branchCurrencySettings").select("id")
     .where("branchId", "=", branchId).where("currency", "=", input.currency).where("acceptsPayments", "=", true).executeTakeFirst();
   if (!accepted) throw validation(`العملة ${input.currency} غير مفعّلة للتحصيل في هذا الفرع`);
@@ -133,11 +131,9 @@ async function receive(tx: Tx, ctx: Ctx, keys: ReceiptKeys, input: Input): Promi
 
   const bankakReference = await checkBankak(tx, input.lines);
   for (const l of input.lines) {
-    if (!cashboxAccepts(box.methods as PaymentMethod[], l.method)) throw validation("طريقة الدفع غير مقبولة في هذا الصندوق");
+    if (!cashboxAccepts(box.methods as PaymentMethod[], l.method)) throw validation("طريقة الدفع غير مقبولة في هذا الفرع");
     if (l.attachmentId !== null) await assertOwnNotice(tx, ctx, l.attachmentId);
   }
-  // Cash cannot land on a closed day (DEC-030); transfers are not counted.
-  if (input.lines.some((l) => l.method === "cash")) await assertCashDateOpen(tx, box.id, input.receivedOn, today);
 
   const family = await lockedFamily(tx, input.familyAccountId);
   const policy = await financePolicyOf(tx);
@@ -336,12 +332,6 @@ async function checkBankak(tx: Tx, lines: Input["lines"]): Promise<string | null
 async function assertOwnNotice(tx: Tx, ctx: Ctx, attachmentId: Id): Promise<void> {
   const a = await tx.selectFrom("attachments").select("createdBy").where("id", "=", attachmentId).executeTakeFirst();
   if (a?.createdBy !== ctx.actor.userId) throw validation("صورة الإشعار غير موجودة؛ أرفقها من جديد");
-}
-
-/** The user's words for a closed day; the trigger on the ledger is the last guard. */
-export async function assertCashDateOpen(tx: Tx, cashboxId: Id, date: IsoDate, today: IsoDate): Promise<void> {
-  const why = cashDateBlocker(date, today, await lastClosingOf(tx, cashboxId));
-  if (why) throw validation(why);
 }
 
 /** The rate to the school's reference currency on the receipt's date, copied on the receipt; null in that currency. */

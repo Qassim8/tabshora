@@ -312,24 +312,22 @@ describe("net on a cash basis", () => {
 
 describe("oversight classification", () => {
   it.each([
-    ["payment.cancel", null, "receipt_cancelled", false],
-    ["payment.cancel_after_closing", null, "receipt_cancelled", true],
-    ["payment.refund", null, "refund", false],
-    ["payment.backdate", null, "backdated", false],
-    ["cash.reopen", null, "day_reopened", false],
-    ["expense.cancel", null, "expense_cancelled", false],
-    ["expense.cancel_after_closing", null, "expense_cancelled", true],
-    ["cash.close", { differenceMinor: -2000 }, "cash_shortage", false],
-    ["cash.close", { differenceMinor: 500 }, "cash_surplus", false],
-  ] as const)("%s → %s", (action, after, kind, afterClosing) => {
-    expect(classifyAudit({ action, after })).toEqual({ kind, afterClosing });
+    ["payment.cancel", "receipt_cancelled", false],
+    ["payment.cancel_after_closing", "receipt_cancelled", true],
+    ["payment.refund", "refund", false],
+    ["payment.backdate", "backdated", false],
+    ["expense.cancel", "expense_cancelled", false],
+    ["expense.cancel_after_closing", "expense_cancelled", true],
+  ] as const)("%s → %s", (action, kind, late) => {
+    expect(classifyAudit({ action })).toEqual({ kind, late });
   });
 
-  it("a balanced closing and other actions are not events", () => {
-    expect(classifyAudit({ action: "cash.close", after: { differenceMinor: 0 } })).toBeNull();
-    expect(classifyAudit({ action: "cash.close", after: null })).toBeNull();
-    expect(classifyAudit({ action: "payment.create", after: null })).toBeNull();
-  });
+  it.each(["payment.create", "cash.close", "cash.reopen"])(
+    "%s is no event",
+    (action) => {
+      expect(classifyAudit({ action })).toBeNull();
+    },
+  );
 });
 
 describe("discount figures", () => {

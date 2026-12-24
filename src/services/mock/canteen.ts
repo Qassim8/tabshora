@@ -1,4 +1,9 @@
-import { canteenRights, canteenTotals, canteenWeekOf } from "@/shared/canteen";
+import {
+  canteenReportTotals,
+  canteenRights,
+  canteenTotals,
+  canteenWeekOf,
+} from "@/shared/canteen";
 import { notFound, validation } from "@/shared/errors";
 import { allows } from "@/shared/permissions";
 import { inPeriod, periodProblem } from "@/shared/reports";
@@ -20,7 +25,7 @@ import { reportBranches } from "@/mocks/ops/reports";
 import type { CanteenRepository } from "../contracts";
 import type { Kernel } from "./kernel";
 
-/** «المقصف» (DEC-049): its own account, apart from the cashbox. */
+/** «المقصف» (DEC-049): its own account, apart from the school's books. */
 export function mockCanteen(k: Kernel): CanteenRepository {
   type Row = CanteenRevenue | CanteenPurchase;
 
@@ -114,6 +119,41 @@ export function mockCanteen(k: Kernel): CanteenRepository {
         const why = periodProblem({ kind: "custom", from, to });
         if (why) throw validation(why);
         return { from, to, totals: between(branchId, { from, to }).totals };
+      }),
+
+    report: ({ branchId, from, to, step }) =>
+      k.run(() => {
+        k.access("view", "canteen");
+        const why = periodProblem({ kind: "custom", from, to });
+        if (why) throw validation(why);
+        const { branches, ...rows } = between(branchId, { from, to });
+        const live = <T extends Row>(all: readonly T[]) =>
+          all.filter((r) => r.status === "recorded");
+        const revenues = live(rows.revenues);
+        const purchases = live(rows.purchases);
+        return {
+          from,
+          to,
+          today: k.today(branchId),
+          step,
+          totals: canteenReportTotals({
+            step,
+            currencies: branches.map((b) => b.currency),
+            revenues,
+            purchases,
+          }),
+          purchases:
+            step === "month"
+              ? []
+              : purchases.map((p) => ({
+                  id: p.id,
+                  branchId: p.branchId,
+                  date: p.date,
+                  currency: p.currency,
+                  amountMinor: p.amountMinor,
+                  description: p.description,
+                })),
+        };
       }),
 
     createRevenue: (input, key) =>

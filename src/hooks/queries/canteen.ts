@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { services } from "@/services";
+import { services, type CanteenReportParams } from "@/services";
 import type {
   CancelCanteenInput,
   CreateCanteenPurchaseInput,
@@ -37,6 +37,17 @@ export function useCanteenSummary(range: { from: IsoDate; to: IsoDate }) {
   return useQuery({
     queryKey: queryKeys.canteen.summary(s, range),
     queryFn: () => services.canteen.summary({ branchId: s.branchId, ...range }),
+    enabled: s.userId !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** «تقرير المقصف» of a period, by day or by month. */
+export function useCanteenReport(p: Omit<CanteenReportParams, "branchId">) {
+  const s = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.canteen.report(s, p),
+    queryFn: () => services.canteen.report({ branchId: s.branchId, ...p }),
     enabled: s.userId !== null,
     placeholderData: keepPreviousData,
   });

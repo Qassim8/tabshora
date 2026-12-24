@@ -44,7 +44,7 @@ import {
   settleFamily,
 } from "./family";
 import { findRate } from "./queries";
-import { assertCashDateOpen, paymentDayClosed } from "./cash";
+import { dayPassed } from "@/shared/expenses";
 import { buildReceiptSnapshot, randomToken } from "./receipts";
 
 /**
@@ -143,11 +143,11 @@ export function createPayment(
 
   const family = familyOrThrow(db, input.familyAccountId);
   const cashbox = db.cashboxes.find((c) => c.id === input.cashboxId);
-  if (!cashbox || cashbox.archivedAt) throw validation("الصندوق غير متاح");
+  if (!cashbox || cashbox.archivedAt) throw validation("مكان الاستلام غير متاح");
   const branchId = cashbox.branchId;
   if (cashbox.currency !== input.currency)
     throw validation(
-      "عملة الإيصال تختلف عن عملة الصندوق؛ اختر صندوقاً بنفس العملة",
+      "عملة الإيصال تختلف عن عملة الفرع؛ راجع إعدادات الفرع",
     );
   const accepted = db.branchCurrencySettings.some(
     (s) =>
@@ -163,7 +163,7 @@ export function createPayment(
   checkBankakLines(db, input.lines);
   for (const l of input.lines) {
     if (!cashboxAccepts(cashbox.methods, l.method))
-      throw validation("طريقة الدفع غير مقبولة في هذا الصندوق");
+      throw validation("طريقة الدفع غير مقبولة في هذا الفرع");
     if (
       l.attachmentId !== null &&
       // One this user uploaded, so nobody attaches another's file to read it.
@@ -171,9 +171,6 @@ export function createPayment(
     )
       throw validation("صورة الإشعار غير موجودة؛ أرفقها من جديد");
   }
-  // Cash cannot land on a closed day (DEC-030); transfers are not counted.
-  if (input.lines.some((l) => l.method === "cash"))
-    assertCashDateOpen(ctx, cashbox.id, input.receivedOn);
   if (
     input.lines.some((l) => l.method === "payroll_deduction") &&
     !payrollDeductionAllowed(db, family.id)
@@ -319,8 +316,6 @@ export function approvePayment(ctx: OpContext, paymentId: Id): Payment {
   }
 
   const lines = db.paymentLines.filter((l) => l.paymentId === payment.id);
-  if (lines.some((l) => l.method === "cash"))
-    assertCashDateOpen(ctx, payment.cashboxId, payment.receivedOn);
 
   const before = { ...payment };
   const branch = db.branches.find((b) => b.id === payment.branchId);
@@ -426,9 +421,10 @@ export function cancelPayment(
     throw conflict("لا يُلغى إيصال سُجّل عليه استرداد");
 
   const before = { ...payment };
-  // Read before the status changes: a closed day's receipt is written down
+  // Read before the status changes: an earlier day's receipt is written down
   // apart, so oversight can tell it from an ordinary cancellation (DEC-031).
-  const afterClosing = paymentDayClosed(db, payment);
+  const late =
+    payment.status === "approved" && dayPassed(payment.receivedOn, ctx.today);
   if (payment.status === "approved") {
     pushReversals(ctx, payment.id, planCancellation(allocationsOf(db, payment.id)));
     const movements = db.cashMovements.filter(
@@ -437,10 +433,7 @@ export function cancelPayment(
         m.sourceId === payment.id &&
         m.kind === "payment",
     );
-    // The cash goes back today, the current open day: a closed day (the
-    // receipt's own included) never changes (DEC-030).
-    if (movements.some((m) => m.method === "cash"))
-      assertCashDateOpen(ctx, payment.cashboxId, ctx.today);
+    // The money goes back today: the receipt's own day keeps its figures.
     for (const m of movements) {
       db.cashMovements.push({
         ...m,
@@ -464,7 +457,7 @@ export function cancelPayment(
   if (wasApproved) settleFamily(ctx, payment.familyAccountId, payment.currency);
 
   writeAudit(ctx, {
-    action: afterClosing ? "payment.cancel_after_closing" : "payment.cancel",
+    action: late ? "payment.cancel_after_closing" : "payment.cancel",
     entityType: "payment",
     entityId: payment.id,
     branchId: payment.branchId,
@@ -505,13 +498,12 @@ export function refundPayment(
     );
 
   // Cash when the receipt had cash, else the way it was paid; it goes out
-  // today, the current open day (DEC-030).
+  // today.
   const method = refundMethodOf(
     db.paymentLines
       .filter((l) => l.paymentId === payment.id)
       .map((l) => l.method),
   );
-  if (method === "cash") assertCashDateOpen(ctx, payment.cashboxId, ctx.today);
 
   const paidOn = allocationsOf(db, payment.id);
   const charges = new Set(paidOn.map((a) => a.chargeId));

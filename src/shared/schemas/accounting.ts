@@ -1,7 +1,7 @@
 /**
  * Read models of «المحاسبة» (DEC-048): the journal and the overview. Neither
  * is a table: both are read from the append-only cash ledger, so they always
- * agree with the cash day and the reports.
+ * agree with the receipts, the expenses and the reports.
  */
 import { z } from "zod";
 import { CurrencyCode, Id, IsoDate, IsoDateTime, paginated } from "./common";
@@ -62,10 +62,10 @@ export const AccountingFigures = z.object({
   spentMinor: z.int(),
   /** Cash basis: collected − spent. */
   netMinor: z.int(),
+  /** Up to today: cash in less cash out. */
+  cashMinor: z.int(),
   /** Up to today: transfers, cards and cheques in, less what was paid by transfer. */
   bankMinor: z.int(),
-  /** Up to today: cash handed to the management at closings. */
-  handedOverMinor: z.int(),
   /** The twelve months ending with the period (or today while it runs). */
   monthly: z.array(
     z.object({

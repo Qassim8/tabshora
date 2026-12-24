@@ -1,74 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import {
-  AlertTriangleIcon,
-  ChevronLeftIcon,
-  LandmarkIcon,
-  WalletIcon,
-} from "lucide-react";
+import { WalletIcon } from "lucide-react";
 import { MoneyText } from "@/components/ui/money-text";
 import { PageSection } from "@/components/ui/page-section";
 import { QueryState } from "@/components/ui/query-state";
 import { StatCard } from "@/components/ui/stat-card";
 import { usePermission } from "@/auth/usePermission";
 import { useOwnerHome } from "@/hooks/queries";
-import { useModule } from "@/hooks/useModule";
 import { ReceiptSheet } from "@/features/payments/components/ReceiptSheet";
-import { formatDateAr, relativeTimeAr } from "@/shared/dates";
-import { cashAlerts } from "../lib/homeAlerts";
+import { relativeTimeAr } from "@/shared/dates";
 import { money } from "@/shared/money";
 import { oversightKindLabels } from "@/shared/reports";
-import type { HomeBranchCash, OversightEvent } from "@/shared/schemas";
-
-function CashRow({ b, several }: { b: HomeBranchCash; several: boolean }) {
-  const alerts = cashAlerts(b);
-  const diff = b.lastDifferenceMinor;
-  return (
-    <li>
-      <Link
-        to={`/cash?box=${b.cashboxId}`}
-        className="grid gap-1 rounded-lg p-2 transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-      >
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <LandmarkIcon className="size-5 text-primary" aria-hidden />
-          <span className="font-semibold">
-            {several ? `صندوق ${b.branchName}` : "الصندوق"}
-          </span>
-          <span className="text-small text-muted-foreground">
-            في الدرج:{" "}
-            <MoneyText
-              value={money(b.expectedMinor, b.currency)}
-              className="text-lead font-bold text-foreground"
-            />
-          </span>
-          <span className="text-small text-muted-foreground">
-            {b.todayClosed ? "أُقفل اليوم" : "مفتوح اليوم"}
-          </span>
-          <ChevronLeftIcon className="ms-auto size-4 text-muted-foreground" aria-hidden />
-        </span>
-        {alerts.map((a) => (
-          <span
-            key={a}
-            className="flex items-center gap-2 text-small font-medium text-destructive"
-          >
-            <AlertTriangleIcon className="size-4 shrink-0" aria-hidden />
-            {a}
-          </span>
-        ))}
-        {diff !== 0 && b.lastDifferenceDate && (
-          <span className="text-small text-muted-foreground">
-            آخر إقفال ({formatDateAr(b.lastDifferenceDate)}):{" "}
-            {diff < 0 ? "عجز" : "زيادة"}{" "}
-            <MoneyText
-              value={money(Math.abs(diff), b.currency)}
-              className={diff < 0 ? "font-semibold text-destructive" : "font-semibold"}
-            />
-          </span>
-        )}
-      </Link>
-    </li>
-  );
-}
+import { expensesOfDay } from "../lib/reportTables";
+import type { OversightEvent } from "@/shared/schemas";
 
 function EventRow({
   e,
@@ -81,7 +25,7 @@ function EventRow({
     <>
       <span className="font-medium">
         {oversightKindLabels[e.kind]}
-        {e.afterClosing && " (بعد الإقفال)"}
+        {e.late && " (بعد يومه)"}
       </span>
       <span className="text-muted-foreground">
         {" "}
@@ -107,11 +51,8 @@ function EventRow({
         <button type="button" className={cls} onClick={() => onReceipt(e.link.paymentId ?? "")}>
           {body}
         </button>
-      ) : e.link.cashboxId ? (
-        <Link
-          className={cls}
-          to={`/cash?box=${e.link.cashboxId}${e.link.date ? `&date=${e.link.date}` : ""}`}
-        >
+      ) : e.link.expenseDate ? (
+        <Link className={cls} to={expensesOfDay(e.link.expenseDate)}>
           {body}
         </Link>
       ) : (
@@ -124,12 +65,10 @@ function EventRow({
 /**
  * The owner's and the branch manager's home (DEC-031): what was collected
  * today and this month against what was due, the arrears with a link to who
- * owes, each branch's cash with its warnings, and the last five oversight
- * events. No charts.
+ * owes, and the last five oversight events. No charts.
  */
 export function OwnerHome() {
   const mayEvents = usePermission("view", "oversight");
-  const cashOn = useModule("cash");
   const home = useOwnerHome();
   const [receiptId, setReceiptId] = useState<string | null>(null);
 
@@ -184,16 +123,6 @@ export function OwnerHome() {
               </div>
             );
           })}
-
-          {cashOn && h.cash.length > 0 && (
-            <PageSection title={h.cash.length > 1 ? "نقدية الفروع" : "صندوق المدرسة"}>
-              <ul className="grid gap-1">
-                {h.cash.map((b) => (
-                  <CashRow key={b.cashboxId} b={b} several={h.cash.length > 1} />
-                ))}
-              </ul>
-            </PageSection>
-          )}
 
           {mayEvents && (
             <PageSection

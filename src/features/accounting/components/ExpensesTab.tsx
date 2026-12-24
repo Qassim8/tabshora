@@ -11,17 +11,18 @@ import { QueryState } from "@/components/ui/query-state";
 import { EmptyState } from "@/components/ui/states";
 import { SearchField, Toolbar } from "@/components/ui/toolbar";
 import { WriteButton } from "@/components/ui/write-button";
-import { CancelExpenseDialog } from "@/features/cash/components/CancelExpenseDialog";
-import { CategoriesSheet } from "@/features/cash/components/CategoriesSheet";
-import { ExpenseSheet } from "@/features/cash/components/ExpenseSheet";
+import { CancelExpenseDialog } from "./CancelExpenseDialog";
+import { CategoriesSheet } from "./CategoriesSheet";
+import { ExpenseSheet } from "./ExpenseSheet";
 import { PeriodPicker } from "@/features/reports/components/PeriodPicker";
 import { useReportPeriod } from "@/features/reports/hooks/useReportPeriod";
 import {
   useBranches,
-  useCashOverview,
   useExpenseCategories,
   useExpenses,
+  useQueryScope,
 } from "@/hooks/queries";
+import { useBranchCurrency } from "@/hooks/useBranchCurrency";
 import { useBranchMode } from "@/hooks/useBranchMode";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useToday } from "@/hooks/useToday";
@@ -34,8 +35,8 @@ import { useListParams } from "../hooks/useListParams";
 
 /**
  * «المصروفات»: every expense of the period with its total, by category.
- * The same sheets as «الصندوق» add, edit and cancel one, and keep the
- * categories, so the rules of the closed day hold here too (DEC-030).
+ * Whoever records one corrects it on its day; later, the accountant or the
+ * owner (DEC-050).
  */
 export function ExpensesTab() {
   const { get, set, q, page, pageSize } = useListParams();
@@ -44,7 +45,9 @@ export function ExpensesTab() {
   const today = useToday();
   const { single } = useBranchMode();
   const branches = useBranches();
-  const boxes = useCashOverview();
+  // «إضافة مصروف» needs one branch (WriteButton).
+  const { branchId } = useQueryScope();
+  const currencyOf = useBranchCurrency();
   const categories = useExpenseCategories();
   const mayAdd = usePermission("create", "expenses");
   const mayManage = usePermission("create", "expense_categories");
@@ -62,8 +65,6 @@ export function ExpensesTab() {
   const [editing, setEditing] = useState<ExpenseListItem | null>(null);
   const [cancelling, setCancelling] = useState<ExpenseListItem | null>(null);
   const [managing, setManaging] = useState(false);
-  // «إضافة مصروف» needs one branch, so this is that branch's drawer.
-  const box = boxes.data?.[0];
   const isFiltered = q !== "" || categoryId !== undefined;
 
   const columns = useMemo<ColumnDef<ExpenseListItem>[]>(
@@ -171,17 +172,13 @@ export function ExpensesTab() {
                 enableColumnHiding
                 isFetching={expenses.isFetching}
                 rowActions={(e) => [
-                  ...(e.canEdit
+                  ...(e.canCorrect
                     ? [
                         {
                           label: "تعديل",
                           icon: <PencilIcon />,
                           onSelect: setEditing,
                         },
-                      ]
-                    : []),
-                  ...(e.canCancel
-                    ? [
                         {
                           label: "إلغاء المصروف",
                           icon: <XCircleIcon />,
@@ -226,22 +223,19 @@ export function ExpensesTab() {
         </>
       )}
 
-      {adding && box && (
+      {adding && branchId && (
         <ExpenseSheet
-          cashboxId={box.cashboxId}
-          currency={box.currency}
-          today={box.today}
+          branchId={branchId}
+          currency={currencyOf(branchId)}
+          today={today}
           onOpenChange={setAdding}
         />
       )}
       {editing && (
         <ExpenseSheet
-          cashboxId={editing.cashboxId}
+          branchId={editing.branchId}
           currency={editing.currency}
-          today={
-            boxes.data?.find((b) => b.cashboxId === editing.cashboxId)?.today ??
-            today
-          }
+          today={today}
           expense={editing}
           onOpenChange={(o) => !o && setEditing(null)}
         />

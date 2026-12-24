@@ -157,7 +157,7 @@ export function OversightReports({ range }: { range: Range | null }) {
           return (
             <ReportSection
               title={TITLES.oversight.title}
-              description="إلغاء الإيصالات والاستردادات والتواريخ السابقة وإعادة فتح الأيام وفروق الصندوق والمصروفات الملغاة."
+              description="الإيصالات الملغاة والمستردة والمسجّلة بتاريخ سابق، والمصروفات الملغاة."
               onOutput={() => setOutput("oversight")}
             >
               <div className="grid gap-4">

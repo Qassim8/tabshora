@@ -14,6 +14,7 @@ import {
   CalendarClockIcon,
   CalendarRangeIcon,
   ChartColumnIcon,
+  ChartPieIcon,
   ClipboardListIcon,
   ClipboardPasteIcon,
   CoinsIcon,
@@ -22,7 +23,6 @@ import {
   FileUpIcon,
   GraduationCapIcon,
   HistoryIcon,
-  LandmarkIcon,
   LayersIcon,
   LayoutDashboardIcon,
   MapIcon,
@@ -47,28 +47,28 @@ export type NavGroupId =
   | "students"
   | "academic"
   | "finance"
-  | "cash"
   | "accounting"
   | "attendance"
   | "transport"
   | "staff"
   | "payroll"
-  | "reports"
   | "settings";
 
-/** Sidebar order and headings (§15). */
+/**
+ * Sidebar order and headings (§15, DEC-050): the student first, then what is
+ * asked of the parents, then the school's own money (its books, the canteen,
+ * the reports), then the setup.
+ */
 export const navGroups: readonly { id: NavGroupId; label: string }[] = [
   { id: "home", label: "الرئيسية" },
-  { id: "finance", label: "تحصيل الرسوم" },
-  { id: "accounting", label: "المحاسبة" },
   { id: "students", label: "الطلاب" },
-  { id: "academic", label: "الشؤون الأكاديمية" },
-  { id: "cash", label: "الصندوق والمصروفات" },
+  { id: "finance", label: "الرسوم" },
+  { id: "accounting", label: "المالية" },
   { id: "attendance", label: "الحضور" },
   { id: "transport", label: "الترحيل" },
   { id: "staff", label: "الموظفون" },
   { id: "payroll", label: "الرواتب" },
-  { id: "reports", label: "التقارير" },
+  { id: "academic", label: "الشؤون الأكاديمية" },
   { id: "settings", label: "الإعدادات" },
 ];
 
@@ -371,58 +371,59 @@ export const appRoutes: readonly AppRoute[] = [
     page: () => import("@/features/payments/pages/PaymentsPage"),
   },
   {
-    // One item for the collector (DEC-030): expenses and closing live here.
-    id: "cash",
-    module: "cash",
-    path: "/cash",
-    title: "الصندوق",
-    icon: LandmarkIcon,
-    group: "finance",
-    permission: view("cashboxes"),
-    status: "ready",
-    page: () => import("@/features/cash/pages/CashPage"),
-  },
-  {
-    // Its own account, apart from the cashbox (DEC-049). In a menu already
-    // full it folds: the home page and «الصندوق» lead to it.
-    id: "canteen",
-    module: "canteen",
-    path: "/canteen",
-    title: "المقصف",
-    icon: CupSodaIcon,
-    group: "finance",
-    permission: view("canteen"),
-    foldable: true,
-    status: "ready",
-    page: () => import("@/features/canteen/pages/CanteenPage"),
-  },
-  {
-    // The school's books in one place (DEC-048), for whoever oversees them.
+    // The school's books in one place (DEC-048). The expenses are for whoever
+    // sees them; the overview and the journal for whoever oversees them.
     id: "accounting",
     module: "cash",
     path: "/accounting",
     title: "المحاسبة",
     icon: ScaleIcon,
     group: "accounting",
-    permission: view("oversight"),
+    permission: view("expenses"),
     status: "ready",
     children: [
-      { id: "accounting-overview", title: "نظرة عامة", icon: ScaleIcon },
+      {
+        id: "accounting-overview",
+        title: "نظرة عامة",
+        icon: ScaleIcon,
+        permission: view("oversight"),
+      },
       {
         id: "accounting-expenses",
         title: "المصروفات",
         icon: BanknoteArrowDownIcon,
         tab: "expenses",
-        permission: view("expenses"),
       },
       {
         id: "accounting-journal",
         title: "القيود اليومية",
         icon: NotebookTextIcon,
         tab: "journal",
+        permission: view("oversight"),
       },
     ],
     page: () => import("@/features/accounting/pages/AccountingPage"),
+  },
+  {
+    // Its own account, apart from the school's books (DEC-049).
+    id: "canteen",
+    module: "canteen",
+    path: "/canteen",
+    title: "المقصف",
+    icon: CupSodaIcon,
+    group: "accounting",
+    permission: view("canteen"),
+    status: "ready",
+    children: [
+      { id: "canteen-week", title: "الإيراد والمشتريات", icon: CupSodaIcon },
+      {
+        id: "canteen-report",
+        title: "تقرير المقصف",
+        icon: ChartPieIcon,
+        tab: "report",
+      },
+    ],
+    page: () => import("@/features/canteen/pages/CanteenPage"),
   },
   {
     id: "arrears",
@@ -512,7 +513,7 @@ export const appRoutes: readonly AppRoute[] = [
     path: "/reports",
     title: "التقارير",
     icon: ChartColumnIcon,
-    group: "reports",
+    group: "accounting",
     permission: view("reports"),
     status: "ready",
     contextFree: true,

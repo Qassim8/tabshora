@@ -8,7 +8,7 @@
  *   dated inside it, trimmed to the net fees;
  * - collected in the period = receipts − receipts cancelled − refunds, by the
  *   date written in the cash ledger (a cancellation counts on the day it was
- *   made, like the cash itself — a closed day never changes, DEC-030);
+ *   made, so an earlier day keeps its figures);
  * - arrears = max(0, expected up to the end − paid up to it), cumulative.
  */
 import { addDays } from "./dates";
@@ -392,58 +392,40 @@ export type OversightKind =
   | "receipt_cancelled"
   | "refund"
   | "backdated"
-  | "day_reopened"
-  | "expense_cancelled"
-  | "cash_shortage"
-  | "cash_surplus";
+  | "expense_cancelled";
 
 export const oversightKindLabels: Record<OversightKind, string> = {
   receipt_cancelled: "إلغاء إيصال",
   refund: "استرداد",
   backdated: "إيصال بتاريخ سابق",
-  day_reopened: "إعادة فتح يوم",
   expense_cancelled: "إلغاء مصروف",
-  cash_shortage: "عجز في الصندوق",
-  cash_surplus: "زيادة في الصندوق",
 };
 
 export type OversightEventFacts = {
   kind: OversightKind;
-  /** Receipt or expense of a day that was already closed. */
-  afterClosing: boolean;
+  /** Undone on a later day than its own. */
+  late: boolean;
 };
 
 /**
- * What an audit entry means for oversight, or null when it is not one. The
- * cash difference of a closing is read from the entry itself.
+ * What an audit entry means for oversight, or null when it is not one.
  */
 export function classifyAudit(entry: {
   action: string;
-  after: Record<string, unknown> | null;
 }): OversightEventFacts | null {
   switch (entry.action) {
     case "payment.cancel":
-      return { kind: "receipt_cancelled", afterClosing: false };
+      return { kind: "receipt_cancelled", late: false };
     case "payment.cancel_after_closing":
-      return { kind: "receipt_cancelled", afterClosing: true };
+      return { kind: "receipt_cancelled", late: true };
     case "payment.refund":
-      return { kind: "refund", afterClosing: false };
+      return { kind: "refund", late: false };
     case "payment.backdate":
-      return { kind: "backdated", afterClosing: false };
-    case "cash.reopen":
-      return { kind: "day_reopened", afterClosing: false };
+      return { kind: "backdated", late: false };
     case "expense.cancel":
-      return { kind: "expense_cancelled", afterClosing: false };
+      return { kind: "expense_cancelled", late: false };
     case "expense.cancel_after_closing":
-      return { kind: "expense_cancelled", afterClosing: true };
-    case "cash.close": {
-      const diff = entry.after?.differenceMinor;
-      if (typeof diff !== "number" || diff === 0) return null;
-      return {
-        kind: diff < 0 ? "cash_shortage" : "cash_surplus",
-        afterClosing: false,
-      };
-    }
+      return { kind: "expense_cancelled", late: true };
     default:
       return null;
   }
@@ -455,10 +437,8 @@ export const OVERSIGHT_ACTIONS: readonly string[] = [
   "payment.cancel_after_closing",
   "payment.refund",
   "payment.backdate",
-  "cash.reopen",
   "expense.cancel",
   "expense.cancel_after_closing",
-  "cash.close",
 ];
 
 /** What a discount was, as the report counts it (a person granted it). */

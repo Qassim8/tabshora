@@ -76,7 +76,7 @@ CREATE TABLE permissions (
     'users','audit_log')),
   action    text NOT NULL CONSTRAINT permissions_action_check CHECK (action IN (
     'view','create','update','approve','cancel','export','backdate','refund',
-    'close','cancel_closed')),
+    'cancel_closed')),
   CONSTRAINT permissions_role_resource_action_key UNIQUE (role_id, resource, action)
 );
 
@@ -1046,29 +1046,8 @@ END $$;
 CREATE TRIGGER cash_closings_guard BEFORE UPDATE OR DELETE ON cash_day_closings
   FOR EACH ROW EXECUTE FUNCTION cash_closings_guard();
 
--- 10.4 No drawer cash on a closed day or before the last closed day
--- (DEC-030, shared/cashDay.isCashDayLocked). FOR SHARE on the cashbox
--- serialises against closeDay, which takes FOR UPDATE on the same row.
-CREATE FUNCTION cash_movement_open_day() RETURNS trigger
-LANGUAGE plpgsql AS $$
-DECLARE
-  last_closed date;
-BEGIN
-  IF NEW.method <> 'cash' THEN
-    RETURN NEW;
-  END IF;
-  PERFORM 1 FROM cashboxes WHERE id = NEW.cashbox_id FOR SHARE;
-  SELECT max(date) INTO last_closed
-    FROM cash_day_closings
-   WHERE cashbox_id = NEW.cashbox_id AND reopened_at IS NULL;
-  IF last_closed IS NOT NULL AND NEW.occurred_on <= last_closed THEN
-    RAISE EXCEPTION 'cash day % of cashbox % is closed', NEW.occurred_on, NEW.cashbox_id
-      USING ERRCODE = 'P0001', HINT = 'tabshora:cash_day_closed';
-  END IF;
-  RETURN NEW;
-END $$;
-CREATE TRIGGER cash_movement_open_day BEFORE INSERT ON cash_movements
-  FOR EACH ROW EXECUTE FUNCTION cash_movement_open_day();
+-- 10.4 (No drawer cash on a closed day: dropped with DEC-050. The closings
+-- already made stay as history.)
 
 -- 10.5 Charges: never deleted; a cancelled charge is frozen; an active one
 -- may change its gross (fees step, audited) or become cancelled.

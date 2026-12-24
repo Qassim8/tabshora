@@ -177,20 +177,14 @@ describe("the Bankak operation number in the database", () => {
   });
 });
 
-describe("a closed cash day in the database", () => {
-  it("takes no more cash on it or before it; transfers and later days go through", async () => {
+describe("the closings made before DEC-050", () => {
+  it("stay as they were and stop no cash", async () => {
     const id = await receipt();
     await t.owner.query(
       "insert into cash_day_closings (cashbox_id, branch_id, date, currency, opening_minor, expected_minor, counted_minor, difference_minor, carried_minor, summary, closed_by) values ($1,$2,'2026-12-05','SAR',0,0,0,0,0,'{}',$3)",
       [ids.box, ids.branch, USER],
     );
-    for (const day of ["2026-12-04", "2026-12-05"])
-      await expect(movement(id, day)).rejects.toMatchObject({ hint: "tabshora:cash_day_closed" });
-    await movement(id, "2026-12-05", "bank_transfer");
-    await movement(id, "2026-12-06");
-    // Reopened: the day takes cash again; the row is never edited otherwise.
+    for (const day of ["2026-12-04", "2026-12-05", "2026-12-06"]) await movement(id, day);
     await expect(t.app.query("update cash_day_closings set counted_minor = 1")).rejects.toMatchObject({ hint: "tabshora:immutable" });
-    await t.app.query("update cash_day_closings set reopened_at = now(), reopened_by = $1, reopen_reason = 'تصحيح'", [USER]);
-    await movement(id, "2026-12-05");
   });
 });

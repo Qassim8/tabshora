@@ -149,14 +149,14 @@ describe("expenses by category and the cash-basis net", () => {
       db.expenseCategories.find((c) => c.name === name)?.id ?? "";
     const before = await svc.reports.periodReport({ branchId: ryd(), ...range() });
     await svc.cash.createExpense({
-      cashboxId: rydBox().id,
+      branchId: ryd(),
       categoryId: cat("إيجار"),
       amountMinor: 20_000,
       description: "إيجار ديسمبر",
       date: SEED_TODAY,
     }, crypto.randomUUID());
     await svc.cash.createExpense({
-      cashboxId: rydBox().id,
+      branchId: ryd(),
       categoryId: cat("قرطاسية"),
       amountMinor: 5_000,
       description: "أقلام",
@@ -176,7 +176,7 @@ describe("expenses by category and the cash-basis net", () => {
 
   it("cancelling an expense takes it out of the same month", async () => {
     const e = await svc.cash.createExpense({
-      cashboxId: rydBox().id,
+      branchId: ryd(),
       categoryId: db.expenseCategories[0]?.id ?? "",
       amountMinor: 7_000,
       description: "مصروف للإلغاء",
@@ -324,12 +324,12 @@ describe("oversight report", () => {
     const openOne = r.events.find((e) => e.link.paymentId === fresh.id);
     expect(closedOne).toMatchObject({
       kind: "receipt_cancelled",
-      afterClosing: true,
+      late: true,
       reason: "إيصال مكرر",
       actorId: seed.users.accountant,
     });
     expect(closedOne?.link.familyAccountId).toBe(old.familyAccountId);
-    expect(openOne).toMatchObject({ kind: "receipt_cancelled", afterClosing: false });
+    expect(openOne).toMatchObject({ kind: "receipt_cancelled", late: false });
     expect(r.counts.find((c) => c.kind === "receipt_cancelled")?.count).toBeGreaterThanOrEqual(2);
     // Newest first.
     const ats = r.events.map((e) => e.at);
@@ -356,33 +356,14 @@ describe("oversight report", () => {
     });
     expect(old.events).toEqual([]);
   });
-
-  it("the seed's cash differences and reopened day are in the log", async () => {
-    const r = await svc.reports.oversight({
-      branchId: null,
-      userId: null,
-      from: "2026-01-01",
-      to: SEED_TODAY,
-    });
-    const kinds = new Set(r.events.map((e) => e.kind));
-    expect(kinds.has("cash_shortage") || kinds.has("cash_surplus")).toBe(true);
-    expect(kinds.has("day_reopened")).toBe(true);
-    for (const e of r.events.filter((x) => x.kind.startsWith("cash_")))
-      expect(e.link.cashboxId).not.toBeNull();
-  });
 });
 
 describe("the owner's home", () => {
-  it("today, the month against due, the arrears and each branch's cash", async () => {
+  it("today, the month against due and the arrears", async () => {
     const before = await svc.reports.ownerHome({ branchId: null });
     expect(before.today).toBe(SEED_TODAY);
     const cur = before.collection[0];
     expect(cur?.arrearsMinor).toBeGreaterThan(0);
-    expect(before.cash.length).toBe(Object.keys(seed.scenarios.branches).length);
-    const ryCash = before.cash.find((c) => c.branchId === ryd());
-    expect(ryCash?.unclosedDays.length).toBe(1);
-    expect(ryCash?.todayClosed).toBe(false);
-
     await svc.finance.createPayment(cashPayment(4_000));
     const after = await svc.reports.ownerHome({ branchId: null });
     const sar = (h: typeof after) =>
@@ -392,10 +373,9 @@ describe("the owner's home", () => {
     ).toBe(4_000);
   });
 
-  it("a branch manager sees only the branch and no oversight events", async () => {
+  it("a branch manager sees no oversight events", async () => {
     as("branchManager");
     const h = await svc.reports.ownerHome({ branchId: null });
-    expect(h.cash.map((c) => c.branchId)).toEqual([ryd()]);
     expect(h.events).toEqual([]);
     as("owner");
     expect((await svc.reports.ownerHome({ branchId: null })).events.length).toBeLessThanOrEqual(5);
@@ -406,7 +386,6 @@ describe("the owner's home", () => {
     expect((await rejection(svc.reports.ownerHome({ branchId: null }))).code).toBe("forbidden");
     as("financeAffairs");
     const h = await svc.reports.ownerHome({ branchId: null });
-    expect(h.cash.map((c) => c.branchId)).toEqual([ryd()]);
     expect(h.events).toEqual([]);
   });
 });

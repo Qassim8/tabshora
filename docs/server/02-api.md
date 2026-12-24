@@ -27,7 +27,7 @@
 ## 3. الفرع الواحد (DEC-032)
 
 - **الـhook `preValidation`:** حين يكون للمدرسة فرع نشط واحد (يُخزَّن في ذاكرة الخادم ويُبطل عند أي تعديل على `branches`)، يملأ `branchId` الغائب في الاستعلام والجسم بهذا الفرع قبل تحقق Zod.
-- **أثره على الواجهة:** لا ترسل الفرع في هذا الوضع، وتعمل عمليات `needsBranch` (`SectionInput.branchId`، `OpeningBalanceInput.branchId`، `CreateExpenseInput` عبر الصندوق).
+- **أثره على الواجهة:** لا ترسل الفرع في هذا الوضع، وتعمل عمليات `needsBranch` (`SectionInput.branchId`، `OpeningBalanceInput.branchId`، `CreateExpenseInput.branchId`).
 - **الأمان:** الفحص في الخدمة كما هو (`can(..., { branchId })`). الملء لا يمنح صلاحية.
 - **عند أكثر من فرع:** الحقل إلزامي كما في المخطط.
 
@@ -232,7 +232,7 @@
 | `createPayment` | `POST /payments` | `CreatePaymentInput` → `Payment` | `payments:create` (+ `approve` إن `approve=true`، + `backdate` لتاريخ قبل اليوم) 🔁 🔒 |
 | `approvePayment` | `POST /payments/:id/approve` | → `Payment` | `payments:approve` 🔁 🔒 |
 | `getReceipt` | `GET /payments/:id/receipt` | → `ReceiptView` (`verifyPath` يُعاد اشتقاقه، §8) | `payments:view` |
-| `cancelPayment` | `POST /payments/:id/cancel` | `CancelPaymentInput` → `Payment` | `payments:cancel` (+ `cancel_closed` ليوم مقفل) 🔁 🔒 |
+| `cancelPayment` | `POST /payments/:id/cancel` | `CancelPaymentInput` → `Payment` | `payments:cancel` (+ `cancel_closed` ليوم سابق) 🔁 🔒 |
 | `refundPayment` | `POST /payments/:id/refunds` | `RefundPaymentInput` → `PaymentRefund` | `payments:refund` + `refundPolicy='manual'` 🔁 🔒 |
 
 `FinanceSettingsRepository` (المالك، `finance_settings:*` على نطاق المدرسة، وكل كتابة 🔒):
@@ -260,34 +260,30 @@
 
 التفاصيل في §8.
 
-### 7.9 الصندوق والمصروفات — `CashRepository`
+### 7.9 المصروفات والمحاسبة — `CashRepository`
+
+لا نقاط للصندوق ولا للإقفال (DEC-050).
 
 | الدالة | المسار | الصلاحية |
 | --- | --- | --- |
-| `listCashboxes` | `GET /cashboxes?branchId` → `CashboxWithBalance[]` | `cashboxes:view` |
-| `listMovements` | `GET /cashboxes/:id/movements?from&to&page…` | `cashboxes:view` |
-| `overview` | `GET /cash/overview?branchId` → `CashOverviewItem[]` | `cashboxes:view` |
-| `getDay` | `GET /cashboxes/:id/day?date` → `CashDayView` | `cashboxes:view` |
-| `listClosings` | `GET /cashboxes/:id/closings?page…` | `cashboxes:view` |
 | `listExpenses` | `GET /expenses?branchId&categoryId&from&to&page…` → `ExpenseListResult` (اسم التصنيف ومن سجّله، وما يجوز للمستخدم، ومجموع القائمة كلها بلا الملغى) | `expenses:view` |
 | `journal` | `GET /journal?branchId&type&sourceId&from&to&search&page…` → `JournalPage`؛ مشتق من `cash_movements` (DEC-048) | `oversight:view` |
 | `accountingOverview` | `GET /accounting/overview?branchId&from&to` → `AccountingOverview`؛ الفروع النشطة فقط كالتقارير | `oversight:view` |
 | `listExpenseCategories` | `GET /expense-categories` | `expenses:view` |
 | `createExpenseCategory` / `setExpenseCategoryActive` / `deleteExpenseCategory` | `POST /expense-categories` · `POST /expense-categories/:id/active {active}` · `DELETE /expense-categories/:id` (غير المستخدم فقط) | `expense_categories:*` 🔒 |
 | `createExpense` | `POST /expenses` (`CreateExpenseInput`) → `Expense` | `expenses:create` 🔁 🔒 |
-| `updateExpense` | `PUT /expenses/:id` (`UpdateExpenseInput`) | `expenses:update` (مصروفاته، ويومه مفتوح) 🔁 🔒 |
-| `cancelExpense` | `POST /expenses/:id/cancel` (`CancelExpenseInput`) | `expenses:update` لمصروفاته في يوم مفتوح، وإلا `expenses:cancel` 🔁 🔒 |
-| `closeDay` | `POST /cash-closings` (`CloseCashDayInput`) → `CashDayClosing` | `cashboxes:close` 🔁 🔒 |
-| `reopenDay` | `POST /cash-closings/:id/reopen` (`ReopenCashDayInput`) | `cashboxes:close` 🔁 🔒 |
+| `updateExpense` | `PUT /expenses/:id` (`UpdateExpenseInput`) | `expenses:update` (مصروفاته في يومها)، وإلا `expenses:cancel` 🔁 🔒 |
+| `cancelExpense` | `POST /expenses/:id/cancel` (`CancelExpenseInput`) | `expenses:update` لمصروفاته في يومها، وإلا `expenses:cancel` 🔁 🔒 |
 
 #### 7.9.1 المقصف — `CanteenRepository` (DEC-049)
 
-الوحدة `canteen` والمورد `canteen`. كل كتابة بـ`Idempotency-Key` وسطر في سجل العمليات، ولا تكتب في `cash_movements`. الأسبوع من الأحد إلى السبت.
+الوحدة `canteen` والمورد `canteen`. كل كتابة بـ`Idempotency-Key` وسطر في سجل العمليات، ولا تكتب في `cash_movements`. للمالك والمدير العام والمحاسب. الأسبوع من السبت إلى الخميس، وتاريخ الجمعة ← `validation`.
 
 | العملية | النقطة | الصلاحية |
 | --- | --- | --- |
 | `week` | `GET /canteen/week?branchId&date` → `CanteenWeek` (بلا `date` = هذا الأسبوع) | `canteen:view` |
 | `summary` | `GET /canteen/summary?branchId&from&to` → `CanteenSummary` (بلا الملغى، ومجموع لكل عملة) | `canteen:view` |
+| `report` | `GET /canteen/report?branchId&from&to&step` → `CanteenReport`؛ `step` = `day` (ومعه فواتير المشتريات) أو `month` (DEC-050) | `canteen:view` |
 | `createRevenue` | `POST /canteen/revenues`؛ يوم له إيراد حي ← `conflict` | `canteen:create` |
 | `updateRevenue` | `PUT /canteen/revenues/:id` | `canteen:update` |
 | `cancelRevenue` | `POST /canteen/revenues/:id/cancel` (سبب إلزامي) | `canteen:cancel` |

@@ -111,17 +111,19 @@ describe("AccountingPage", () => {
 
   it("adds, lists and cancels an expense", async () => {
     const user = userEvent.setup();
-    const box = seed.db.cashboxes.find(
-      (c) => c.branchId === seed.scenarios.branches.riyadh,
-    )!;
-    const [overview] = await services.cash.overview({ branchId: box.branchId });
+    const branchId = seed.scenarios.branches.riyadh;
+    const { today } = await services.cash.accountingOverview({
+      branchId,
+      from: SEED_TODAY,
+      to: SEED_TODAY,
+    });
     await services.cash.createExpense(
       {
-        cashboxId: box.id,
+        branchId,
         categoryId: seed.db.expenseCategories[0]!.id,
         amountMinor: 700,
         description: "مصروف للاختبار",
-        date: overview!.today,
+        date: today,
       },
       crypto.randomUUID(),
     );
@@ -135,7 +137,6 @@ describe("AccountingPage", () => {
     await user.type(within(dialog).getByRole("textbox"), "سُجّل خطأً");
     await user.click(within(dialog).getByRole("button", { name: "إلغاء المصروف" }));
     await waitFor(() => expect(row).toHaveTextContent("ملغى"));
-    // Same sheets as «الصندوق»: adding, and the categories.
     await user.click(screen.getByRole("button", { name: "إضافة مصروف" }));
     expect(await screen.findByRole("dialog", { name: "إضافة مصروف" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
@@ -152,10 +153,19 @@ describe("AccountingPage", () => {
     expect(screen.getByRole("combobox", { name: "نوع القيد" })).toHaveTextContent("كل الأنواع");
   });
 
-  it("the service refuses the clerk, and the page says so", async () => {
+  it("whoever only records expenses sees them alone, as «المصروفات» (DEC-050)", async () => {
     act(seed.users.financeAffairs);
+    // The address of the journal is no way in.
     show("?tab=journal");
-    expect((await screen.findAllByText(/صلاحية/)).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "المصروفات" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "إضافة مصروف" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", { name: "القيود اليومية" }),
+    ).not.toBeInTheDocument();
   });
 });

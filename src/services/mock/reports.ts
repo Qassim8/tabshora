@@ -1,9 +1,7 @@
-import type { HomeBranchCash, OwnerHome } from "@/shared/schemas";
+import type { OwnerHome } from "@/shared/schemas";
 import { validation } from "@/shared/errors";
 import { allows, can, type AccessFilter } from "@/shared/permissions";
 import { isModuleEnabled } from "@/shared/modules";
-import { addDays } from "@/shared/dates";
-import { daysToClose, liveClosings, openingOf } from "@/shared/cashDay";
 import {
   ledgerTotals,
   periodProblem,
@@ -19,12 +17,9 @@ import {
   periodReport,
   reportBranches,
 } from "@/mocks/ops/reports";
-import { closingsOf, movementsOf } from "@/mocks/ops/cash";
 import type { ReportsRepository } from "../contracts";
 import type { Kernel } from "./kernel";
 
-/** Last N days whose closing differences the owner's home counts. */
-const RECENT_DAYS = 30;
 /** The home lists this many oversight events. */
 const HOME_EVENTS = 5;
 
@@ -112,45 +107,6 @@ export function mockReports(k: Kernel): ReportsRepository {
           };
         });
 
-        const cashOn = isModuleEnabled(db.school.enabledModules, "cash");
-        const since = addDays(today, -RECENT_DAYS);
-        const cash: HomeBranchCash[] = cashOn
-          ? db.cashboxes
-              .filter(
-                (c) =>
-                  c.archivedAt === null && branches.some((b) => b.id === c.branchId),
-              )
-              .map((c) => {
-                const branchToday = k.today(c.branchId);
-                const closings = closingsOf(db, c.id);
-                const live = liveClosings(closings);
-                const last = live.at(-1) ?? null;
-                return {
-                  branchId: c.branchId,
-                  branchName:
-                    db.branches.find((b) => b.id === c.branchId)?.name ?? "",
-                  cashboxId: c.id,
-                  currency: c.currency,
-                  expectedMinor: openingOf(
-                    addDays(branchToday, 1),
-                    movementsOf(db, c.id),
-                    closings,
-                  ),
-                  unclosedDays: daysToClose(
-                    branchToday,
-                    movementsOf(db, c.id),
-                    closings,
-                  ).filter((d) => d < branchToday),
-                  todayClosed: live.some((x) => x.date === branchToday),
-                  lastDifferenceMinor: last?.differenceMinor ?? 0,
-                  lastDifferenceDate: last?.date ?? null,
-                  recentDifferences: live.filter(
-                    (x) => x.date >= since && x.differenceMinor !== 0,
-                  ).length,
-                };
-              })
-          : [];
-
         const mayOversee = can(k.actor().grants, "view", "oversight");
         const events = mayOversee
           ? oversightEvents(db, {
@@ -161,7 +117,7 @@ export function mockReports(k: Kernel): ReportsRepository {
               limit: HOME_EVENTS,
             })
           : [];
-        return { today, collection, cash, events };
+        return { today, collection, events };
       }),
   };
 }

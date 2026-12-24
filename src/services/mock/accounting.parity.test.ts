@@ -4,7 +4,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
-  CashDayClosing,
   CashMovement,
   Expense,
   JournalEntry,
@@ -39,7 +38,7 @@ describe.each(parityTargets)("accounting (%s)", (_kind, make) => {
   const spend = (over: object = {}) =>
     cash().createExpense(
       {
-        cashboxId: box().id,
+        branchId: ryd(),
         categoryId: category("صيانة"),
         amountMinor: 700,
         description: "إصلاح المُكيّف",
@@ -221,11 +220,14 @@ describe.each(parityTargets)("accounting (%s)", (_kind, make) => {
     expect(after.bankMinor - before.bankMinor).toBe(-300);
     expect(SUM(after.expenses)).toBe(after.spentMinor);
     expect(after.monthly.at(-1)!.month).toBe(SEED_TODAY.slice(0, 7));
-    const closings = (
-      await h.probe.rows<CashDayClosing>("cashDayClosings", { branchId: ryd() })
-    ).filter((c) => c.reopenedAt === null);
-    expect(after.handedOverMinor).toBe(
-      closings.reduce((s, c) => s + c.handedOverMinor, 0),
+    // «النقد» is what the ledger's cash comes to, all of it up to today.
+    expect(after.cashMinor - before.cashMinor).toBe(5000 - 700);
+    const cashRows = (
+      await h.probe.rows<CashMovement>("cashMovements", { branchId: ryd() })
+    ).filter((m) => m.method === "cash" && m.currency === box().currency);
+    expect(after.cashMinor).toBe(
+      SUM(cashRows.filter((m) => m.direction === "in")) -
+        SUM(cashRows.filter((m) => m.direction === "out")),
     );
     // The journal of the same period adds up to the same.
     const own = (
@@ -260,28 +262,15 @@ describe.each(parityTargets)("accounting (%s)", (_kind, make) => {
     expect(list.items.find((e) => e.id === kept.id)).toMatchObject({
       categoryName: "صيانة",
       createdByName: owner.fullName,
-      dayClosed: false,
-      canEdit: true,
-      canCancel: true,
+      canCorrect: true,
     });
     expect(list.items.find((e) => e.id === gone.id)).toMatchObject({
-      canEdit: false,
-      canCancel: false,
+      canCorrect: false,
     });
-    // A closed day is told by the closings, whatever the method.
-    const all = await cash().listExpenses({ branchId: null, pageSize: 200 });
-    const closings = (
-      await h.probe.rows<CashDayClosing>("cashDayClosings")
-    ).filter((c) => c.reopenedAt === null);
-    for (const e of all.items)
-      expect(e.dayClosed).toBe(
-        closings.some((c) => c.cashboxId === e.cashboxId && c.date >= e.date),
-      );
-    expect(all.items.some((e) => e.dayClosed)).toBe(true);
     // Someone else's expense is not the clerk's to change.
     await h.as("financeAffairs");
     expect(
       (await cash().listExpenses(day)).items.find((e) => e.id === kept.id),
-    ).toMatchObject({ canEdit: false, canCancel: false });
+    ).toMatchObject({ canCorrect: false });
   });
 });

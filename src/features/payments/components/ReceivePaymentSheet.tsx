@@ -239,8 +239,8 @@ function PaymentFormPanel({
   if (!option || !box)
     return (
       <SheetPanel open onOpenChange={onOpenChange} title={title} size="lg">
-        <Notice tone="warning" title="لا صندوق لاستلام الدفعات في هذا الفرع">
-          اطلب من مالك المدرسة إضافة صندوق للفرع، ثم أعد المحاولة.
+        <Notice tone="warning" title="لا يستلم هذا الفرع دفعات بعد">
+          اطلب من مالك المدرسة مراجعة إعدادات الفرع، ثم أعد المحاولة.
         </Notice>
       </SheetPanel>
     );
@@ -330,7 +330,7 @@ function PaymentFormPanel({
           />
           <DateField today={draft.today} canBackdate={draft.canBackdate} />
           {option.cashboxes.length > 1 && (
-            <Field label="الصندوق">
+            <Field label="مكان الاستلام">
               {(a11y) => (
                 <Select value={box.id} onValueChange={setCashboxId}>
                   <SelectTrigger {...a11y} className="w-full">

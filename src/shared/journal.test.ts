@@ -103,10 +103,6 @@ describe("accountingFigures", () => {
       today: "2026-12-20",
       currencies,
       facts,
-      handedOver: [
-        { currency: "SAR", amountMinor: 300 },
-        { currency: "USD", amountMinor: 9 },
-      ],
     });
   const rent = { id: "c1", name: "إيجار" };
 
@@ -126,7 +122,8 @@ describe("accountingFigures", () => {
       collectedMinor: 800,
       spentMinor: 500,
       netMinor: 300,
-      handedOverMinor: 300,
+      // All the cash up to today, the month before included.
+      cashMinor: 7300,
       expenses: [{ name: "إيجار", amountMinor: 500, percent: 100 }],
     });
     expect(f?.monthly).toHaveLength(12);

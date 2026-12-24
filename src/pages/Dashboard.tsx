@@ -10,7 +10,6 @@ import RecentActivity from "../components/RecentActivity";
 import { QuickActionsBar } from "@/app/QuickActionsBar";
 import { SetupChecklistCard } from "@/features/setup/components/SetupChecklistCard";
 import { FamilySearch } from "@/features/families/components/FamilySearch";
-import { DayCard } from "@/features/cash/components/DayCard";
 import { OwnerHome } from "@/features/reports/components/OwnerHome";
 import { useAppContext } from "@/stores/appContext";
 import { usePermission } from "@/auth/usePermission";
@@ -64,14 +63,9 @@ const Dashboard = () => {
   const canSections = usePermission("view", "academic");
   const canFees = usePermission("view", "fees");
   const feesOn = useModule("fees");
-  // Who reads reports sees the management home (collected, arrears, each
-  // branch's cash, oversight); the rest see the day card (DEC-031).
+  // Who reads reports sees the management home (collected, arrears, and the
+  // cancellations for those who oversee them, DEC-031).
   const management = usePermission("view", "reports") && feesOn;
-  // The collector who also reads reports keeps the day card first: the
-  // management home is for the oversight holders (DEC-032).
-  const oversight = usePermission("view", "oversight");
-  const closer = usePermission("close", "cashboxes");
-  const dayCard = !management || (!oversight && closer);
   const { isVisible } = useCurrencyVisibility();
 
   const statsOf = (d: DashboardSummary): StatDef[] => [
@@ -118,7 +112,6 @@ const Dashboard = () => {
       <SetupChecklistCard />
       {hasYear && feesOn && canFees && <FamilySearch />}
       <QuickActionsBar />
-      {dayCard && <DayCard />}
       {management && <OwnerHome />}
       {hasYear && (
         <QueryState query={dashboard}>

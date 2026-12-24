@@ -161,9 +161,7 @@ export const SPECS: readonly Spec[] = [
   { mock: "expenses", table: "expenses" },
   { mock: "canteenRevenues", table: "canteen_revenues" },
   { mock: "canteenPurchases", table: "canteen_purchases" },
-  // The closings after the movements: no cash is written on a closed day.
   { mock: "cashMovements", table: "cash_movements" },
-  { mock: "cashDayClosings", table: "cash_day_closings" },
 ];
 
 /** MockDb keys with no server table yet, by the task that adds them. */

@@ -6,7 +6,7 @@
  * receipt itself, whose state is read again under its lock. The rules and
  * messages are the mock's `mocks/ops/payments.ts`.
  */
-import { isCashDayLocked } from "@/shared/cashDay";
+import { dayPassed } from "@/shared/expenses";
 import { conflict, notFound, validation } from "@/shared/errors";
 import { planCancellation, planRefund, refundMethodOf, type AllocationReversal } from "@/shared/finance";
 import { formatMoney, money } from "@/shared/money";
@@ -22,9 +22,9 @@ import { settleFamily } from "../fees/settle";
 import { runIdempotent } from "../idempotency";
 import { ts, type Ctx } from "../setup/common";
 import { todayFor } from "../students/common";
-import { allocationOf, amountOfLines, lastClosingOf, lineOf, onRow, paymentOf, withToken } from "./common";
+import { allocationOf, amountOfLines, lineOf, onRow, paymentOf, withToken } from "./common";
 import { openChargesOf } from "./family";
-import { assertCashDateOpen, auditOf, lockedFamily } from "./receive";
+import { auditOf, lockedFamily } from "./receive";
 import type { ReceiptKeys } from "./token";
 
 /** `POST /payments/:id/cancel`. */
@@ -38,10 +38,8 @@ export async function cancelPayment(ctx: Ctx, keys: ReceiptKeys, key: string, id
     { userId: ctx.actor.userId, key, route: "POST /payments/:id/cancel", body: { id, reason }, now: ctx.now },
     async (tx) => {
       const { payment, lines, today } = await lockReceipt(tx, ctx, found, id);
-      // Read under the cashbox's lock: closing the day takes that row for itself.
-      const closings = await lastClosingOf(tx, payment.cashboxId);
-      const afterClosing = payment.status === "approved" && isCashDayLocked(payment.receivedOn, closings);
-      if (afterClosing) requirePermission(ctx.actor, "cancel_closed", "payments", { branchId: payment.branchId });
+      const late = payment.status === "approved" && dayPassed(payment.receivedOn, today);
+      if (late) requirePermission(ctx.actor, "cancel_closed", "payments", { branchId: payment.branchId });
       if (payment.status === "cancelled") throw conflict("الإيصال ملغى من قبل");
       if (payment.status === "refunded") throw conflict("لا يُلغى إيصال مسترد");
       if ((await refundedOf(tx, id)) > 0) throw conflict("لا يُلغى إيصال سُجّل عليه استرداد");
@@ -55,7 +53,7 @@ export async function cancelPayment(ctx: Ctx, keys: ReceiptKeys, key: string, id
       const cancelled = paymentOf(row);
       await writeAudit(tx, {
         actorId: ctx.actor.userId,
-        action: afterClosing ? "payment.cancel_after_closing" : "payment.cancel",
+        action: late ? "payment.cancel_after_closing" : "payment.cancel",
         entityType: "payment",
         entityId: id,
         branchId: payment.branchId,
@@ -92,7 +90,6 @@ export async function refundPayment(ctx: Ctx, key: string, id: Id, raw: unknown)
         throw validation(`المبلغ أكبر مما بقي من الإيصال (${formatMoney(money(held, payment.currency))})`);
 
       const method = refundMethodOf(lines.map((l) => l.method));
-      if (method === "cash") await assertCashDateOpen(tx, payment.cashboxId, today, today);
       const family = await lockedFamily(tx, payment.familyAccountId);
       const reversals = planRefund({
         amountMinor,
@@ -207,7 +204,6 @@ async function reverseEverything(tx: Tx, ctx: Ctx, payment: Payment, today: IsoD
   const movements = await tx.selectFrom("cashMovements").selectAll()
     .where("sourceType", "=", "payment").where("sourceId", "=", payment.id).where("kind", "=", "payment")
     .orderBy("createdAt").orderBy("id").execute();
-  if (movements.some((m) => m.method === "cash")) await assertCashDateOpen(tx, payment.cashboxId, today, today);
   if (movements.length > 0)
     await tx.insertInto("cashMovements").values(movements.map((m) => ({
       cashboxId: m.cashboxId,

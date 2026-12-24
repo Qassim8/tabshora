@@ -2,7 +2,7 @@
  * The preview school (DEC-032): the data the shared link opens on. One
  * school with ONE branch («الرئيسي»), Sudanese families of different sizes,
  * the discounts a school like this gives (siblings, staff children, a
- * scholarship), payments by every route, two closed cash days and a few
+ * scholarship), payments by every route, the canteen and a few
  * expenses. Built from "today" instead of a fixed date, so a link opened in
  * any month still shows this month's dues and last week's cash.
  *
@@ -41,11 +41,10 @@ import {
 } from "@/shared/finance";
 import { defaultEnabledModules } from "@/shared/modules";
 import { deriveFullName } from "@/shared/names";
-import { daysToClose } from "@/shared/cashDay";
 import { createRng } from "./rng";
 import { addDays, demoCurrencies, emptyTables, seedRoles } from "./seed";
 import type { MockDb, OpContext } from "./types";
-import { canteenWeekOf } from "@/shared/canteen";
+import { canteenWeekOf, isCanteenDay } from "@/shared/canteen";
 import { createCanteenPurchase, createCanteenRevenue } from "./ops/canteen";
 import { monthDue } from "@/shared/monthCollection";
 import { writeAudit } from "./ops/audit";
@@ -56,11 +55,7 @@ import {
 } from "./ops/family";
 import { cancelPayment, createPayment } from "./ops/payments";
 import {
-  closeCashDay,
-  closingsOf,
   createExpense,
-  movementsOf,
-  summaryOf,
 } from "./ops/cash";
 import { formatStudentNumber } from "./ops/students";
 
@@ -81,8 +76,6 @@ export type DemoScenarios = {
   yearId: Id;
   /** The "today" the data was built for. */
   today: IsoDate;
-  /** The two cash days that were closed. */
-  closedDays: [IsoDate, IsoDate];
   /** Family accounts of the stories the preview tells. */
   families: {
     /** Five children, sibling discounts on all but the eldest. */
@@ -1208,7 +1201,7 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
     });
   }
 
-  /* ---------- expenses and the two closed days ---------- */
+  /* ---------- expenses ---------- */
 
   const spend = (
     date: IsoDate,
@@ -1219,7 +1212,7 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
     by: Id = financeAffairs.id,
   ) =>
     createExpense(opCtx(by, date, 12, cashRng.int(0, 59)), {
-      cashboxId: box.id,
+      branchId: branch.id,
       categoryId,
       description,
       amountMinor,
@@ -1227,7 +1220,6 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
       date,
     });
   // Rent and bills by transfer on the 1st of each month since the year began
-  // (only the last school days hold cash, so nothing older needs closing).
   for (let i = 0; ; i += 1) {
     const m = addMonths(`${startYear}-09-01`, i);
     if (m >= windowStart) break;
@@ -1264,8 +1256,8 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
     });
     const firstDay = addDays(canteenWeekOf(today).from, -21);
     for (let d = firstDay; d < today; d = addDays(d, 1)) {
-      if (!isSchoolDay(d)) continue;
-      createCanteenRevenue(ctx(financeAffairs.id, d, 13), {
+      if (!isCanteenDay(d)) continue;
+      createCanteenRevenue(ctx(accountant.id, d, 13), {
         branchId: branch.id,
         date: d,
         paperMinor: minor(rng.int(18, 42) * 10),
@@ -1273,7 +1265,7 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
       });
       const weekday = new Date(`${d}T00:00:00Z`).getUTCDay();
       if (weekday === 0 || weekday === 3)
-        createCanteenPurchase(ctx(financeAffairs.id, d, 9), {
+        createCanteenPurchase(ctx(accountant.id, d, 9), {
           branchId: branch.id,
           date: d,
           amountMinor: minor(rng.int(30, 60) * 10),
@@ -1310,27 +1302,6 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
     }
   }
 
-  // Close the first two cash days in order; the last one stays open.
-  const FLOAT = minor(2000);
-  const closer = financeAffairs.id;
-  const closable = daysToClose(
-    day2,
-    movementsOf(db, box.id),
-    closingsOf(db, box.id),
-  );
-  for (const d of closable) {
-    const expected = summaryOf(db, box, d).expectedMinor;
-    const diff = d === day2 ? -minor(20) : 0;
-    const counted = Math.max(0, expected + diff);
-    closeCashDay(opCtx(closer, d, 18), {
-      cashboxId: box.id,
-      date: d,
-      countedMinor: counted,
-      handedOverMinor: Math.max(0, counted - FLOAT),
-      notes: diff !== 0 ? "عجز 20 — فكّة لم تُسجَّل" : null,
-    });
-  }
-
   return {
     db,
     users: {
@@ -1344,7 +1315,6 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
       branchId: branch.id,
       yearId: year.id,
       today,
-      closedDays: [day1, day2],
       families: {
         big: accountOf(tagged("big")).id,
         siblingEligible: accountOf(eligibleFamily).id,

@@ -65,7 +65,6 @@ export function translateDbError(e: unknown): AppError | null {
 
 const TRIGGER_MESSAGES: Record<string, string> = {
   "tabshora:immutable": "هذا السجل لا يُعدَّل ولا يُحذف",
-  "tabshora:cash_day_closed": "يوم الصندوق مقفل؛ لا يُسجَّل نقد بتاريخه",
   "tabshora:bankak_reference": "رقم عملية بنكك لا يطابق الإيصال؛ أعد المحاولة",
 };
 

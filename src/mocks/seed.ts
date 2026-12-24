@@ -42,14 +42,8 @@ import type { MockDb, OpContext } from "./types";
 import { cancelPayment, createPayment } from "./ops/payments";
 import {
   cancelExpense,
-  closeCashDay,
-  closingsOf,
   createExpense,
-  movementsOf,
-  reopenCashDay,
-  summaryOf,
 } from "./ops/cash";
-import { daysToClose } from "@/shared/cashDay";
 import { DEFAULT_EXPENSE_CATEGORIES } from "@/shared/schemas";
 import { defaultEnabledModules } from "@/shared/modules";
 import {
@@ -216,7 +210,6 @@ export const emptyTables = (): Omit<MockDb, "school" | "currencies"> => ({
   expenses: [],
   canteenRevenues: [],
   canteenPurchases: [],
-  cashDayClosings: [],
   attendanceSessions: [],
   attendanceRecords: [],
   transportRoutes: [],
@@ -1869,7 +1862,7 @@ export function buildSeed(): Seed {
     method: "cash",
   });
 
-  /* ---------- expenses & cash day closings (DEC-030) ---------- */
+  /* ---------- expenses (DEC-030) ---------- */
 
   // Their own generator: amounts and picks here never shift the rest.
   const cashRng = createRng(SEED + 2);
@@ -1905,7 +1898,6 @@ export function buildSeed(): Seed {
   const firstCashDay: IsoDate = "2026-11-01";
   const lastSeedDay = addDays(SEED_TODAY, -1);
   for (const b of BRANCHES) {
-    const cashboxId = must(cashboxOf.get(b.id), "cashbox");
     const by = cashierOf(b);
     const spend = (
       date: IsoDate,
@@ -1915,7 +1907,7 @@ export function buildSeed(): Seed {
       method: "cash" | "bank_transfer" = "cash",
     ) =>
       createExpense(opCtx(by, date, 12, cashRng.int(0, 59)), {
-        cashboxId,
+        branchId: b.id,
         categoryId,
         description,
         amountMinor,
@@ -1946,7 +1938,7 @@ export function buildSeed(): Seed {
         cashRng.chance(0.15) ? "bank_transfer" : "cash",
       );
     }
-    // The last seeded day always has one, so «صندوق اليوم» looks alive.
+    // The last seeded day always has one.
     spend(
       lastSeedDay,
       cat("مواد تموينية"),
@@ -1955,10 +1947,9 @@ export function buildSeed(): Seed {
     );
   }
   {
-    // Recorded twice by mistake, cancelled the same day before closing.
-    const box = must(cashboxOf.get(RYD.id), "cashbox");
+    // Recorded twice by mistake, cancelled the same day.
     const twice = createExpense(opCtx(accountant.id, "2026-11-18", 11), {
-      cashboxId: box,
+      branchId: RYD.id,
       categoryId: cat("قرطاسية"),
       description: "أوراق طباعة وأحبار",
       amountMinor: minor(240),
@@ -1968,49 +1959,6 @@ export function buildSeed(): Seed {
     cancelExpense(opCtx(accountant.id, "2026-11-18", 14), twice.id, {
       reason: "سُجّل مرتين",
     });
-  }
-
-  // Every day with cash is closed in order up to two days before
-  // SEED_TODAY; the last seeded day stays open (the home alert shows it).
-  // Thursdays hand the drawer over, keeping a float; a few days are off.
-  const FLOAT = minor(3000);
-  const off = new Map<IsoDate, [number, string]>([
-    ["2026-11-11", [-minor(50), "عجز 50 — ورقة لم تُسجَّل، قيد المتابعة"]],
-    ["2026-11-24", [minor(20), "زيادة 20 — باقي لم يأخذه ولي أمر"]],
-  ]);
-  const closeUpTo = addDays(SEED_TODAY, -2);
-  for (const b of BRANCHES) {
-    const box = must(
-      db.cashboxes.find((c) => c.branchId === b.id),
-      "box",
-    );
-    const closer = b === RYD ? financeAffairs.id : cashierOf(b);
-    for (const d of daysToClose(
-      closeUpTo,
-      movementsOf(db, box.id),
-      closingsOf(db, box.id),
-    )) {
-      const expected = summaryOf(db, box, d).expectedMinor;
-      const [diff, note] = (b === RYD && off.get(d)) || [0, null];
-      const counted = Math.max(0, expected + diff);
-      const thursday = new Date(`${d}T00:00:00Z`).getUTCDay() === 4;
-      const close = (countedMinor: number, notes: string | null) =>
-        closeCashDay(opCtx(closer, d, 18), {
-          cashboxId: box.id,
-          date: d,
-          countedMinor,
-          handedOverMinor: thursday ? Math.max(0, countedMinor - FLOAT) : 0,
-          notes: notes ?? (countedMinor !== expected ? "فرق في العد" : null),
-        });
-      if (b === RYD && d === "2026-11-26") {
-        // Closed with a typo, reopened by the accountant, closed again.
-        const wrong = close(counted + minor(1000), "زيادة 1000");
-        reopenCashDay(opCtx(accountant.id, d, 19), wrong.id, {
-          reason: "خطأ في كتابة المبلغ المعدود",
-        });
-      }
-      close(counted, note);
-    }
   }
 
   /* ---------- attendance: last three school weeks ---------- */

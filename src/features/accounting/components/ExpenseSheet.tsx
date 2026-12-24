@@ -35,16 +35,16 @@ import {
 /**
  * «إضافة مصروف»: three fields in sight (category, amount, description);
  * the method (cash by default) and the date (today) wait under «تفاصيل
- * أكثر» (DEC-028). The same sheet edits an expense while its day is open.
+ * أكثر» (DEC-028). The same sheet edits one.
  */
 export function ExpenseSheet({
-  cashboxId,
+  branchId,
   currency,
   today,
   expense,
   onOpenChange,
 }: {
-  cashboxId: string;
+  branchId: string;
   currency: string;
   today: IsoDate;
   /** Given: edit it. */
@@ -71,13 +71,13 @@ export function ExpenseSheet({
       title={expense ? "تعديل المصروف" : "إضافة مصروف"}
       description={
         expense
-          ? "يُعدَّل المصروف ما دام يومه غير مقفل."
-          : "ما دُفع من الصندوق: يُخصم من نقد اليوم."
+          ? "صحّح ما كُتب خطأً، ويبقى أثر التعديل في سجل العمليات."
+          : "ما صرفته المدرسة، نقداً أو بتحويل."
       }
       form={form}
       submitLabel={expense ? "حفظ التعديل" : "حفظ المصروف"}
       onSubmit={async (v) => {
-        const input = toExpenseInput(v, cashboxId);
+        const input = toExpenseInput(v, branchId);
         if (expense) {
           await update.mutateAsync({ id: expense.id, input, key });
           toast.success("عُدّل المصروف");
@@ -143,7 +143,6 @@ export function ExpenseSheet({
           control={form.control}
           name="method"
           label="طريقة الدفع"
-          hint="التحويل لا يُخصم من نقد الصندوق."
           render={({ field, a11y }) => (
             <div
               role="radiogroup"
@@ -178,7 +177,7 @@ export function ExpenseSheet({
           control={form.control}
           name="date"
           label="التاريخ"
-          hint="يوم سابق مقبول ما لم يُقفل."
+          hint="اليوم، أو يوم سابق إن نسيت تسجيله."
           render={({ field, a11y }) => (
             <DateInput
               {...a11y}

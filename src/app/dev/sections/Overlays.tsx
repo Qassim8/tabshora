@@ -149,7 +149,7 @@ export function Overlays() {
             open={reasonOpen}
             onOpenChange={setReasonOpen}
             title="إلغاء السند رقم 1042؟"
-            description="يُسجَّل قيد عكسي في الصندوق وتُلغى توزيعات السند على الأقساط. السند يبقى في السجل بحالة ملغى."
+            description="يُسجَّل قيد عكسي وتُلغى توزيعات السند على الأقساط. السند يبقى في السجل بحالة ملغى."
             confirmLabel="إلغاء السند"
             cancelLabel="تراجع"
             tone="destructive"
@@ -163,11 +163,11 @@ export function Overlays() {
           <ConfirmDialog
             open={failOpen}
             onOpenChange={setFailOpen}
-            title="إقفال صندوق اليوم؟"
-            confirmLabel="إقفال"
+            title="أرشفة العام الدراسي؟"
+            confirmLabel="أرشفة"
             onConfirm={async () => {
               await wait(700);
-              toast.error("تعذّر إقفال الصندوق", {
+              toast.error("تعذّرت الأرشفة", {
                 description: "توجد سندات مسودة لم تُعتمد بعد.",
               });
               throw new Error("rejected");

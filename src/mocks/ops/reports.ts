@@ -37,7 +37,7 @@ import {
   type OversightKind,
   type ReportPeriod,
 } from "@/shared/reports";
-import { effectiveTimezone, formatDateAr, today as todayIn } from "@/shared/dates";
+import { effectiveTimezone, today as todayIn } from "@/shared/dates";
 import { adjustmentKindLabels } from "@/shared/labels";
 import type { MockDb } from "../types";
 import { categoryOfExpense } from "./cash";
@@ -294,7 +294,7 @@ function eventOf(
   db: MockDb,
   log: MockDb["auditLogs"][number],
   kind: OversightKind,
-  afterClosing: boolean,
+  late: boolean,
 ): OversightEvent {
   const branchName =
     db.branches.find((b) => b.id === log.branchId)?.name ?? "";
@@ -302,7 +302,7 @@ function eventOf(
   const base = {
     id: log.id,
     kind,
-    afterClosing,
+    late,
     at: log.at,
     date: localDate(db, log.branchId, log.at),
     actorId: log.actorId,
@@ -314,8 +314,7 @@ function eventOf(
   const noLink = {
     familyAccountId: null,
     paymentId: null,
-    cashboxId: null,
-    date: null,
+    expenseDate: null,
   };
 
   if (log.entityType === "payment") {
@@ -340,36 +339,13 @@ function eventOf(
       },
     };
   }
-  if (log.entityType === "expense") {
-    const e = db.expenses.find((x) => x.id === log.entityId);
-    return {
-      ...base,
-      title: `مصروف: ${e?.description ?? ""}`,
-      currency: e?.currency ?? null,
-      amountMinor: e?.amountMinor ?? null,
-      link: {
-        ...noLink,
-        cashboxId: e?.cashboxId ?? null,
-        date: e?.date ?? null,
-      },
-    };
-  }
-  // A cash day: its closing, reopened or with a difference.
-  const closing = db.cashDayClosings.find((c) => c.id === log.entityId);
-  const diff =
-    kind === "cash_shortage" || kind === "cash_surplus"
-      ? Math.abs(closing?.differenceMinor ?? 0)
-      : null;
+  const e = db.expenses.find((x) => x.id === log.entityId);
   return {
     ...base,
-    title: `يوم ${closing ? formatDateAr(closing.date) : ""}`,
-    currency: closing?.currency ?? null,
-    amountMinor: diff,
-    link: {
-      ...noLink,
-      cashboxId: closing?.cashboxId ?? null,
-      date: closing?.date ?? null,
-    },
+    title: `مصروف: ${e?.description ?? ""}`,
+    currency: e?.currency ?? null,
+    amountMinor: e?.amountMinor ?? null,
+    link: { ...noLink, expenseDate: e?.date ?? null },
   };
 }
 
@@ -393,7 +369,7 @@ export function oversightEvents(
     if (input.userId !== null && log.actorId !== input.userId) continue;
     if (input.period && !inPeriod(localDate(db, log.branchId, log.at), input.period))
       continue;
-    out.push(eventOf(db, log, facts.kind, facts.afterClosing));
+    out.push(eventOf(db, log, facts.kind, facts.late));
   }
   out.sort((a, b) => b.at.localeCompare(a.at));
   return input.limit ? out.slice(0, input.limit) : out;

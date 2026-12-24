@@ -98,20 +98,6 @@ const addExpense = async (page: Page, amount: string, what: string) => {
   await sheet.waitFor({ state: "detached" });
   await settled(page);
 };
-type Closing = { id: string; date: string; expectedMinor: number; countedMinor: number; differenceMinor: number };
-/** Closes the day on the screen: counts nothing in the drawer, and says why it differs. */
-const closeShownDay = async (page: Page) => {
-  await page.locator("main").getByRole("button", { name: /^إقفال (اليوم|يوم)/ }).click();
-  const sheet = page.getByRole("dialog").first();
-  await sheet.getByLabel(/المبلغ المعدود/).fill("0");
-  await sheet.getByLabel(/ملاحظة/).fill("إقفال تجربة");
-  const closing = await write<Closing>(page, /\/cash-closings$/, () => sheet.getByRole("button", { name: "إقفال اليوم" }).click());
-  // Its statement opens by itself.
-  await page.getByRole("dialog").filter({ hasText: "بيان" }).first().waitFor();
-  await page.keyboard.press("Escape");
-  await settled(page);
-  return closing;
-};
 
 const steps: Step[] = [
   {
@@ -261,59 +247,55 @@ const steps: Step[] = [
   {
     name: "expense",
     run: async (page, stack, say) => {
-      await open(page, stack, "/cash");
+      await open(page, stack, "/accounting?tab=expenses");
       const what = `أدوات ${Date.now() % 100_000}`;
+      const row = page.getByRole("row").filter({ hasText: what });
+      const choose = async (name: string) => {
+        await row.getByRole("button").click();
+        await page.getByRole("menuitem", { name }).click();
+      };
       await addExpense(page, "5", what);
-      await page.getByRole("button", { name: `تعديل المصروف: ${what}` }).click();
+      await choose("تعديل");
       const sheet = page.getByRole("dialog").first();
       await sheet.getByLabel(/المبلغ/).fill("7");
       await write(page, /\/expenses\/[^/]+$/, () => sheet.getByRole("button", { name: "حفظ التعديل" }).click());
       await sheet.waitFor({ state: "detached" });
       await settled(page);
-      const lines = await page.locator("main").getByText(what).count();
-      if (lines !== 1) throw new Error(`an edited expense is listed ${lines} times`);
-      await page.getByRole("button", { name: `إلغاء المصروف: ${what}` }).click();
+      if ((await row.count()) !== 1) throw new Error(`an edited expense is listed ${await row.count()} times`);
+      await row.getByText("7.00").waitFor();
+      await choose("إلغاء المصروف");
       const ask = page.getByRole("alertdialog");
       await ask.getByLabel(/سبب الإلغاء/).fill("مصروف تجربة");
       await write(page, /\/expenses\/[^/]+\/cancel$/, () => ask.getByRole("button", { name: "إلغاء المصروف" }).click());
       await ask.waitFor({ state: "detached" });
-      await settled(page);
-      if (await page.getByRole("button", { name: `إلغاء المصروف: ${what}` }).count()) throw new Error("a cancelled expense can still be cancelled");
-      say("an expense is added, edited (one line on the day) and cancelled");
+      await row.getByText("ملغى").waitFor();
+      if (await row.getByRole("button").count()) throw new Error("a cancelled expense can still be changed");
+      say("an expense is added, edited (one line in the list) and cancelled");
     },
   },
   {
-    name: "close-and-reopen-day",
+    name: "no-cashbox",
     run: async (page, stack, say) => {
-      await open(page, stack, "/cash");
-      const main = page.locator("main");
-      // Earlier days with cash come first, the oldest before the rest.
-      const earlier = main.getByRole("button", { name: /^عرض يوم/ });
-      let before = 0;
-      for (; before < 40 && (await earlier.count()); before++) {
-        await earlier.click();
-        await settled(page);
-        await closeShownDay(page);
-        await open(page, stack, "/cash");
-      }
-      await addExpense(page, "2", "ضيافة تجربة");
-      const closing = await closeShownDay(page);
-      if (closing.differenceMinor !== closing.countedMinor - closing.expectedMinor) throw new Error("the difference is wrong");
-      if (await main.getByRole("button", { name: "إضافة مصروف" }).count()) throw new Error("a closed day still takes an expense");
-      await main.getByRole("button", { name: "إعادة فتح اليوم" }).click();
-      const ask = page.getByRole("alertdialog");
-      await ask.getByLabel(/سبب إعادة الفتح/).fill("تصحيح تجربة");
-      await write(page, /\/cash-closings\/[^/]+\/reopen$/, () => ask.getByRole("button", { name: "إعادة الفتح" }).click());
-      await ask.waitFor({ state: "detached" });
-      await main.getByRole("button", { name: "إضافة مصروف" }).waitFor();
-      say(`${before} earlier days closed, then ${closing.date}; it is reopened and takes expenses again`);
+      await open(page, stack, "/");
+      const menu = page.getByRole("navigation", { name: "القائمة الرئيسية" });
+      await menu.getByRole("link").first().waitFor();
+      const links = (await menu.getByRole("link").allInnerTexts()).map((t) => t.trim());
+      if (links.some((t) => t.includes("الصندوق"))) throw new Error("the menu still has the cashbox");
+      say(`the menu: ${links.join("، ")}`);
+      await open(page, stack, "/accounting");
+      await page.getByRole("heading", { name: "أين المال الآن" }).waitFor();
+      await open(page, stack, "/accounting?tab=journal");
+      await page.getByRole("table", { name: "القيود اليومية" }).waitFor();
     },
   },
   {
     name: "canteen",
     run: async (page, stack, say) => {
       await open(page, stack, "/canteen");
-      await page.getByRole("button", { name: /^(إدخال|تعديل) إيراد اليوم$/ }).click();
+      // Nothing is recorded on a Friday: then the Thursday before it.
+      const today = page.getByRole("button", { name: /^(إدخال|تعديل) إيراد اليوم$/ });
+      const thursday = page.getByRole("button", { name: /^(إدخال|تعديل) إيراد الخميس/ });
+      await ((await today.count()) ? today : thursday).first().click();
       const sheet = page.getByRole("dialog").first();
       await sheet.getByLabel(/^الورق/).fill("350");
       await sheet.getByLabel(/^الحديد/).fill("42.5");
@@ -322,7 +304,6 @@ const steps: Step[] = [
       );
       if (revenue.paperMinor !== 35_000 || revenue.coinsMinor !== 4_250) throw new Error(`saved ${revenue.paperMinor} and ${revenue.coinsMinor}`);
       await sheet.waitFor({ state: "detached" });
-      await page.getByRole("button", { name: "تعديل إيراد اليوم" }).waitFor();
 
       const what = `عصائر ${Date.now() % 100_000}`;
       const figures = page.getByRole("region", { name: "أرقام الأسبوع" });
@@ -349,6 +330,28 @@ const steps: Step[] = [
       await page.getByRole("heading", { name: "المقصف", exact: true }).waitFor();
       await page.locator("main").getByText("صافي المقصف").waitFor();
       say("a day's paper and coins are saved, an invoice is added and cancelled, the overview shows the canteen");
+    },
+  },
+  {
+    name: "canteen-report",
+    run: async (page, stack, say) => {
+      const figures = page.getByRole("region", { name: "أرقام الفترة" });
+      const seen: string[] = [];
+      for (const kind of ["day", "week", "month", "quarter", "year"]) {
+        await open(page, stack, `/canteen?tab=report&p=${kind}`);
+        const text = (await figures.first().innerText()).replace(/\s+/g, " ");
+        for (const label of ["الورق", "الحديد", "إجمالي الإيراد", "المشتريات", "صافي الربح"])
+          if (!text.includes(label)) throw new Error(`${kind}: no ${label} in ${text}`);
+        // The day the step «canteen» recorded is a line of its week.
+        if (kind === "week") await page.locator("main table tbody").first().getByText("392.50").first().waitFor();
+        seen.push(kind);
+      }
+      await page.locator("main table tbody a").first().click();
+      await page.waitForURL(/p=month/);
+      await settled(page);
+      await page.getByRole("button", { name: "تصدير وطباعة" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Excel" }).waitFor();
+      say(`${seen.join(", ")}: paper, coins, revenue, purchases and profit; a month opens from the year`);
     },
   },
   {
@@ -443,7 +446,6 @@ const steps: Step[] = [
     [
       ["month-collection", "/month-collection", true],
       ["receipts", "/payments", true],
-      ["cash", "/cash", true],
       ["reports", "/reports", false],
       ["school", "/settings/school", true],
     ] as const

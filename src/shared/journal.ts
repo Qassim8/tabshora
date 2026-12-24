@@ -1,7 +1,7 @@
 /**
  * Pure rules of «المحاسبة» (DEC-048), used by the mock and the server. An
  * entry is a ledger row said in debit and credit: money coming in debits
- * where it went (the drawer, the bank) and credits what it was for; money
+ * where it went (cash, the bank) and credits what it was for; money
  * going out is the other way round. Nothing is stored twice.
  */
 import {
@@ -12,7 +12,7 @@ import {
   spentSign,
   type ReportPeriod,
 } from "./reports";
-import type { CategoryRef } from "./cashDay";
+import type { CategoryRef } from "./expenses";
 import type {
   AccountingFigures,
   CashMovement,
@@ -51,7 +51,7 @@ export const journalNumber = (id: Id, date: IsoDate): string =>
 
 /** Where money of this method sits; a payroll deduction is in neither place. */
 export function moneyAccount(method: PaymentMethod): JournalAccount {
-  if (method === "cash") return { kind: "cash", name: "الصندوق" };
+  if (method === "cash") return { kind: "cash", name: "النقد" };
   if (method === "payroll_deduction")
     return { kind: "payroll", name: "خصم من الرواتب" };
   return { kind: "bank", name: "البنك والتحويلات" };
@@ -83,7 +83,7 @@ export function journalEntry(
     fee_refund: payer ? `استرداد إلى ${payer}` : "استرداد رسوم",
     expense: expense?.description ?? "مصروف",
     expense_cancellation: `إلغاء مصروف: ${expense?.description ?? ""}`,
-    other: "مبلغ في الصندوق",
+    other: "مبلغ آخر",
   };
   const incoming = m.direction === "in";
   return {
@@ -131,9 +131,8 @@ export function accountingFigures(input: {
   today: IsoDate;
   /** The branches' currencies: shown even when nothing happened. */
   currencies: readonly CurrencyCode[];
-  /** Everything up to today, not the period alone (the bank is cumulative). */
+  /** Everything up to today, not the period alone (cash and the bank are cumulative). */
   facts: readonly LedgerFact[];
-  handedOver: readonly { currency: CurrencyCode; amountMinor: number }[];
 }): AccountingFigures[] {
   const { period, today, facts } = input;
   const months = monthsEndingAt(asOfOf({ kind: "custom", ...period }, today));
@@ -151,7 +150,7 @@ export function accountingFigures(input: {
     );
     let collectedMinor = 0;
     let spentMinor = 0;
-    let bankMinor = 0;
+    const held = { cash: 0, bank: 0 };
     for (const f of own) {
       const collected = collectedSign(f.kind) * f.amountMinor;
       const spent = spentSign(f.kind) * f.amountMinor;
@@ -164,8 +163,9 @@ export function accountingFigures(input: {
         month.collectedMinor += collected;
         month.spentMinor += spent;
       }
-      if (f.occurredOn <= today && moneyAccount(f.method).kind === "bank")
-        bankMinor += f.direction === "in" ? f.amountMinor : -f.amountMinor;
+      const { kind } = moneyAccount(f.method);
+      if (f.occurredOn <= today && (kind === "cash" || kind === "bank"))
+        held[kind] += f.direction === "in" ? f.amountMinor : -f.amountMinor;
     }
     const names = new Map(
       own.flatMap((f) => (f.category ? [[f.category.id, f.category]] : [])),
@@ -180,10 +180,8 @@ export function accountingFigures(input: {
       collectedMinor,
       spentMinor,
       netMinor: collectedMinor - spentMinor,
-      bankMinor,
-      handedOverMinor: input.handedOver
-        .filter((h) => h.currency === currency)
-        .reduce((s, h) => s + h.amountMinor, 0),
+      cashMinor: held.cash,
+      bankMinor: held.bank,
       monthly: [...monthly.values()],
       expenses: breakdown?.slices ?? [],
     };

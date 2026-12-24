@@ -263,8 +263,7 @@ export const permissionActionLabels: Record<PermissionAction, string> = {
   export: "تصدير",
   backdate: "تاريخ سابق",
   refund: "استرداد",
-  close: "إقفال اليوم",
-  cancel_closed: "إلغاء بعد الإقفال",
+  cancel_closed: "إلغاء إيصال من يوم سابق",
 };
 
 export const scopeTypeLabels: Record<ScopeType, string> = {
@@ -367,7 +366,7 @@ export const auditActionLabels: Record<string, string> = {
   "payment.create": "أنشأ إيصالاً",
   "payment.approve": "اعتمد إيصالاً",
   "payment.cancel": "ألغى إيصالاً",
-  "payment.cancel_after_closing": "ألغى إيصالاً من يوم مقفل",
+  "payment.cancel_after_closing": "ألغى إيصالاً من يوم سابق",
   "user.create": "أضاف مستخدماً",
   "user.update": "عدّل بيانات مستخدم أو دوره",
   "user.disable": "عطّل حساب مستخدم",
@@ -380,7 +379,7 @@ export const auditActionLabels: Record<string, string> = {
   "expense.create": "سجّل مصروفاً",
   "expense.update": "عدّل مصروفاً",
   "expense.cancel": "ألغى مصروفاً",
-  "expense.cancel_after_closing": "ألغى مصروفاً من يوم مقفل",
+  "expense.cancel_after_closing": "ألغى مصروفاً من يوم سابق",
   "expense_category.create": "أضاف تصنيف مصروفات",
   "expense_category.enable": "فعّل تصنيف مصروفات",
   "expense_category.disable": "عطّل تصنيف مصروفات",

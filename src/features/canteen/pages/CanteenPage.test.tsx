@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -28,14 +28,23 @@ const take = (date: string, paperMinor = 10000, coinsMinor = 550) =>
     newKey(),
   );
 
+/** Only the date is fixed; the timers run. */
+const itIs = (date: string) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${date}T09:00:00Z`));
+};
+
 beforeEach(async () => {
+  itIs("2026-12-24"); // a Thursday
   seed = resetDb("all");
   setActorProvider(() => useAppContext.getState().currentUserId);
   act(seed.users.accountant);
-  // The page follows the real clock.
   ({ today } = await services.canteen.week({
     branchId: seed.scenarios.branches.riyadh,
   }));
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const show = (query = "") =>
@@ -131,7 +140,7 @@ describe("CanteenPage", () => {
       name: /^إدخال إيراد (?!اليوم)/,
     });
     // Every day of a past week may still be entered.
-    await waitFor(() => expect(missed).toHaveLength(7));
+    await waitFor(() => expect(missed).toHaveLength(6));
     await user.click(missed[2]!);
     const sheet = await screen.findByRole("dialog");
     await user.type(within(sheet).getByLabelText(/^الحديد/), "15");
@@ -152,17 +161,28 @@ describe("CanteenPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("lets the clerk correct but not cancel", async () => {
-    await take(today);
-    act(seed.users.financeAffairs);
+  it("on a Friday shows the week just ended, with no entry for today and no next week", async () => {
+    const user = userEvent.setup();
+    itIs("2026-12-25");
     show();
-    const of = `إيراد ${formatDateAr(today)}`;
+    expect(await screen.findByText(/^هذا الأسبوع/)).toHaveTextContent(
+      `${formatDateAr("2026-12-19")} – ${formatDateAr("2026-12-24")}`,
+    );
     expect(
-      await screen.findByRole("button", { name: `تعديل ${of}` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: `إلغاء ${of}` }),
+      screen.queryByRole("button", { name: /إيراد اليوم$/ }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "الأسبوع التالي" }),
+    ).toBeDisabled();
+    // An invoice is dated in the week shown.
+    await user.click(await ready("إضافة فاتورة"));
+    const sheet = await screen.findByRole("dialog");
+    await user.type(within(sheet).getByLabelText(/^المبلغ/), "50");
+    await user.type(within(sheet).getByLabelText(/^ماذا اشتريت؟/), "خبز");
+    await user.click(within(sheet).getByRole("button", { name: "حفظ الفاتورة" }));
+    await waitFor(() =>
+      expect(seed.db.canteenPurchases[0]?.date).toBe("2026-12-24"),
+    );
   });
 
   it("shows the branches by name on «كل الفروع», where a row can be corrected but none added", async () => {
@@ -185,9 +205,91 @@ describe("CanteenPage", () => {
   });
 
   it("is refused to who has no share in it", async () => {
-    act(seed.users.teacher);
+    act(seed.users.financeAffairs);
     show(`?week=${addDays(today, -7)}`);
     expect((await screen.findAllByText(/صلاحية/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("the report (DEC-050)", () => {
+  const buy = (date: string, amountMinor: number, description: string) =>
+    services.canteen.createPurchase(
+      {
+        branchId: seed.scenarios.branches.riyadh,
+        date,
+        amountMinor,
+        description,
+      },
+      newKey(),
+    );
+  const period = () => screen.findByRole("region", { name: "أرقام الفترة" });
+
+  it("is a second view of the page, this month at first", async () => {
+    const user = userEvent.setup();
+    await take(today);
+    await buy(today, 3000, "عصائر");
+    show();
+    await user.click(await screen.findByRole("tab", { name: "التقرير" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "تقرير المقصف" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "الشهر" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const cards = await period();
+    for (const [label, amount] of [
+      ["الورق", "100.00"],
+      ["الحديد", "5.50"],
+      ["إجمالي الإيراد", "105.50"],
+      ["المشتريات", "30.00"],
+      ["صافي الربح", "75.50"],
+    ] as const) {
+      expect(within(cards).getByText(label)).toBeInTheDocument();
+      expect(cards).toHaveTextContent(amount);
+    }
+    expect(screen.getByText("عصائر")).toBeInTheDocument();
+  });
+
+  it("reads a year month by month, and opens a month then a day from its row", async () => {
+    const user = userEvent.setup();
+    await take(today);
+    await take(addDays(today, -30), 20000, 0);
+    show("?tab=report&p=year");
+    expect(await screen.findByText("سنة 2026")).toBeInTheDocument();
+    expect(await period()).toHaveTextContent("305.50");
+    // The invoices belong to the days, not to a whole year.
+    expect(
+      screen.queryByRole("heading", { name: "فواتير المشتريات" }),
+    ).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("link", { name: /ديسمبر/ }));
+    expect(screen.getByRole("button", { name: "الشهر" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(
+      await screen.findByRole("link", { name: formatDateAr(today) }),
+    );
+    expect(screen.getByRole("button", { name: "اليوم" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await waitFor(async () => expect(await period()).toHaveTextContent("105.50"));
+  });
+
+  it("moves back a quarter and returns, never past today", async () => {
+    const user = userEvent.setup();
+    show("?tab=report&p=quarter");
+    expect(await screen.findByText("الربع الرابع 2026")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "الفترة التالية" }),
+    ).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "الفترة السابقة" }));
+    expect(await screen.findByText("الربع الثالث 2026")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "العودة إلى الفترة الحالية" }),
+    );
+    expect(await screen.findByText("الربع الرابع 2026")).toBeInTheDocument();
   });
 });

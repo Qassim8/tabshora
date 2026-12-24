@@ -17,7 +17,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { WriteButton } from "@/components/ui/write-button";
 import { DisabledReason } from "@/components/ui/disabled-reason";
-import { CANCEL_CLOSED_NOTE } from "@/shared/cashDay";
+import { CANCEL_PAST_NOTE } from "@/shared/expenses";
 import {
   useCancelPayment,
   useReceipt,
@@ -134,15 +134,15 @@ function ReceiptPanel({
               {view.can.cancel && (
                 <DisabledReason
                   reason={
-                    view.dayClosed && !view.can.cancelClosed
-                      ? CANCEL_CLOSED_NOTE
+                    view.dayPassed && !view.can.cancelPast
+                      ? CANCEL_PAST_NOTE
                       : null
                   }
                 >
                   <WriteButton
                     variant="ghost"
                     className="text-destructive"
-                    disabled={view.dayClosed && !view.can.cancelClosed}
+                    disabled={view.dayPassed && !view.can.cancelPast}
                     onClick={() => {
                       setCancelKey(crypto.randomUUID());
                       setCancelling(true);
@@ -244,7 +244,7 @@ function RefundSheet({
       title={`استرداد من الإيصال رقم ${p.number ?? ""}`}
       description={
         <>
-          يُسجَّل المبلغ خارجاً من الصندوق، ويعود متبقياً على {view.payerName}.
+          يُسجَّل المبلغ مُعاداً بتاريخ اليوم، ويعود متبقياً على {view.payerName}.
           الحد الأقصى: <MoneyText value={money(view.heldMinor, p.currency)} />
         </>
       }

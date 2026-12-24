@@ -40,7 +40,6 @@ export const ALL_ACTIONS: PermissionAction[] = [
   "export",
   "backdate",
   "refund",
-  "close",
   "cancel_closed",
 ];
 
@@ -71,6 +70,7 @@ export const SYSTEM_ROLES: RoleDef[] = [
       ["fees", ["view", "approve"]],
       ["payments", ["view", "approve", "export"]],
       ["expenses", ["view", "approve"]],
+      ["canteen", ["view", "create", "update", "cancel"]],
       ["attendance", ["view", "export"]],
       ["transport", ["view"]],
       ["employees", ["view"]],
@@ -122,8 +122,8 @@ export const SYSTEM_ROLES: RoleDef[] = [
           "refund",
         ],
       ],
-      ["cashboxes", ["view", "create", "update", "close"]],
-      // «cancel» = cancelling after the day closed, or anyone's expense.
+      ["cashboxes", ["view", "create", "update"]],
+      // «cancel» = correcting an earlier day's expense, or anyone's.
       ["expenses", ["view", "create", "update", "cancel"]],
       ["expense_categories", ["view", "create", "update"]],
       ["canteen", ["view", "create", "update", "cancel"]],
@@ -163,14 +163,11 @@ export const SYSTEM_ROLES: RoleDef[] = [
       ["enrollments", ["view", "create", "update"]],
       ["fees", ["view", "create", "update", "cancel"]],
       ["payments", ["view", "create", "approve", "cancel"]],
-      // Records and edits own expenses while the day is open; closes the
-      // day and reopens the last one (DEC-030). No categories, no
-      // cancelling after closing. The financial reports (collected against
-      // due, expenses, net cash) but not the oversight ones (DEC-032).
+      // Records expenses and corrects own ones on their day (DEC-050). No
+      // categories. The financial reports (collected against due, expenses,
+      // net cash) but not the oversight ones (DEC-032).
       ["expenses", ["view", "create", "update"]],
-      ["cashboxes", ["view", "close"]],
-      // Records and corrects the canteen; cancelling is the accountant's (DEC-049).
-      ["canteen", ["view", "create", "update"]],
+      ["cashboxes", ["view"]],
       ["reports", ["view", "export"]],
     ],
   },
