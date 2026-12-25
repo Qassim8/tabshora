@@ -3,10 +3,11 @@
  * which day may be recorded, when a correction needs a reason, the rate, and
  * how the counts are added up.
  */
-import { addDays, formatDateAr } from "./dates";
+import { addDays, formatDateAr, monthRange } from "./dates";
 import type {
   AttendanceCounts,
   AttendanceStatus,
+  FollowUpRow,
   Id,
   IsoDate,
   IsoDateTime,
@@ -161,3 +162,46 @@ export type SectionOrder = {
   sectionName: string;
   branchName: string;
 };
+
+/* ---------- a month of a section (DEC-052) ---------- */
+
+/** The school days of a month that are inside the year. */
+export function attendanceDaysOf(month: string, year: YearDates): IsoDate[] {
+  const { from, to } = monthRange(month);
+  const out: IsoDate[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1))
+    if (isAttendanceDay(d) && d >= year.startDate && d <= year.endDate)
+      out.push(d);
+  return out;
+}
+
+/** The month a calendar opens on: today's, or the nearest one of the year. */
+export const attendanceMonthOf = (today: IsoDate, year: YearDates): string =>
+  (today > year.endDate
+    ? year.endDate
+    : today < year.startDate
+      ? year.startDate
+      : today
+  ).slice(0, 7);
+
+/* ---------- following up absences (DEC-052) ---------- */
+
+/** The first day counted: `windowDays` days up to and including today. */
+export const followUpFrom = (today: IsoDate, windowDays: number): IsoDate =>
+  addDays(today, 1 - windowDays);
+
+/** The guardian was told on the day of the last absence or after it. */
+export const isNotified = (
+  lastAbsence: IsoDate,
+  noticeDay: IsoDate | null,
+): boolean => noticeDay !== null && noticeDay >= lastAbsence;
+
+/** Whoever waits for a word first, then the most away, the latest, the name. */
+export const byFollowUp = (a: FollowUpRow, b: FollowUpRow): number =>
+  Number(a.notified) - Number(b.notified) ||
+  b.counts.absent - a.counts.absent ||
+  b.lastAbsence.localeCompare(a.lastAbsence) ||
+  a.fullName.localeCompare(b.fullName, "ar") ||
+  a.studentId.localeCompare(b.studentId);
+
+export const NO_GUARDIAN = "لا ولي أمر مسجلاً لهذا الطالب؛ أضفه من ملف الطالب";

@@ -1,12 +1,22 @@
-/** Daily attendance (docs/server/02-api.md §7.11, DEC-051). Needs the attendance module. */
+/** Daily attendance (docs/server/02-api.md §7.9.2, DEC-051). Needs the attendance module. */
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { AppError } from "@/shared/errors";
-import { Id, IsoDate } from "@/shared/schemas";
+import { Id, IsoDate, IsoMonth } from "@/shared/schemas";
 import type { Db } from "../db";
 import { requireModule } from "../services/access";
-import { absences, attendanceDay, attendanceSheet, saveSheet } from "../services/attendance";
+import {
+  absences,
+  attendanceDay,
+  attendanceSheet,
+  followUp,
+  recordNotice,
+  saveSheet,
+  sectionRegister,
+  studentAttendance,
+  updatePolicy,
+} from "../services/attendance";
 import { idempotencyKeyOf } from "../services/idempotency";
 import type { Ctx } from "../services/setup/common";
 
@@ -36,6 +46,23 @@ export function registerAttendanceRoutes(app: FastifyInstance, { db, clock }: { 
     { schema: { querystring: z.object({ sectionId: Id, date: IsoDate }) } },
     async (req) => attendanceSheet(ctxOf(req), req.query),
   );
+  api.get(
+    "/api/v1/attendance/student",
+    { schema: { querystring: z.object({ studentId: Id, academicYearId: Id }) } },
+    async (req) => studentAttendance(ctxOf(req), req.query),
+  );
+  api.get(
+    "/api/v1/attendance/register",
+    { schema: { querystring: z.object({ sectionId: Id, month: IsoMonth }) } },
+    async (req) => sectionRegister(ctxOf(req), req.query),
+  );
+  api.get("/api/v1/attendance/follow-up", { config: branchScoped, schema: { querystring: Scope } }, async (req) =>
+    followUp(ctxOf(req), req.query),
+  );
+  api.post("/api/v1/attendance/notices", async (req, reply) =>
+    reply.code(201).send(await recordNotice(ctxOf(req), idempotencyKeyOf(req.headers["idempotency-key"]), req.body)),
+  );
+  api.patch("/api/v1/attendance/policy", async (req) => updatePolicy(ctxOf(req), req.body));
   api.put("/api/v1/attendance/sheet", async (req) =>
     saveSheet(ctxOf(req), idempotencyKeyOf(req.headers["idempotency-key"]), req.body),
   );

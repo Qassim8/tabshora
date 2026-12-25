@@ -528,6 +528,7 @@ export interface SchoolCounters {
 
 export interface SchoolSettings {
   address: string | null;
+  attendancePolicy: Json | null;
   commercialRegister: string | null;
   country: Generated<string>;
   createdAt: Generated<Timestamp>;

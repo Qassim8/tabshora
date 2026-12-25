@@ -48,6 +48,7 @@ import { DEFAULT_EXPENSE_CATEGORIES } from "@/shared/schemas";
 import { defaultEnabledModules } from "@/shared/modules";
 import {
   DEFAULT_FINANCE_POLICY,
+  DEFAULT_ATTENDANCE_POLICY,
   DEFAULT_MESSAGE_TEMPLATES,
 } from "@/shared/schemas";
 import { formatStudentNumber } from "./ops/students";
@@ -290,6 +291,7 @@ export function buildSeed(): Seed {
       financePolicy: structuredClone(DEFAULT_FINANCE_POLICY),
       receiptPaperSize: "a4",
       messageTemplates: structuredClone(DEFAULT_MESSAGE_TEMPLATES),
+      attendancePolicy: structuredClone(DEFAULT_ATTENDANCE_POLICY),
       ...base("2025-06-01"),
     },
     currencies: demoCurrencies(),

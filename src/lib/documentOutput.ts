@@ -8,8 +8,8 @@
 import { imagesToPdf, type PdfImagePage } from "@/lib/pdf";
 import { whatsappUrl } from "@/shared/phone";
 
-/** A4 page, or an 80 mm thermal roll as long as the document. */
-export type DocumentPaper = "a4" | "thermal80";
+/** A4 page (upright or on its side), or an 80 mm thermal roll as long as the document. */
+export type DocumentPaper = "a4" | "a4-landscape" | "thermal80";
 
 const MM_PER_PX = 25.4 / 96;
 
@@ -41,7 +41,18 @@ const toJpeg = (canvas: HTMLCanvasElement, quality: number) =>
   );
 
 /** Sharp enough to read and scan, small enough for WhatsApp. */
-const PIXEL_RATIO: Record<DocumentPaper, number> = { a4: 2, thermal80: 2 };
+const PIXEL_RATIO: Record<DocumentPaper, number> = {
+  a4: 2,
+  "a4-landscape": 2,
+  thermal80: 2,
+};
+/** The page in millimetres; the roll is as long as its document. */
+const PAGE_MM: Record<DocumentPaper, { width: number; height: number | null }> =
+  {
+    a4: { width: 210, height: 297 },
+    "a4-landscape": { width: 297, height: 210 },
+    thermal80: { width: 80, height: null },
+  };
 export const JPEG_QUALITY = 0.85;
 
 /**
@@ -117,13 +128,12 @@ export async function documentPdf(
   let canvas = await toCanvas(node, options);
   // The installed html-to-image has no stabilizationAttempts: draw again.
   if (isWebKit()) canvas = await toCanvas(node, options);
-  const widthMm = paper === "a4" ? 210 : 80;
-  const heightMm =
-    paper === "a4" ? 297 : (widthMm * canvas.height) / canvas.width;
+  const { width: widthMm, height } = PAGE_MM[paper];
+  const heightMm = height ?? (widthMm * canvas.height) / canvas.width;
   const pageDef = { pageWidthMm: widthMm, pageHeightMm: heightMm };
   const pagePx = (canvas.width * heightMm) / widthMm;
   let pages: PdfImagePage[];
-  if (paper === "a4" && canvas.height > pagePx + 1) {
+  if (height !== null && canvas.height > pagePx + 1) {
     const scale = canvas.height / Math.max(1, node.offsetHeight);
     const top = node.getBoundingClientRect().top;
     const bottoms = Array.from(
@@ -159,12 +169,12 @@ export async function documentPdf(
 export function printDocument(root: HTMLElement, paper: DocumentPaper) {
   const receipt = root.firstElementChild;
   const style = document.createElement("style");
-  if (paper === "a4") {
+  if (paper !== "thermal80") {
     // A document that runs over several pages (a long report) asks for
     // page margins; receipts and statements fill their one page themselves.
     const margin =
       (receipt instanceof HTMLElement && receipt.dataset.printMargin) || "0";
-    style.textContent = `@page { size: A4 portrait; margin: ${margin}; }`;
+    style.textContent = `@page { size: A4 ${paper === "a4" ? "portrait" : "landscape"}; margin: ${margin}; }`;
   } else {
     const h =
       receipt instanceof HTMLElement

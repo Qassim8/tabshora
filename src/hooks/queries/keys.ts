@@ -4,7 +4,7 @@
  * caller's scope (user, branch, year) so cached data never leaks between
  * users or contexts.
  */
-import type { Id, IsoDate } from "@/shared/schemas";
+import type { Id, IsoDate, IsoMonth } from "@/shared/schemas";
 import type {
   CanteenReportParams,
   AuditListParams,
@@ -181,6 +181,11 @@ export const queryKeys = {
       ["attendance", "absences", s, p] as const,
     sheet: (s: QueryScope, sectionId: Id, date: IsoDate) =>
       ["attendance", "sheet", s.userId, sectionId, date] as const,
+    student: (s: QueryScope, studentId: Id) =>
+      ["attendance", "student", s, studentId] as const,
+    register: (s: QueryScope, sectionId: Id | null, month: IsoMonth) =>
+      ["attendance", "register", s.userId, sectionId, month] as const,
+    followUp: (s: QueryScope) => ["attendance", "follow-up", s] as const,
   },
   transport: {
     all: ["transport"] as const,

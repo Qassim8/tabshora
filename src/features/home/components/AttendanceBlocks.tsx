@@ -1,10 +1,15 @@
+import { Notice } from "@/components/ui/notice";
 import { PageSection } from "@/components/ui/page-section";
 import { QueryState } from "@/components/ui/query-state";
 import { StatCard } from "@/components/ui/stat-card";
 import { rateText } from "@/features/attendance/lib/rate";
 import { AwayChart } from "@/features/attendance/components/AwayChart";
 import { usePermission } from "@/auth/usePermission";
-import { useAbsences, useAttendanceDay } from "@/hooks/queries";
+import {
+  useAbsenceFollowUp,
+  useAbsences,
+  useAttendanceDay,
+} from "@/hooks/queries";
 import { useToday } from "@/hooks/useToday";
 import { absentOf, totalOf } from "@/shared/attendance";
 import { addDays, weekdayAr } from "@/shared/dates";
@@ -95,6 +100,22 @@ export function WaitingSections() {
         }}
       </QueryState>
     </PageSection>
+  );
+}
+
+/** Shown only while someone waits for a word with the guardian (DEC-052). */
+export function FollowUpNotice() {
+  const list = useAbsenceFollowUp();
+  const waiting = list.data?.rows.filter((r) => !r.notified).length ?? 0;
+  if (waiting === 0) return null;
+  return (
+    <Notice
+      tone="warning"
+      title={`طلاب تكرر غيابهم بلا عذر: ${waiting}`}
+      actions={<More to="/attendance?tab=follow">متابعة الغياب</More>}
+    >
+      لم يُبلَّغ أولياء أمورهم بعد آخر غياب.
+    </Notice>
   );
 }
 

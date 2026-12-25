@@ -94,6 +94,14 @@ export function addDays(date: IsoDate, days: number): IsoDate {
   return d.toISOString().slice(0, 10);
 }
 
+/** The first and the last day of a "YYYY-MM" month. */
+export function monthRange(month: string): { from: IsoDate; to: IsoDate } {
+  const [y = 0, m = 1] = month.split("-").map(Number);
+  // Day 0 of the next month is the last of this one.
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
+}
+
 /** "YYYY-MM-DD HH:mm" in the zone (titles of exported files). */
 export function localDateTime(timezone: Timezone, now: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-GB", {

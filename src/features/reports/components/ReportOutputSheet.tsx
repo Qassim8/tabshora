@@ -6,7 +6,7 @@ import { FittedPaper } from "@/components/ui/fitted-paper";
 import { SheetPanel } from "@/components/ui/sheet";
 import { useDocumentOutput } from "@/hooks/useDocumentOutput";
 import { downloadFile } from "@/lib/documentOutput";
-import { PAPER_WIDTH_PX } from "@/features/payments/lib/paper";
+import { A4_LANDSCAPE_PX, PAPER_WIDTH_PX } from "@/features/payments/lib/paper";
 import { formatDateAr } from "@/shared/dates";
 import type { ReportContext } from "@/shared/schemas";
 import { exportReport } from "../lib/reportExcel";
@@ -26,6 +26,7 @@ export function ReportOutputSheet({
   context,
   tables,
   whatsappText,
+  landscape = false,
   onOpenChange,
 }: {
   title: string;
@@ -34,13 +35,15 @@ export function ReportOutputSheet({
   context: ReportContext;
   tables: readonly ReportTable[];
   whatsappText: string;
+  /** The page on its side, for a table of many columns. */
+  landscape?: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const header = useReportHeader();
   const [exporting, setExporting] = useState(false);
   const fileName = `${fileBase}-${context.branchLabel.replace(/\s+/g, "-")}-${context.from}_${context.to}.pdf`;
   const doc = header && (
-    <ReportDocument header={header} title={title} context={context} tables={tables} />
+    <ReportDocument header={header} title={title} context={context} tables={tables} landscape={landscape} />
   );
   const out = useDocumentOutput({
     key: header
@@ -48,7 +51,7 @@ export function ReportOutputSheet({
           .map((t) => t.rows.length)
           .join(",")}`
       : null,
-    paper: "a4",
+    paper: landscape ? "a4-landscape" : "a4",
     fileName,
     noun: "التقرير",
     render: () => doc,
@@ -106,7 +109,7 @@ export function ReportOutputSheet({
         </div>
       }
     >
-      {doc && <FittedPaper paperWidth={PAPER_WIDTH_PX.a4}>{doc}</FittedPaper>}
+      {doc && <FittedPaper paperWidth={landscape ? A4_LANDSCAPE_PX : PAPER_WIDTH_PX.a4}>{doc}</FittedPaper>}
       {out.copy}
     </SheetPanel>
   );

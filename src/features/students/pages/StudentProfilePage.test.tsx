@@ -67,6 +67,22 @@ describe("student profile (DEC-028)", () => {
     ).toHaveAttribute("href", `/families/${family.id}`);
   });
 
+  it("shows the year's attendance to whoever sees it (DEC-052)", async () => {
+    const { studentId } = childOfThreeKids();
+    useAppContext.setState({ currentUserId: seed.users.owner });
+    renderProfile(`/students/${studentId}?tab=attendance`);
+    expect(
+      await screen.findByRole("region", { name: "أرقام حضور الطالب" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "أيام الغياب والتأخر" }),
+    ).toBeInTheDocument();
+    // Read only: the days are not buttons, but say what happened.
+    expect(
+      screen.getAllByRole("gridcell", { name: /حاضر|متأخر|غائب/ }).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("has three tabs and no finance tab", async () => {
     const { studentId } = childOfThreeKids();
     renderProfile(`/students/${studentId}`);

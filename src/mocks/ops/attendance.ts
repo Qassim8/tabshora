@@ -12,6 +12,8 @@ import {
 } from "@/shared/attendance";
 import { conflict, notFound, validation } from "@/shared/errors";
 import {
+  AttendancePolicy,
+  AttendancePolicyPatch,
   SaveAttendanceInput,
   type AttendanceCounts,
   type AttendanceSession,
@@ -132,4 +134,40 @@ export function saveAttendance(
     reason: before ? reason : null,
   });
   return session;
+}
+
+/** Who is called about a student: the primary contact, else the payer. */
+export function contactOf(db: MockDb, studentId: Id) {
+  const link = db.studentGuardians
+    .filter((l) => l.studentId === studentId)
+    .sort(
+      (a, b) =>
+        Number(b.isPrimaryContact) - Number(a.isPrimaryContact) ||
+        Number(b.isPayer) - Number(a.isPayer) ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id),
+    )[0];
+  return db.guardians.find((g) => g.id === link?.guardianId) ?? null;
+}
+
+export function updateAttendancePolicy(
+  ctx: OpContext,
+  raw: AttendancePolicyPatch,
+): AttendancePolicy {
+  const patch = parse(AttendancePolicyPatch, raw);
+  const { school } = ctx.db;
+  const before = structuredClone(school.attendancePolicy);
+  if (Object.keys(patch).length === 0) return before;
+  const after = AttendancePolicy.parse({ ...before, ...patch });
+  school.attendancePolicy = after;
+  school.updatedAt = ctx.now;
+  writeAudit(ctx, {
+    action: "attendance.policy",
+    entityType: "school",
+    entityId: school.id,
+    branchId: null,
+    before,
+    after,
+  });
+  return after;
 }

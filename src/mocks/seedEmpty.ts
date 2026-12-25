@@ -7,6 +7,7 @@ import type { Id, IsoDateTime } from "@/shared/schemas";
 import { defaultEnabledModules } from "@/shared/modules";
 import {
   DEFAULT_FINANCE_POLICY,
+  DEFAULT_ATTENDANCE_POLICY,
   DEFAULT_MESSAGE_TEMPLATES,
 } from "@/shared/schemas";
 import { createRng } from "./rng";
@@ -48,6 +49,7 @@ export function buildEmptySeed(): EmptySeed {
       financePolicy: structuredClone(DEFAULT_FINANCE_POLICY),
       receiptPaperSize: "a4",
       messageTemplates: structuredClone(DEFAULT_MESSAGE_TEMPLATES),
+      attendancePolicy: structuredClone(DEFAULT_ATTENDANCE_POLICY),
       ...audit,
     },
     currencies: demoCurrencies(),

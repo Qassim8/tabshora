@@ -13,6 +13,7 @@ import { ActivityBlock } from "../components/ActivityBlock";
 import {
   AttendanceCharts,
   AttendanceTiles,
+  FollowUpNotice,
   WaitingSections,
 } from "../components/AttendanceBlocks";
 import {
@@ -80,6 +81,7 @@ export default function HomePage() {
         )}
         {tools}
         {seesMoney && <ManagementCharts />}
+        {seesAttendance && <FollowUpNotice />}
         {seesAttendance && (
           <Tiles label="الحضور">
             <AttendanceTiles />
@@ -126,6 +128,7 @@ export default function HomePage() {
           </Tiles>
         )}
         {seesAttendance && <WaitingSections />}
+        {seesAttendance && <FollowUpNotice />}
         {seesAttendance && <AttendanceCharts />}
         {seesStudents && <StudentCharts />}
         <ActivityBlock />

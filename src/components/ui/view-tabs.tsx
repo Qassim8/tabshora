@@ -1,3 +1,7 @@
+/** On a phone the row may be wider than its box: the current view shows. */
+const reveal = (tab: HTMLButtonElement | null) =>
+  tab?.scrollIntoView?.({ block: "nearest", inline: "center" });
+
 /**
  * The views of one page that the sidebar also links to («المحاسبة»،
  * «المقصف»): a row that scrolls inside its own box on a phone. One view
@@ -25,6 +29,7 @@ export function ViewTabs<K extends string>({
         {tabs.map(([key, text]) => (
           <button
             key={key}
+            ref={key === value ? reveal : undefined}
             type="button"
             role="tab"
             aria-selected={key === value}
