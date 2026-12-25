@@ -164,3 +164,116 @@ export const AbsenceReport = z.object({
   students: z.array(AbsenceRow),
 });
 export type AbsenceReport = z.infer<typeof AbsenceReport>;
+
+/* ---------- following up absences (DEC-052) ---------- */
+
+export const AttendancePolicy = z.object({
+  /** Days away without an excuse that call for a word with the guardian. */
+  absenceLimit: z
+    .int("اكتب عدداً صحيحاً")
+    .min(1, "أقل عدد يوم واحد")
+    .max(30, "أكبر عدد 30 يوماً"),
+  /** Counted over this many days, today included. */
+  windowDays: z
+    .int("اكتب عدداً صحيحاً")
+    .min(7, "أقل مدة 7 أيام")
+    .max(180, "أكبر مدة 180 يوماً"),
+  /** The WhatsApp text to the guardian, with variables (shared/messages). */
+  message: z.string().trim().min(10, "اكتب نص الرسالة").max(600),
+});
+export type AttendancePolicy = z.infer<typeof AttendancePolicy>;
+
+/** What the form saves: the fields that changed (DEC-046). */
+export const AttendancePolicyPatch = AttendancePolicy.partial().strict();
+export type AttendancePolicyPatch = z.infer<typeof AttendancePolicyPatch>;
+
+export const DEFAULT_ATTENDANCE_POLICY: AttendancePolicy = {
+  absenceLimit: 3,
+  windowDays: 30,
+  message: [
+    "السلام عليكم أ. {الاسم}",
+    "نود إبلاغكم بتكرار غياب {الطالب} بلا عذر.",
+    "أيام الغياب: {أيام_الغياب}",
+    "آخر غياب: {آخر_غياب}",
+    "نرجو التواصل معنا لمعرفة السبب.",
+    "شكراً لكم — {المدرسة}",
+  ].join("\n"),
+};
+
+export const FollowUpRow = z.object({
+  studentId: Id,
+  fullName: z.string(),
+  ...placement,
+  /** Within the policy's days. */
+  counts: AttendanceCounts,
+  lastAbsence: IsoDate,
+  /** Who to call; null when there is none, or the caller may not see guardians. */
+  guardian: z.object({ fullName: z.string(), phone: z.string() }).nullable(),
+  /** The last time a guardian was told about an absence. */
+  lastNoticeAt: IsoDateTime.nullable(),
+  lastNoticeByName: z.string().nullable(),
+  /** Told since the last absence: nothing more to do for now. */
+  notified: z.boolean(),
+  canNotify: z.boolean(),
+});
+export type FollowUpRow = z.infer<typeof FollowUpRow>;
+
+/** «متابعة الغياب»: who reached the limit, whoever waits for a word first. */
+export const AbsenceFollowUp = z.object({
+  from: IsoDate,
+  today: IsoDate,
+  policy: AttendancePolicy,
+  rows: z.array(FollowUpRow),
+});
+export type AbsenceFollowUp = z.infer<typeof AbsenceFollowUp>;
+
+export const AbsenceNoticeInput = z.object({
+  studentId: Id,
+  academicYearId: Id,
+});
+export type AbsenceNoticeInput = z.infer<typeof AbsenceNoticeInput>;
+
+/* ---------- one student, and one section's month (DEC-052) ---------- */
+
+/** A student's recorded days in a year, oldest first. */
+export const StudentAttendance = z.object({
+  studentId: Id,
+  today: IsoDate,
+  /** The year's first and last day: the calendar goes no further. */
+  from: IsoDate,
+  to: IsoDate,
+  counts: AttendanceCounts,
+  rate: z.number().nullable(),
+  days: z.array(
+    z.object({
+      date: IsoDate,
+      status: AttendanceStatus,
+      note: z.string().nullable(),
+    }),
+  ),
+});
+export type StudentAttendance = z.infer<typeof StudentAttendance>;
+
+/** "YYYY-MM". */
+export const IsoMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "الشهر غير صالح");
+export type IsoMonth = z.infer<typeof IsoMonth>;
+
+/** «كشف الشعبة»: a section's students against the school days of a month. */
+export const SectionRegister = z.object({
+  ...placement,
+  month: IsoMonth,
+  today: IsoDate,
+  /** Every school day of the month inside the year, recorded or not. */
+  days: z.array(z.object({ date: IsoDate, recorded: z.boolean() })),
+  students: z.array(
+    z.object({
+      studentId: Id,
+      fullName: z.string(),
+      /** One per day of `days`; null = not recorded, or not in the section then. */
+      statuses: z.array(AttendanceStatus.nullable()),
+      counts: AttendanceCounts,
+      rate: z.number().nullable(),
+    }),
+  ),
+});
+export type SectionRegister = z.infer<typeof SectionRegister>;

@@ -291,7 +291,7 @@
 | `updatePurchase` | `PUT /canteen/purchases/:id` | `canteen:update` |
 | `cancelPurchase` | `POST /canteen/purchases/:id/cancel` (سبب إلزامي) | `canteen:cancel` |
 
-#### 7.9.2 الحضور — `AttendanceRepository` (DEC-051)
+#### 7.9.2 الحضور — `AttendanceRepository` (DEC-051، DEC-052)
 
 الوحدة `attendance` والمورد `attendance`، والنطاق حتى الشعبة (المعلم يرى شعبه وحدها). القواعد في `shared/attendance.ts` للجانبين.
 
@@ -301,10 +301,16 @@
 | `getSheet` | `GET /attendance/sheet?sectionId&date` → `AttendanceSheet` | `attendance:view` |
 | `save` | `PUT /attendance/sheet` (`SaveAttendanceInput`: الشعبة كلها) → `AttendanceSession` | `attendance:create`، وللمسجَّل `attendance:update` 🔁 🔒 |
 | `absences` | `GET /attendance/absences?branchId&academicYearId&from&to` → `AbsenceReport` | `attendance:view` (وزر التصدير بـ`export`) |
+| `student` | `GET /attendance/student?studentId&academicYearId` → `StudentAttendance` | `attendance:view` |
+| `register` | `GET /attendance/register?sectionId&month` → `SectionRegister` (`month` = `YYYY-MM`) | `attendance:view` (وزر التصدير بـ`export`) |
+| `followUp` | `GET /attendance/follow-up?branchId&academicYearId` → `AbsenceFollowUp` | `attendance:view`؛ ولي الأمر ورقمه مع `guardians:view` فقط |
+| `recordNotice` | `POST /attendance/notices` (`AbsenceNoticeInput`) → وقت الإبلاغ | `attendance:update` و`guardians:view` 🔁 |
+| `updatePolicy` | `PATCH /attendance/policy` (`AttendancePolicyPatch`، المتغيّر فقط) → `AttendancePolicy` | `school_settings:update` |
 
 - **`version`** في `save` هو ما أعادته الورقة عند فتحها (`sheetVersion`)؛ إن تغيّرت بعده فالجواب `conflict`.
 - قائمة الطلاب يجب أن تطابق المسجلين في الشعبة في ذلك اليوم، وإلا `validation`.
 - `editReason` إلزامي لتعديل يوم سابق. نص الملاحظات لا يدخل سجل العمليات.
+- **الإبلاغ** صف واحد في `audit_logs` (`attendance.notify`) بلا رقم الهاتف، ومنه تُقرأ `lastNoticeAt`؛ لا جدول له. `notified` = أُبلغ في يوم آخر غياب بلا عذر أو بعده.
 
 ### 7.10 التقارير والرئيسية والتدقيق والمستخدمون
 

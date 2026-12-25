@@ -1,5 +1,5 @@
 /**
- * Daily attendance (docs/server/02-api.md §7.11, DEC-051): the day's
+ * Daily attendance (docs/server/02-api.md §7.9.2, DEC-051): the day's
  * sections, one section's sheet, saving it, and «سجل الغياب». SQL counts, the
  * rules are `shared/attendance.ts`, the messages the mock's.
  */
@@ -8,12 +8,18 @@ import {
   ATTENDANCE_CHANGED,
   ATTENDANCE_REASON,
   ATTENDANCE_YEAR_ARCHIVED,
+  NO_GUARDIAN,
   attendanceDateProblem,
   attendanceDayOf,
+  attendanceDaysOf,
   attendanceRate,
   byAbsence,
+  byFollowUp,
   bySection,
   editNeedsReason,
+  followUpFrom,
+  isNotified,
+  noCounts,
   sheetProblem,
   sheetVersion,
   sumCounts,
@@ -22,7 +28,11 @@ import { conflict, notFound, validation } from "@/shared/errors";
 import { can } from "@/shared/permissions";
 import { periodProblem } from "@/shared/reports";
 import {
+  AbsenceNoticeInput,
+  AttendancePolicy,
+  AttendancePolicyPatch,
   SaveAttendanceInput,
+  type AbsenceFollowUp,
   type AbsenceReport,
   type AttendanceCounts,
   type AttendanceDay,
@@ -32,13 +42,17 @@ import {
   type AttendanceStatus,
   type Id,
   type IsoDate,
+  type SectionRegister,
+  type StudentAttendance,
 } from "@/shared/schemas";
 import type { Db, Tx } from "../db";
+import { inTransaction } from "../db/transaction";
 import { listAccess, requirePermission, requireRow, scopeCondition } from "./access";
 import { writeAudit } from "./audit";
 import { snapshot } from "./cash/read";
 import { runIdempotent } from "./idempotency";
 import { day, parse, ts, tsN, type Ctx } from "./setup/common";
+import { attendancePolicyOf } from "./setup/school";
 import { todayFor } from "./students/common";
 
 type YearScope = { branchId: Id | null; academicYearId: Id };
@@ -214,6 +228,198 @@ export function absences(ctx: Ctx, q: YearScope & { from: IsoDate; to: IsoDate }
         }))
         .sort(byAbsence),
     };
+  });
+}
+
+/** `GET /attendance/student`: one student's days in the year, within the caller's sections. */
+export function studentAttendance(ctx: Ctx, q: { studentId: Id; academicYearId: Id }): Promise<StudentAttendance> {
+  const f = listAccess(ctx.actor, "view", "attendance");
+  return snapshot(ctx, async (tx) => {
+    const year = await yearOf(tx, q.academicYearId);
+    const reachable = await sql`select 1 from enrollments e where e.student_id = ${q.studentId}
+      and e.academic_year_id = ${q.academicYearId} and ${scopeCondition(f, { branch: "e.branch_id", section: "e.section_id" })} limit 1`.execute(tx);
+    if (reachable.rows.length === 0) throw notFound("الطالب");
+    const { rows } = await sql<{ date: Date | string; status: AttendanceStatus; note: string | null }>`
+      select a.date, r.status, r.note from attendance_records r join attendance_sessions a on a.id = r.session_id
+      where r.student_id = ${q.studentId} and a.academic_year_id = ${q.academicYearId}
+        and ${scopeCondition(f, { branch: "a.branch_id", section: "a.section_id" })}
+      order by a.date`.execute(tx);
+    const counts = noCounts();
+    for (const r of rows) counts[r.status] += 1;
+    return {
+      studentId: q.studentId,
+      today: await todayFor(tx, ctx.now, null),
+      from: year.startDate,
+      to: year.endDate,
+      counts,
+      rate: attendanceRate(counts),
+      days: rows.map((r) => ({ date: day(r.date), status: r.status, note: r.note })),
+    };
+  });
+}
+
+/** `GET /attendance/register`: a section's students against the school days of a month. */
+export function sectionRegister(ctx: Ctx, q: { sectionId: Id; month: string }): Promise<SectionRegister> {
+  return snapshot(ctx, async (tx) => {
+    const section = await sectionOf(tx, ctx, q.sectionId);
+    const dates = attendanceDaysOf(q.month, await yearOf(tx, section.academicYearId));
+    const { rows: heads } = await sql<{ sectionName: string; gradeName: string; branchName: string }>`
+      select s.name as section_name, g.name as grade_name, b.name as branch_name
+      from sections s join grades g on g.id = s.grade_id join branches b on b.id = s.branch_id where s.id = ${section.id}`.execute(tx);
+    const head = heads[0];
+    if (!head) throw notFound("الشعبة");
+    const sessions = await sql<{ date: Date | string }>`
+      select date from attendance_sessions where section_id = ${section.id} and period = 0 and date = any(${dates}::date[])`.execute(tx);
+    const recorded = new Set(sessions.rows.map((r) => day(r.date)));
+    // Everyone in the section on one of these days, with what was recorded.
+    const { rows } = await sql<{ studentId: Id; fullName: string; marks: Record<IsoDate, AttendanceStatus> | null }>`
+      with marks as (
+        select r.student_id, jsonb_object_agg(a.date::text, r.status) as marks
+        from attendance_sessions a join attendance_records r on r.session_id = a.id
+        where a.section_id = ${section.id} and a.period = 0 and a.date = any(${dates}::date[]) group by r.student_id),
+      placed as (
+        select distinct e.student_id from enrollments e join unnest(${dates}::date[]) d(day)
+          on e.start_date <= d.day and (e.end_date is null or e.end_date >= d.day)
+        where e.section_id = ${section.id})
+      select s.id as student_id, s.full_name, m.marks
+      from students s left join marks m on m.student_id = s.id
+      where m.student_id is not null or s.id in (select student_id from placed)`.execute(tx);
+    return {
+      sectionId: section.id,
+      sectionName: head.sectionName,
+      gradeName: head.gradeName,
+      branchId: section.branchId,
+      branchName: head.branchName,
+      month: q.month,
+      today: await todayFor(tx, ctx.now, section.branchId),
+      days: dates.map((date) => ({ date, recorded: recorded.has(date) })),
+      students: rows
+        .map(({ studentId, fullName, marks }) => {
+          const statuses = dates.map((d) => marks?.[d] ?? null);
+          const counts = noCounts();
+          for (const s of statuses) if (s) counts[s] += 1;
+          return { studentId, fullName, statuses, counts, rate: attendanceRate(counts) };
+        })
+        .sort((a, b) => a.fullName.localeCompare(b.fullName, "ar") || a.studentId.localeCompare(b.studentId)),
+    };
+  });
+}
+
+/* ---------- following up absences (DEC-052) ---------- */
+
+const policyOf = async (q: Db | Tx) =>
+  attendancePolicyOf((await q.selectFrom("schoolSettings").select("attendancePolicy").executeTakeFirstOrThrow()).attendancePolicy);
+
+/** `GET /attendance/follow-up`: the students enrolled now who reached the policy's limit. */
+export function followUp(ctx: Ctx, q: YearScope): Promise<AbsenceFollowUp> {
+  const f = listAccess(ctx.actor, "view", "attendance");
+  return snapshot(ctx, async (tx) => {
+    await yearOf(tx, q.academicYearId);
+    const today = await todayFor(tx, ctx.now, q.branchId);
+    const policy = await policyOf(tx);
+    const from = followUpFrom(today, policy.windowDays);
+    const { rows } = await sql<CountRow & {
+      studentId: Id; fullName: string; lastAbsence: Date | string;
+      sectionId: Id; sectionName: string; gradeName: string; branchId: Id; branchName: string;
+      guardianName: string | null; guardianPhone: string | null;
+      noticeAt: Date | string | null; noticeBy: string | null; noticeDay: string | null;
+    }>`
+      with own as (
+        select r.student_id, ${COUNTS}, max(a.date) filter (where r.status = 'absent') as last_absence
+        from attendance_sessions a join attendance_records r on r.session_id = a.id
+        where a.academic_year_id = ${q.academicYearId} and a.date between ${from}::date and ${today}::date
+          and ${scopeCondition(f, { branch: "a.branch_id", section: "a.section_id" })}
+        group by r.student_id having count(*) filter (where r.status = 'absent') >= ${policy.absenceLimit})
+      select o.*, s.full_name, x.id as section_id, x.name as section_name, g.name as grade_name, b.id as branch_id, b.name as branch_name,
+        c.full_name as guardian_name, c.phone as guardian_phone,
+        n.at as notice_at, n.full_name as notice_by,
+        (n.at at time zone coalesce(b.timezone, sc.timezone))::date::text as notice_day
+      from own o join students s on s.id = o.student_id
+        join enrollments e on e.student_id = s.id and e.academic_year_id = ${q.academicYearId} and e.status = 'active'
+        join sections x on x.id = e.section_id join grades g on g.id = x.grade_id join branches b on b.id = e.branch_id
+        cross join school_settings sc
+        left join lateral (select gu.full_name, gu.phone from student_guardians l join guardians gu on gu.id = l.guardian_id
+          where l.student_id = s.id order by l.is_primary_contact desc, l.is_payer desc, l.created_at, l.id limit 1) c on true
+        left join lateral (select au.at, u.full_name from audit_logs au left join users u on u.id = au.actor_id
+          where au.action = 'attendance.notify' and au.entity_type = 'student' and au.entity_id = s.id
+          order by au.at desc limit 1) n on true
+      where ${branchIs("e.branch_id", q.branchId)} and ${scopeCondition(f, { branch: "e.branch_id", section: "e.section_id" })}`.execute(tx);
+    return {
+      from,
+      today,
+      policy,
+      rows: rows
+        .map((r) => {
+          const scope = { branchId: r.branchId, sectionId: r.sectionId };
+          const guardian =
+            r.guardianName !== null && r.guardianPhone !== null && can(ctx.actor.grants, "view", "guardians", scope)
+              ? { fullName: r.guardianName, phone: r.guardianPhone }
+              : null;
+          const lastAbsence = day(r.lastAbsence);
+          return {
+            studentId: r.studentId,
+            fullName: r.fullName,
+            sectionId: r.sectionId,
+            sectionName: r.sectionName,
+            gradeName: r.gradeName,
+            branchId: r.branchId,
+            branchName: r.branchName,
+            counts: countsOf(r),
+            lastAbsence,
+            guardian,
+            lastNoticeAt: tsN(r.noticeAt),
+            lastNoticeByName: r.noticeBy,
+            notified: isNotified(lastAbsence, r.noticeDay),
+            canNotify: guardian !== null && can(ctx.actor.grants, "update", "attendance", scope),
+          };
+        })
+        .sort(byFollowUp),
+    };
+  });
+}
+
+/** `POST /attendance/notices`: WhatsApp was opened to the guardian; one row in the log, once per key. */
+export async function recordNotice(ctx: Ctx, key: string, raw: unknown): Promise<{ at: string }> {
+  const input = parse(AbsenceNoticeInput, raw);
+  listAccess(ctx.actor, "view", "attendance");
+  const e = await ctx.db.selectFrom("enrollments").select(["branchId", "sectionId"])
+    .where("studentId", "=", input.studentId).where("academicYearId", "=", input.academicYearId).where("status", "=", "active").executeTakeFirst();
+  requireRow(ctx.actor, "view", "attendance", e, "الطالب");
+  requirePermission(ctx.actor, "update", "attendance", e);
+  requirePermission(ctx.actor, "view", "guardians", e);
+  const out = await runIdempotent(ctx.db, { userId: ctx.actor.userId, key, route: "POST /attendance/notices", body: input, now: ctx.now }, async (tx) => {
+    const guardian = await tx.selectFrom("studentGuardians").select("id").where("studentId", "=", input.studentId).executeTakeFirst();
+    if (!guardian) throw validation(NO_GUARDIAN);
+    await writeAudit(tx, {
+      actorId: ctx.actor.userId,
+      action: "attendance.notify",
+      entityType: "student",
+      entityId: input.studentId,
+      branchId: e?.branchId ?? null,
+      after: { channel: "whatsapp" },
+      requestId: ctx.requestId,
+      at: ctx.now,
+    });
+    return { status: 201, body: { at: ctx.now.toISOString() } };
+  });
+  return out.body as { at: string };
+}
+
+/** `PATCH /attendance/policy`: only the fields that changed (DEC-046). */
+export async function updatePolicy(ctx: Ctx, raw: unknown): Promise<AttendancePolicy> {
+  requirePermission(ctx.actor, "update", "school_settings", { branchId: null });
+  const patch = parse(AttendancePolicyPatch, raw);
+  return inTransaction(ctx.db, async (tx) => {
+    const school = await tx.selectFrom("schoolSettings").select(["id", "attendancePolicy"]).forUpdate().executeTakeFirstOrThrow();
+    const before = attendancePolicyOf(school.attendancePolicy);
+    if (Object.keys(patch).length === 0) return before;
+    const after = AttendancePolicy.parse({ ...before, ...patch });
+    await tx.updateTable("schoolSettings").set({ attendancePolicy: JSON.stringify(after), updatedAt: ctx.now }).where("id", "=", school.id).execute();
+    await writeAudit(tx, {
+      actorId: ctx.actor.userId, action: "attendance.policy", entityType: "school", entityId: school.id,
+      before, after, requestId: ctx.requestId,
+    });
+    return after;
   });
 }
 

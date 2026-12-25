@@ -1,14 +1,20 @@
 import {
+  NO_GUARDIAN,
   addCount,
   attendanceDateProblem,
   attendanceDayOf,
+  attendanceDaysOf,
   attendanceRate,
   byAbsence,
+  byFollowUp,
   bySection,
+  followUpFrom,
+  isNotified,
   noCounts,
   sumCounts,
   totalOf,
 } from "@/shared/attendance";
+import { effectiveTimezone, today as dayIn } from "@/shared/dates";
 import { notFound, validation } from "@/shared/errors";
 import { allows, can } from "@/shared/permissions";
 import { periodProblem } from "@/shared/reports";
@@ -17,15 +23,20 @@ import type {
   AttendanceCounts,
   AttendanceSessionInfo,
   AttendanceSession,
+  AttendanceStatus,
+  FollowUpRow,
   Id,
   IsoDate,
 } from "@/shared/schemas";
 import {
+  contactOf,
   countsOf,
   enrolledIn,
   saveAttendance,
   sessionOf,
+  updateAttendancePolicy,
 } from "@/mocks/ops/attendance";
+import { writeAudit } from "@/mocks/ops/audit";
 import type { AttendanceRepository } from "../contracts";
 import type { Kernel } from "./kernel";
 
@@ -262,6 +273,220 @@ export function mockAttendance(k: Kernel): AttendanceRepository {
           days,
           students,
         };
+      }),
+
+    student: ({ studentId, academicYearId }) =>
+      k.run(() => {
+        const f = k.access("view", "attendance");
+        const db = k.db();
+        const year = yearOf(academicYearId);
+        const reachable = db.enrollments.some(
+          (e) =>
+            e.studentId === studentId &&
+            e.academicYearId === academicYearId &&
+            allows(f, { branchId: e.branchId, sectionId: e.sectionId }),
+        );
+        if (!reachable) throw notFound("الطالب");
+        const sessions = new Map(
+          db.attendanceSessions
+            .filter(
+              (s) =>
+                s.academicYearId === academicYearId &&
+                allows(f, { branchId: s.branchId, sectionId: s.sectionId }),
+            )
+            .map((s) => [s.id, s.date]),
+        );
+        const days = db.attendanceRecords
+          .flatMap((r) => {
+            const date = sessions.get(r.sessionId);
+            return r.studentId === studentId && date
+              ? [{ date, status: r.status, note: r.note }]
+              : [];
+          })
+          .sort((a, b) => a.date.localeCompare(b.date));
+        const counts = noCounts();
+        for (const d of days) counts[d.status] += 1;
+        return {
+          studentId,
+          today: k.today(null),
+          from: year.startDate,
+          to: year.endDate,
+          counts,
+          rate: attendanceRate(counts),
+          days,
+        };
+      }),
+
+    register: ({ sectionId, month }) =>
+      k.run(() => {
+        k.access("view", "attendance");
+        const db = k.db();
+        const { section, placement } = placeOf(sectionId);
+        k.requireRow(
+          "view",
+          "attendance",
+          { branchId: section.branchId, sectionId },
+          "الشعبة",
+        );
+        const dates = attendanceDaysOf(month, yearOf(section.academicYearId));
+        const sessions = new Map(
+          db.attendanceSessions
+            .filter((s) => s.sectionId === sectionId && dates.includes(s.date))
+            .map((s) => [s.id, s.date]),
+        );
+        const recorded = new Set(sessions.values());
+        const byStudent = new Map<Id, Map<IsoDate, AttendanceStatus>>();
+        for (const d of dates)
+          for (const e of enrolledIn(db, sectionId, d))
+            if (!byStudent.has(e.studentId))
+              byStudent.set(e.studentId, new Map());
+        for (const r of db.attendanceRecords) {
+          const date = sessions.get(r.sessionId);
+          if (!date) continue;
+          const own = byStudent.get(r.studentId) ?? new Map();
+          own.set(date, r.status);
+          byStudent.set(r.studentId, own);
+        }
+        return {
+          ...placement,
+          month,
+          today: k.today(section.branchId),
+          days: dates.map((date) => ({ date, recorded: recorded.has(date) })),
+          students: [...byStudent]
+            .map(([studentId, own]) => {
+              const counts = noCounts();
+              for (const s of own.values()) counts[s] += 1;
+              return {
+                studentId,
+                fullName:
+                  db.students.find((s) => s.id === studentId)?.fullName ?? "",
+                statuses: dates.map((d) => own.get(d) ?? null),
+                counts,
+                rate: attendanceRate(counts),
+              };
+            })
+            .sort(
+              (a, b) =>
+                a.fullName.localeCompare(b.fullName, "ar") ||
+                a.studentId.localeCompare(b.studentId),
+            ),
+        };
+      }),
+
+    followUp: ({ branchId, academicYearId }) =>
+      k.run(() => {
+        const f = k.access("view", "attendance");
+        const { grants } = k.actor();
+        const db = k.db();
+        yearOf(academicYearId);
+        const today = k.today(branchId);
+        const policy = db.school.attendancePolicy;
+        const from = followUpFrom(today, policy.windowDays);
+        const sessions = new Map(
+          db.attendanceSessions
+            .filter(
+              (s) =>
+                s.academicYearId === academicYearId &&
+                s.date >= from &&
+                s.date <= today &&
+                allows(f, { branchId: s.branchId, sectionId: s.sectionId }),
+            )
+            .map((s) => [s.id, s.date]),
+        );
+        const counted = new Map<Id, AttendanceCounts>();
+        const last = new Map<Id, IsoDate>();
+        for (const r of db.attendanceRecords) {
+          const date = sessions.get(r.sessionId);
+          if (!date) continue;
+          addCount(counted, r.studentId, r.status);
+          if (r.status === "absent" && date > (last.get(r.studentId) ?? ""))
+            last.set(r.studentId, date);
+        }
+        const rows: FollowUpRow[] = [];
+        for (const e of db.enrollments) {
+          const scope = { branchId: e.branchId, sectionId: e.sectionId };
+          const counts = counted.get(e.studentId);
+          const lastAbsence = last.get(e.studentId);
+          if (
+            e.academicYearId !== academicYearId ||
+            e.status !== "active" ||
+            (branchId !== null && e.branchId !== branchId) ||
+            !allows(f, scope) ||
+            !counts ||
+            !lastAbsence ||
+            counts.absent < policy.absenceLimit
+          )
+            continue;
+          const guardian = can(grants, "view", "guardians", scope)
+            ? contactOf(db, e.studentId)
+            : null;
+          const notice = db.auditLogs
+            .filter(
+              (a) =>
+                a.action === "attendance.notify" && a.entityId === e.studentId,
+            )
+            .sort((a, b) => b.at.localeCompare(a.at))[0];
+          const zone = effectiveTimezone(
+            db.school,
+            db.branches.find((b) => b.id === e.branchId),
+          );
+          rows.push({
+            studentId: e.studentId,
+            fullName:
+              db.students.find((s) => s.id === e.studentId)?.fullName ?? "",
+            ...placeOf(e.sectionId).placement,
+            counts,
+            lastAbsence,
+            guardian: guardian && {
+              fullName: guardian.fullName,
+              phone: guardian.phone,
+            },
+            lastNoticeAt: notice?.at ?? null,
+            lastNoticeByName: nameOf(notice?.actorId ?? null),
+            notified: isNotified(
+              lastAbsence,
+              notice ? dayIn(zone, new Date(notice.at)) : null,
+            ),
+            canNotify:
+              guardian !== null && can(grants, "update", "attendance", scope),
+          });
+        }
+        return { from, today, policy, rows: rows.sort(byFollowUp) };
+      }),
+
+    recordNotice: (input, key) =>
+      k.write("POST /attendance/notices", key, input, () => {
+        k.access("view", "attendance");
+        const db = k.db();
+        const e = db.enrollments.find(
+          (x) =>
+            x.studentId === input.studentId &&
+            x.academicYearId === input.academicYearId &&
+            x.status === "active",
+        );
+        const scope = e && { branchId: e.branchId, sectionId: e.sectionId };
+        k.requireRow("view", "attendance", scope, "الطالب");
+        k.require("update", "attendance", scope);
+        k.require("view", "guardians", scope);
+        if (!contactOf(db, input.studentId)) throw validation(NO_GUARDIAN);
+        const ctx = k.opContext(e?.branchId ?? null);
+        return k.transaction(() => {
+          writeAudit(ctx, {
+            action: "attendance.notify",
+            entityType: "student",
+            entityId: input.studentId,
+            branchId: e?.branchId ?? null,
+            after: { channel: "whatsapp" },
+          });
+          return { at: ctx.now };
+        });
+      }),
+
+    updatePolicy: (patch) =>
+      k.run(() => {
+        k.require("update", "school_settings", { branchId: null });
+        const ctx = k.opContext(null);
+        return k.transaction(() => updateAttendancePolicy(ctx, patch));
       }),
   };
 }

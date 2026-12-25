@@ -18,7 +18,7 @@
 | أعمدة كل جدول | `created_at`، و`updated_at` (يحدّثها trigger `touch_updated_at`)، و`created_by → users`. الجداول التي تُلحق فقط بلا `updated_at`. |
 | الأرشفة | ما يُؤرشف له `archived_at timestamptz` بدل الحذف. |
 | القيم الفارغة | `NULL` لا نص فارغ؛ وZod يقابلها بـ`nullable()`. |
-| JSON | `jsonb` فقط لما هو لقطة أو إعداد تتحقق منه Zod عند الكتابة: `receipt`، و`summary`، و`finance_policy`، و`message_templates`، و`external_platforms.fields`، و`exchange_rate`، و`pickup_restrictions`. ما يُجمَّع أو يُبحث فيه بـSQL لا يوضع في jsonb (لهذا صارت خطوط مواعيد الدفع جدولاً). |
+| JSON | `jsonb` فقط لما هو لقطة أو إعداد تتحقق منه Zod عند الكتابة: `receipt`، و`summary`، و`finance_policy`، و`attendance_policy`، و`message_templates`، و`external_platforms.fields`، و`exchange_rate`، و`pickup_restrictions`. ما يُجمَّع أو يُبحث فيه بـSQL لا يوضع في jsonb (لهذا صارت خطوط مواعيد الدفع جدولاً). |
 
 ## 2. الجداول
 
@@ -40,7 +40,7 @@
 | الجدول | يقابل | الأعمدة البارزة |
 | --- | --- | --- |
 | `currencies` | `Currency` | `code char(3) PK`، `decimals smallint 0..4`. |
-| `school_settings` | `SchoolSettings` | `reference_currency`، `timezone`، `default_country_code`، `country char(2)`، `enabled_modules text[]` (DEC-019، للمزوّد)، `finance_policy jsonb` (يحمل `lastBankakRate`، DEC-034)، `message_templates jsonb`، `receipt_paper_size CHECK`. |
+| `school_settings` | `SchoolSettings` | `reference_currency`، `timezone`، `default_country_code`، `country char(2)`، `enabled_modules text[]` (DEC-019، للمزوّد)، `finance_policy jsonb` (يحمل `lastBankakRate`، DEC-034)، `message_templates jsonb`، `attendance_policy jsonb` (DEC-052: حد الغياب وأيامه ونص الرسالة؛ `NULL` = الافتراضي في `shared/schemas/attendance.ts`)، `receipt_paper_size CHECK`. |
 | `branches` | `Branch` | `code text UNIQUE (^[A-Z0-9]{2,6}$)`، `status CHECK`، `gender_policy CHECK`، `operating_currency` و`timezone` و`default_country_code` و`country` (NULL = وراثة من المدرسة). |
 | `branch_currency_settings` | `BranchCurrencySetting` | فريد (branch, currency). |
 | `exchange_rates` | `ExchangeRate` | `rate numeric(20,10) > 0`، فريد (base, quote, effective_from)، و`base <> quote`. تُلحق فقط. |

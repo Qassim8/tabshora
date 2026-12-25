@@ -29,6 +29,7 @@ import type {
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_FINANCE_POLICY,
+  DEFAULT_ATTENDANCE_POLICY,
   DEFAULT_MESSAGE_TEMPLATES,
 } from "@/shared/schemas";
 import { SAUDI_STRUCTURE } from "@/shared/academicTemplate";
@@ -405,6 +406,7 @@ export function buildDemoSeed(today: IsoDate = todayIn(ZONE)): DemoSeed {
       financePolicy: structuredClone(DEFAULT_FINANCE_POLICY),
       receiptPaperSize: "a4",
       messageTemplates: structuredClone(DEFAULT_MESSAGE_TEMPLATES),
+      attendancePolicy: structuredClone(DEFAULT_ATTENDANCE_POLICY),
       ...base(schoolStart),
     },
     currencies: demoCurrencies(),

@@ -308,6 +308,27 @@ const steps: Step[] = [
       await open(page, stack, "/attendance?tab=report");
       await page.getByRole("heading", { name: "الطلاب الأكثر غياباً" }).waitFor();
       say(`${section} is recorded with one absent, and listed in the absences`);
+
+      await open(page, stack, "/attendance?tab=calendar");
+      const day = page.getByRole("button", { name: /نسبة الحضور/ }).first();
+      await day.click();
+      await page.waitForURL(/\/attendance\?date=\d{4}-\d\d-\d\d$/);
+      await open(page, stack, "/attendance?tab=follow");
+      await page.locator("main").getByText(/^أيام الغياب بلا عذر/).waitFor();
+      await page.getByRole("button", { name: "إعدادات المتابعة" }).click();
+      const settings = page.getByRole("dialog").first();
+      const limit = settings.getByLabel(/^عدد أيام الغياب/);
+      const other = (await limit.inputValue()) === "2" ? "3" : "2";
+      await limit.fill(other);
+      const policy = await write<{ absenceLimit: number }>(page, /\/attendance\/policy$/, () =>
+        settings.getByRole("button", { name: "حفظ" }).click(),
+      );
+      if (String(policy.absenceLimit) !== other) throw new Error(`the limit was saved as ${policy.absenceLimit}`);
+      await page.locator("main").getByText(new RegExp(`بلا عذر: ${other} أو أكثر`)).waitFor();
+      await open(page, stack, "/attendance?tab=section");
+      await page.getByRole("region", { name: "جدول حضور الشهر" }).getByRole("rowheader").first().getByRole("link").click();
+      await page.getByRole("heading", { name: "أيام الغياب والتأخر" }).waitFor();
+      say("the calendar opens a day, the limit is saved, and the register opens a student's attendance");
     },
   },
   {

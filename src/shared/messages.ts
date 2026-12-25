@@ -27,7 +27,18 @@ export const MESSAGE_VARIABLES = [
   { key: "رقم_الإيصال", hint: "رقم الإيصال" },
 ] as const;
 
-export type MessageVariable = (typeof MESSAGE_VARIABLES)[number]["key"];
+/** What the absence message may carry (DEC-052). */
+export const ABSENCE_VARIABLES = [
+  { key: "الاسم", hint: "اسم ولي الأمر" },
+  { key: "الطالب", hint: "اسم الطالب" },
+  { key: "أيام_الغياب", hint: "عدد أيام الغياب بلا عذر" },
+  { key: "آخر_غياب", hint: "تاريخ آخر غياب" },
+  { key: "المدرسة", hint: "اسم المدرسة" },
+] as const;
+
+export type MessageVariable =
+  | (typeof MESSAGE_VARIABLES)[number]["key"]
+  | (typeof ABSENCE_VARIABLES)[number]["key"];
 export type MessageValues = Partial<Record<MessageVariable, string>>;
 
 /** Plain text money: no direction marks (they show as boxes in some apps). */
@@ -49,6 +60,8 @@ const NUMERIC_VARIABLES: ReadonlySet<string> = new Set<MessageVariable>([
   "الموعد_القادم",
   "التاريخ",
   "رقم_الإيصال",
+  "أيام_الغياب",
+  "آخر_غياب",
 ]);
 
 /**
@@ -196,6 +209,26 @@ export function monthReminderMessage(
   return renderTemplate(row.late ? templates.reminder : templates.dueSoon, {
     الاسم: row.guardianName,
     المبلغ: plainMoney(row.askMinor, row.currency),
+    المدرسة: schoolName,
+  });
+}
+
+/** The message about repeated absence, to the student's guardian (DEC-052). */
+export function absenceMessage(
+  template: string,
+  row: {
+    guardianName: string;
+    studentName: string;
+    absentDays: number;
+    lastAbsence: IsoDate;
+  },
+  schoolName: string,
+): string {
+  return renderTemplate(template, {
+    الاسم: row.guardianName,
+    الطالب: row.studentName,
+    أيام_الغياب: String(row.absentDays),
+    آخر_غياب: formatDateAr(row.lastAbsence),
     المدرسة: schoolName,
   });
 }

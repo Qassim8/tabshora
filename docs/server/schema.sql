@@ -113,11 +113,13 @@ CREATE TABLE school_settings (
   finance_policy        jsonb NOT NULL,   -- incl. lastBankakRate (DEC-034)
   receipt_paper_size    text NOT NULL DEFAULT 'a4' CHECK (receipt_paper_size IN ('a4','thermal80')),
   message_templates     jsonb NOT NULL,
+  attendance_policy     jsonb,            -- DEC-052; NULL = the defaults of the shared schema
   created_at            timestamptz NOT NULL DEFAULT now(),
   updated_at            timestamptz NOT NULL DEFAULT now(),
   created_by            uuid NOT NULL REFERENCES users(id),
   CONSTRAINT school_finance_policy_is_object CHECK (jsonb_typeof(finance_policy) = 'object'),
-  CONSTRAINT school_templates_is_object CHECK (jsonb_typeof(message_templates) = 'object')
+  CONSTRAINT school_templates_is_object CHECK (jsonb_typeof(message_templates) = 'object'),
+  CONSTRAINT school_attendance_policy_is_object CHECK (jsonb_typeof(attendance_policy) = 'object')
 );
 
 CREATE TABLE branches (

@@ -10,6 +10,8 @@ import { isModuleEnabled } from "@/shared/modules";
 import { normalizePhone } from "@/shared/phone";
 import { sectionGenderProblem } from "@/shared/placement";
 import {
+  AttendancePolicy,
+  DEFAULT_ATTENDANCE_POLICY,
   BranchInput as BranchSchema,
   SchoolSettings,
   UpdateSchoolInput as SchoolSchema,
@@ -59,10 +61,15 @@ type SchoolRow = {
   financePolicy: Json;
   receiptPaperSize: string;
   messageTemplates: Json;
+  attendancePolicy: Json | null;
   createdAt: Date | string;
   updatedAt: Date | string;
   createdBy: string;
 };
+
+/** NULL until it is first changed: the defaults, also for a field added later. */
+export const attendancePolicyOf = (stored: Json | null): AttendancePolicy =>
+  AttendancePolicy.parse({ ...DEFAULT_ATTENDANCE_POLICY, ...(stored as object | null) });
 
 const schoolOf = (r: SchoolRow, modules: Ctx["modules"]): SchoolSettingsT =>
   SchoolSettings.parse({
@@ -83,6 +90,7 @@ const schoolOf = (r: SchoolRow, modules: Ctx["modules"]): SchoolSettingsT =>
     financePolicy: r.financePolicy,
     receiptPaperSize: r.receiptPaperSize,
     messageTemplates: r.messageTemplates,
+    attendancePolicy: attendancePolicyOf(r.attendancePolicy),
     createdAt: ts(r.createdAt),
     updatedAt: ts(r.updatedAt),
     createdBy: r.createdBy,

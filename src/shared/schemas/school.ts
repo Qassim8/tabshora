@@ -12,6 +12,7 @@ import {
   IsoDateTime,
   Timezone,
 } from "./common";
+import { AttendancePolicy, DEFAULT_ATTENDANCE_POLICY } from "./attendance";
 import { CountryCode } from "./identity";
 
 export const Currency = z.object({
@@ -172,6 +173,7 @@ export const SchoolSettings = z.object({
   financePolicy: FinancePolicy.default(DEFAULT_FINANCE_POLICY),
   receiptPaperSize: ReceiptPaperSize.default("a4"),
   messageTemplates: MessageTemplates.default(DEFAULT_MESSAGE_TEMPLATES),
+  attendancePolicy: AttendancePolicy.default(DEFAULT_ATTENDANCE_POLICY),
   ...auditFields,
 });
 export type SchoolSettings = z.infer<typeof SchoolSettings>;

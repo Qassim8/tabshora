@@ -2,10 +2,17 @@ import {
   ReceiptHeader,
   type ReceiptHeaderData,
 } from "@/features/setup/components/ReceiptHeader";
-import { PAPER_WIDTH_PX } from "@/features/payments/lib/paper";
+import { A4_LANDSCAPE_PX, PAPER_WIDTH_PX } from "@/features/payments/lib/paper";
 import { formatDateAr } from "@/shared/dates";
 import type { ReportContext } from "@/shared/schemas";
 import { cellText, type ReportTable } from "../lib/reportTables";
+
+const alignOf = (t: ReportTable, col: number) =>
+  t.narrow?.[col]
+    ? "tabular w-[2.4%] border-s border-neutral-200 px-0.5 text-center"
+    : t.numeric[col]
+      ? "tabular text-end"
+      : "text-start";
 
 /**
  * A report on A4, black on white so it prints and pictures the same: the
@@ -17,11 +24,14 @@ export function ReportDocument({
   title,
   context,
   tables,
+  landscape = false,
 }: {
   header: ReceiptHeaderData;
   title: string;
   context: ReportContext;
   tables: readonly ReportTable[];
+  /** A4 on its side, for a table of many columns. */
+  landscape?: boolean;
 }) {
   const titleBlock = (
     <div className="grid gap-0.5 text-end">
@@ -39,7 +49,11 @@ export function ReportDocument({
       aria-label={title}
       data-testid="report-document"
       data-print-margin="10mm 0"
-      style={{ width: PAPER_WIDTH_PX.a4, minHeight: 1123 }}
+      style={
+        landscape
+          ? { width: A4_LANDSCAPE_PX, minHeight: PAPER_WIDTH_PX.a4 }
+          : { width: PAPER_WIDTH_PX.a4, minHeight: 1123 }
+      }
       className="mx-auto grid content-start gap-5 bg-white p-10 text-[12px] leading-relaxed text-black"
     >
       <ReceiptHeader data={header} paper="a4" aside={titleBlock} />
@@ -55,7 +69,7 @@ export function ReportDocument({
                   {t.headers.map((h, i) => (
                     <th
                       key={h + i}
-                      className={`py-1.5 font-bold ${t.numeric[i] ? "text-end" : "text-start"}`}
+                      className={`py-1.5 font-bold ${alignOf(t, i)}`}
                     >
                       {h}
                     </th>
@@ -71,7 +85,7 @@ export function ReportDocument({
                     {r.cells.map((c, ci) => (
                       <td
                         key={ci}
-                        className={`py-1.5 align-top ${t.numeric[ci] ? "tabular text-end" : "text-start"}`}
+                        className={`py-1.5 align-top ${alignOf(t, ci)}`}
                       >
                         {t.numeric[ci] ? <bdi>{cellText(c)}</bdi> : cellText(c)}
                       </td>

@@ -8,6 +8,7 @@ import { QueryState } from "@/components/ui/query-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStudent } from "@/hooks/queries";
 import { useAppContext } from "@/stores/appContext";
+import { AttendanceTab } from "../components/AttendanceTab";
 import { EnrollmentHistoryTab } from "../components/EnrollmentHistoryTab";
 import { IdentityTab } from "../components/IdentityTab";
 import { NotesTab } from "../components/NotesTab";
@@ -20,8 +21,11 @@ import {
 } from "../components/StudentLifecycleActions";
 import { EditStudentSheet } from "../forms/EditStudentSheet";
 
-/** Three tabs (DEC-028); the money is in the card above them. */
-const TABS = ["overview", "history", "more"] as const;
+/**
+ * Three tabs (DEC-028), and the attendance for whoever sees it (DEC-052); the
+ * money is in the card above them.
+ */
+const TABS = ["overview", "attendance", "history", "more"] as const;
 type Tab = (typeof TABS)[number];
 /** Older links (?tab=identity …) still land on the right tab. */
 const OLD_TABS: Record<string, Tab> = {
@@ -41,13 +45,17 @@ export default function StudentProfilePage() {
   const canFees = usePermission("view", "fees") && feesOn;
   const identityOn = useModule("identity");
   const canIdentity = usePermission("view", "student_identity") && identityOn;
+  const attendanceOn = useModule("attendance");
+  const canAttendance = usePermission("view", "attendance") && attendanceOn;
   const [editing, setEditing] = useState(false);
 
   // The open tab is in the URL, so a link can point at the guardians tab.
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
   const tab: Tab =
-    TABS.find((t) => t === requested) ??
+    TABS.find(
+      (t) => t === requested && (t !== "attendance" || canAttendance),
+    ) ??
     (requested ? OLD_TABS[requested] : undefined) ??
     "overview";
 
@@ -107,9 +115,12 @@ export default function StudentProfilePage() {
                   )
                 }
               >
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto overflow-y-hidden pb-1.5">
                   <TabsList variant="line" aria-label="أقسام ملف الطالب">
                     <TabsTrigger value="overview">نظرة عامة</TabsTrigger>
+                    {canAttendance && (
+                      <TabsTrigger value="attendance">الحضور</TabsTrigger>
+                    )}
                     <TabsTrigger value="history">السجل الدراسي</TabsTrigger>
                     <TabsTrigger value="more">معلومات إضافية</TabsTrigger>
                   </TabsList>
@@ -117,6 +128,14 @@ export default function StudentProfilePage() {
                 <TabsContent value="overview">
                   <OverviewTab detail={detail} />
                 </TabsContent>
+                {canAttendance && (
+                  <TabsContent value="attendance">
+                    <AttendanceTab
+                      key={academicYearId}
+                      studentId={detail.student.id}
+                    />
+                  </TabsContent>
+                )}
                 <TabsContent value="history">
                   <EnrollmentHistoryTab detail={detail} />
                 </TabsContent>

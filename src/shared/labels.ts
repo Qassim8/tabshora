@@ -395,6 +395,8 @@ export const auditActionLabels: Record<string, string> = {
   "finance.templates": "عدّل رسائل واتساب",
   "attendance.create": "سجّل الحضور",
   "attendance.update": "عدّل سجل الحضور",
+  "attendance.notify": "أبلغ ولي الأمر بالغياب",
+  "attendance.policy": "عدّل إعدادات متابعة الغياب",
 };
 
 /** Filters of the families list. */

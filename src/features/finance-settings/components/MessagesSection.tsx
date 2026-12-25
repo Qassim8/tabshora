@@ -1,13 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { Form, FormRootError } from "@/components/ui/form";
-import { FormField } from "@/components/ui/form-field";
 import { PageSection } from "@/components/ui/page-section";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { Textarea } from "@/components/ui/textarea";
+import { TemplateField } from "@/components/ui/template-field";
 import { useUpdateMessageTemplates } from "@/hooks/queries";
 import {
   MESSAGE_VARIABLES,
@@ -15,7 +13,6 @@ import {
   receiptMessage,
   reminderMessage,
   sampleReceipt,
-  stripDirectionMarks,
   type MessageVariable,
 } from "@/shared/messages";
 import { changedFields } from "@/shared/patch";
@@ -26,7 +23,9 @@ import {
   type CurrencyCode,
 } from "@/shared/schemas";
 
-const RECEIPT_VARS: MessageVariable[] = [
+const varsOf = (...keys: MessageVariable[]) =>
+  MESSAGE_VARIABLES.filter((v) => keys.includes(v.key));
+const RECEIPT_VARS = varsOf(
   "الاسم",
   "المبلغ",
   "رقم_الإيصال",
@@ -34,25 +33,8 @@ const RECEIPT_VARS: MessageVariable[] = [
   "المتبقي",
   "الموعد_القادم",
   "المدرسة",
-];
-const REMINDER_VARS: MessageVariable[] = ["الاسم", "المبلغ", "المدرسة"];
-
-/**
- * The message ordered as WhatsApp will order it: each isolated number in its
- * own <bdi>, without the direction marks themselves.
- */
-function MessagePreview({ text }: { text: string }) {
-  // The split keeps the isolated runs at the odd positions.
-  return text.split(/\u2066([^\u2069]*)\u2069/).map((part, i) =>
-    i % 2 ? (
-      <bdi key={i} dir="ltr">
-        {part}
-      </bdi>
-    ) : (
-      stripDirectionMarks(part)
-    ),
-  );
-}
+);
+const REMINDER_VARS = varsOf("الاسم", "المبلغ", "المدرسة");
 
 /**
  * «رسائل واتساب»: the receipt and reminder texts, with the variables as
@@ -112,7 +94,7 @@ export function MessagesSection({
           title="رسائل واتساب"
           description="النص الذي يُفتح في واتساب عند إرسال الإيصال أو التذكير. اضغط متغيراً ليُضاف حيث المؤشر."
         >
-          <TemplateField
+          <TemplateField<MessageTemplates>
             name="receipt"
             label="رسالة الإيصال"
             vars={RECEIPT_VARS}
@@ -124,7 +106,7 @@ export function MessagesSection({
               })
             }
           />
-          <TemplateField
+          <TemplateField<MessageTemplates>
             name="reminder"
             label="رسالة التذكير بالمتأخر"
             vars={REMINDER_VARS}
@@ -143,7 +125,7 @@ export function MessagesSection({
               })
             }
           />
-          <TemplateField
+          <TemplateField<MessageTemplates>
             name="dueSoon"
             label="رسالة التذكير بموعد هذا الشهر"
             vars={REMINDER_VARS}
@@ -173,89 +155,5 @@ export function MessagesSection({
         </PageSection>
       </Form>
     </FormProvider>
-  );
-}
-
-function TemplateField({
-  name,
-  label,
-  vars,
-  preview,
-  canEdit,
-  onReset,
-}: {
-  name: keyof MessageTemplates;
-  label: string;
-  vars: MessageVariable[];
-  preview: string;
-  canEdit: boolean;
-  onReset: () => void;
-}) {
-  const ref = useRef<HTMLTextAreaElement | null>(null);
-  const pendingSelection = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (pendingSelection.current === null) return;
-    const position = pendingSelection.current;
-    pendingSelection.current = null;
-    ref.current?.focus();
-    ref.current?.setSelectionRange(position, position);
-  }, [preview]);
-  return (
-    <FormField<MessageTemplates, typeof name>
-      name={name}
-      label={label}
-      render={({ field, a11y }) => {
-        const insert = (key: string) => {
-          const el = ref.current;
-          const token = `{${key}}`;
-          const v = field.value ?? "";
-          const at = el ? el.selectionStart : v.length;
-          const end = el ? el.selectionEnd : v.length;
-          field.onChange(v.slice(0, at) + token + v.slice(end));
-          pendingSelection.current = at + token.length;
-        };
-        return (
-          <div className="grid gap-2">
-            <Textarea
-              {...field}
-              {...a11y}
-              ref={(el) => {
-                ref.current = el;
-                field.ref(el);
-              }}
-              rows={8}
-              disabled={!canEdit}
-            />
-            {canEdit && (
-              <div className="flex flex-wrap items-center gap-2" aria-label={`متغيرات ${label}`}>
-                {vars.map((k) => (
-                  <Button
-                    key={k}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    title={MESSAGE_VARIABLES.find((m) => m.key === k)?.hint}
-                    onClick={() => insert(k)}
-                  >
-                    {`{${k}}`}
-                  </Button>
-                ))}
-                <Button type="button" variant="link" size="sm" onClick={onReset}>
-                  استعادة النص الأصلي
-                </Button>
-              </div>
-            )}
-            <div className="grid gap-1 rounded-xl bg-success/10 p-3">
-              <span className="text-caption text-muted-foreground">
-                كيف ستظهر (بقيم تجريبية)
-              </span>
-              <p className="text-body whitespace-pre-wrap" data-testid={`preview-${name}`}>
-                <MessagePreview text={preview} />
-              </p>
-            </div>
-          </div>
-        );
-      }}
-    />
   );
 }

@@ -45,7 +45,14 @@ import type {
   WithdrawStudentInput,
   AccountStanding,
   AcademicYear,
+  AbsenceFollowUp,
+  AbsenceNoticeInput,
   AbsenceReport,
+  AttendancePolicy,
+  AttendancePolicyPatch,
+  IsoMonth,
+  SectionRegister,
+  StudentAttendance,
   ActivityDashboard,
   AttendanceDay,
   AttendanceSheet,
@@ -876,6 +883,26 @@ export interface AttendanceRepository {
   absences(
     params: BranchFilter & YearFilter & { from: IsoDate; to: IsoDate },
   ): Promise<AbsenceReport>;
+  /** A student's days in a year; not found when their section is out of reach. */
+  student(params: YearFilter & { studentId: Id }): Promise<StudentAttendance>;
+  /** «كشف الشعبة»: a section's students against a month's school days. */
+  register(params: { sectionId: Id; month: IsoMonth }): Promise<SectionRegister>;
+  /**
+   * «متابعة الغياب»: the students enrolled now who reached the policy's limit.
+   * The guardian only for whoever may see guardians (DEC-052).
+   */
+  followUp(params: BranchFilter & YearFilter): Promise<AbsenceFollowUp>;
+  /**
+   * WhatsApp was opened to the student's guardian: one row in the operations
+   * log (`attendance.notify`), read back as the last notice.
+   * `attendance:update` and `guardians:view`.
+   */
+  recordNotice(
+    input: AbsenceNoticeInput,
+    key: IdempotencyKey,
+  ): Promise<{ at: IsoDateTime }>;
+  /** The limit, its days and the message; `school_settings:update`. */
+  updatePolicy(patch: AttendancePolicyPatch): Promise<AttendancePolicy>;
 }
 
 /* ---------- transport ---------- */

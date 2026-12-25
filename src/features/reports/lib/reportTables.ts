@@ -39,6 +39,8 @@ export type ReportTable = {
   currency: CurrencyCode | null;
   /** Columns that are numbers (right-aligned on the page). */
   numeric: boolean[];
+  /** Columns of one letter (the days of a month): narrow and centred. */
+  narrow?: boolean[];
 };
 
 /** A cell as text: what the page shows and the WhatsApp message quotes. */

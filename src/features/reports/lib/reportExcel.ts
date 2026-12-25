@@ -49,7 +49,9 @@ export function tablesToSheets(
       title: [...titleLines(reportTitle, context), ...(t.note ? [t.note] : [])],
       headers: t.headers,
       widths: t.headers.map((h, col) =>
-        Math.max(14, Math.min(40, h.length + 6, t.numeric[col] ? 18 : 40)),
+        t.narrow?.[col]
+          ? 5
+          : Math.max(14, Math.min(40, h.length + 6, t.numeric[col] ? 18 : 40)),
       ),
       formats: t.headers.map((_, col) => {
         const sample = t.rows.find((r) => r.cells[col] !== null)?.cells[col];
