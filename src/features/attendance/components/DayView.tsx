@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DayOffNotice } from "@/components/ui/day-off-notice";
 import { IconButton } from "@/components/ui/icon-button";
 import { Notice } from "@/components/ui/notice";
 import { PageContainer } from "@/components/ui/page-container";
@@ -17,7 +18,11 @@ import { PageSection } from "@/components/ui/page-section";
 import { QueryState } from "@/components/ui/query-state";
 import { useAttendanceDay } from "@/hooks/queries";
 import { useBranchMode } from "@/hooks/useBranchMode";
-import { attendanceRate, besideAttendanceDay } from "@/shared/attendance";
+import {
+  attendanceRate,
+  besideAttendanceDay,
+  isAttendanceDay,
+} from "@/shared/attendance";
 import { formatDateAr, relativeTimeAr } from "@/shared/dates";
 import { attendanceStatusLabels } from "@/shared/labels";
 import {
@@ -118,6 +123,10 @@ function Day({
   const several = new Set(d.sections.map((s) => s.branchId)).size > 1;
   return (
     <>
+      {/* A day that takes no entry says why itself, below. */}
+      {!isAttendanceDay(d.today) && !d.problem && (
+        <DayOffNotice mayFill={d.sections.some((s) => s.canSave)} />
+      )}
       <nav aria-label="اختيار اليوم" className="grid justify-items-start gap-1">
         <div className="flex items-center gap-3 max-sm:w-full">
           <IconButton

@@ -21,6 +21,7 @@ const act = (userId: string) =>
     academicYearId: seed.scenarios.currentYear,
   });
 
+const DAY_OFF = /اليوم الجمعة إجازة/;
 const Address = () => <output>{useLocation().search}</output>;
 
 const show = (query = "") =>
@@ -148,6 +149,31 @@ describe("AttendancePage", () => {
     expect(
       screen.queryByRole("button", { name: "تصدير وطباعة" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("on a Friday says it is a day off, over the day before", async () => {
+    vi.setSystemTime(new Date("2026-12-25T09:00:00Z"));
+    const page = show();
+    expect(await screen.findByText(DAY_OFF)).toHaveTextContent(
+      "اليوم الجمعة إجازة. يمكنك إكمال الأيام السابقة.",
+    );
+    expect(screen.getByText(/24 ديسمبر 2026/)).toBeInTheDocument();
+    page.unmount();
+
+    // Who only looks on is not told to record.
+    seed.db.permissions = seed.db.permissions.filter(
+      (p) => p.resource !== "attendance" || p.action === "view",
+    );
+    show();
+    expect(await screen.findByText(DAY_OFF)).toHaveTextContent(
+      /^اليوم الجمعة إجازة\.$/,
+    );
+  });
+
+  it("says nothing about a day off on a school day", async () => {
+    show();
+    await screen.findAllByRole("button", { name: /^تسجيل حضور/ });
+    expect(screen.queryByText(DAY_OFF)).not.toBeInTheDocument();
   });
 
   it("tells whoever may not see attendance", async () => {
