@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "tsup",
+    "predev": "node ../scripts/ensure-deps.mjs .",
     "dev": "tsx watch --env-file=.env src/index.ts",
     "start": "node --env-file=.env dist/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.parity.json",
