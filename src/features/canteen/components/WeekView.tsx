@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { usePermission } from "@/auth/usePermission";
 import { Button } from "@/components/ui/button";
+import { DayOffNotice } from "@/components/ui/day-off-notice";
 import { IconButton } from "@/components/ui/icon-button";
 import { Notice } from "@/components/ui/notice";
 import { PageContainer } from "@/components/ui/page-container";
@@ -183,6 +184,9 @@ function Week({
   const isThisWeek = canteenWeekOf(w.today).from === w.from;
   return (
     <>
+      {!isCanteenDay(w.today) && (
+        <DayOffNotice mayFill={mayCreate && w.branch !== null} />
+      )}
       <nav aria-label="اختيار الأسبوع" className="grid justify-items-start gap-1">
         <div className="flex items-center gap-3 max-sm:w-full">
           <IconButton

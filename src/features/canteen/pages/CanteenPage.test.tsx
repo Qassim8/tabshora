@@ -174,6 +174,9 @@ describe("CanteenPage", () => {
     expect(
       screen.getByRole("button", { name: "الأسبوع التالي" }),
     ).toBeDisabled();
+    expect(
+      screen.getByText("اليوم الجمعة إجازة. يمكنك إكمال الأيام السابقة."),
+    ).toBeInTheDocument();
     // An invoice is dated in the week shown.
     await user.click(await ready("إضافة فاتورة"));
     const sheet = await screen.findByRole("dialog");
@@ -191,6 +194,7 @@ describe("CanteenPage", () => {
     act(seed.users.owner, "all");
     show();
     expect(await screen.findByText(/اختر فرعاً من أعلى الصفحة/)).toBeInTheDocument();
+    expect(screen.queryByText(/إجازة/)).not.toBeInTheDocument();
     const list = await screen.findByRole("list", { name: "إيراد أيام الأسبوع" });
     const branch = seed.db.branches.find(
       (b) => b.id === seed.scenarios.branches.riyadh,
