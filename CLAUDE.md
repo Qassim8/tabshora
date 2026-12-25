@@ -148,6 +148,8 @@ npm run typecheck  # tsc --noEmit -p tsconfig.app.json
 npm run test       # Vitest (jsdom + Testing Library)
 ```
 
+`npm run dev` (هنا وفي `server/`) يسبقه `scripts/ensure-deps.mjs`: يقارن ملف القفل بالمثبَّت ويثبّت الناقص وحده، ولا يكتب ملف القفل. مكتبة جديدة = `package.json` وملف القفل معاً في الالتزام نفسه.
+
 شغّل lint و typecheck و test قبل أي التزام.
 
 ## ديون تقنية معروفة
