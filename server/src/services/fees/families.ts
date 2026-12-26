@@ -29,6 +29,7 @@ import { adjustmentOf, chargeOf, presetOf, financePolicyOf, siblingRanksOf, type
 import { moneyOfFamilies, type FamilyMoney } from "./money";
 
 export type FamilyAccountRow = {
+  payerNumber: string;
   id: Id;
   guardianId: Id;
   notes: string | null;
@@ -111,7 +112,7 @@ export async function loadFamilies(q: Q, ids: readonly Id[]): Promise<LoadedFami
     const own = chargesOf.get(a.id) ?? [];
     const enr = [...kidIds].flatMap((id) => enrollmentsOf.get(id) ?? []);
     out.push({
-      account: { id: a.id, guardianId: a.guardianId, notes: a.notes, createdAt: ts(a.createdAt), updatedAt: ts(a.updatedAt), createdBy: a.createdBy },
+      account: { id: a.id, guardianId: a.guardianId, payerNumber: a.payerNumber, notes: a.notes, createdAt: ts(a.createdAt), updatedAt: ts(a.updatedAt), createdBy: a.createdBy },
       guardian,
       kidIds,
       enrollments: enr,

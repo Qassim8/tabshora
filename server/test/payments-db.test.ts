@@ -20,7 +20,7 @@ beforeAll(async () => {
   await q("insert into branches (id, name, code, gender_policy, created_by) values ($1,'الرئيسي','MN','mixed',$2)", [ids.branch, USER]);
   await q("insert into academic_years (id, name, start_date, end_date, is_current, created_by) values ($1,'2026–2027','2026-08-01','2027-06-30',true,$2)", [ids.year, USER]);
   await q("insert into guardians (id, full_name, phone, created_by) values ($1,'سامي علي الأمين','+966500000001',$2)", [ids.guardian, USER]);
-  await q("insert into family_accounts (id, guardian_id, created_by) values ($1,$2,$3)", [ids.family, ids.guardian, USER]);
+  await q("insert into family_accounts (id, guardian_id, payer_number, created_by) values ($1,$2,'P-00001',$3)", [ids.family, ids.guardian, USER]);
   await q("insert into cashboxes (id, branch_id, name, currency, methods, created_by) values ($1,$2,'الصندوق','SAR','{cash,bank_transfer}',$3)", [ids.box, ids.branch, USER]);
 });
 afterAll(() => t.drop());

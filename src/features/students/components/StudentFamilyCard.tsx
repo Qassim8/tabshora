@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { MoneyText } from "@/components/ui/money-text";
+import { PayerNumber } from "@/components/ui/payer-number";
 import { QueryState } from "@/components/ui/query-state";
 import { useFamily, useStudentAccount } from "@/hooks/queries";
 import { useCurrencyVisibility } from "@/hooks/useCurrencyVisibility";
@@ -67,6 +68,10 @@ function PayerCard({
         <div className="grid gap-1">
           <p className="text-small text-muted-foreground">يدفع رسومه</p>
           <p className="text-lg font-semibold">{payerName}</p>
+          <PayerNumber
+            value={family.data?.account.payerNumber}
+            className="text-small text-muted-foreground"
+          />
         </div>
         <div className="flex flex-wrap gap-2">
           {enrollment && (

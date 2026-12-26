@@ -64,10 +64,11 @@ async function checkAccess(ctx: Ctx, data: Parsed): Promise<{ branchId: Id; acad
     if (c.identity) requireModule(ctx.modules, "identity");
     requirePermission(ctx.actor, "create", "students", target);
     requirePermission(ctx.actor, "create", "enrollments", target);
-    if (data.guardian.mode === "new") {
-      requirePermission(ctx.actor, "create", "guardians", target);
-      await requireGuardianIdentityWrite(ctx, null, data.guardian.data, first.branchId);
-    }
+    for (const g of [data.guardian, data.otherGuardian?.guardian])
+      if (g?.mode === "new") {
+        requirePermission(ctx.actor, "create", "guardians", target);
+        await requireGuardianIdentityWrite(ctx, null, g.data, first.branchId);
+      }
   }
   if (data.fees) {
     requireModule(ctx.modules, "fees");
@@ -106,6 +107,60 @@ export async function registerFamily(ctx: Ctx, raw: unknown): Promise<RegisterFa
   return out.replayed ? { ...body, replayed: true } : body;
 }
 
+type GuardianInput = Parsed["guardian"];
+
+/** Both phones before either is looked up, in one order, so two registrations never wait on each other. */
+async function lockNewPhones(tx: Tx, branchId: Id, guardians: readonly (GuardianInput | undefined)[]): Promise<void> {
+  const phones = new Set<string>();
+  for (const g of guardians)
+    if (g?.mode === "new") phones.add(await storedPhone(tx, branchId, g.data.phone, "رقم هاتف ولي الأمر"));
+  for (const phone of [...phones].sort()) await lockGuardianPhone(tx, phone);
+}
+
+/** The guardian picked, or the one typed in (whose phone is already locked). */
+async function resolveGuardian(tx: Tx, ctx: Ctx, branchId: Id, input: GuardianInput): Promise<Id> {
+  if (input.mode === "existing") {
+    const g = await tx.selectFrom("guardians").select("id").where("id", "=", input.guardianId).forUpdate().executeTakeFirst();
+    if (!g) throw notFound("ولي الأمر");
+    return g.id;
+  }
+  const g = input.data;
+  const phone = await storedPhone(tx, branchId, g.phone, "رقم هاتف ولي الأمر");
+  const altPhone = blankToNull(g.altPhone) === null ? null : await storedPhone(tx, branchId, g.altPhone ?? "", "الرقم البديل");
+  const dup = (await guardiansWithPhone(tx, phone))[0];
+  if (dup && !input.confirmDuplicatePhone)
+    throw conflict("يوجد ولي أمر مسجل بنفس رقم الهاتف", { guardianId: dup.id });
+  const documentNumber = await cleanDocument(tx, branchId, g);
+  const made = await tx
+    .insertInto("guardians")
+    .values({
+      fullName: g.fullName.trim(),
+      phone,
+      altPhone,
+      email: g.email,
+      address: g.address,
+      preferredContact: g.preferredContact,
+      nationality: g.nationality ?? null,
+      documentType: g.documentType ?? null,
+      documentNumber: documentNumber ?? null,
+      createdBy: ctx.actor.userId,
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  await writeAudit(tx, {
+    actorId: ctx.actor.userId,
+    action: "guardian.create",
+    entityType: "guardian",
+    entityId: made.id,
+    branchId,
+    after: withoutGuardianIdentity(guardianOf(made)),
+    requestId: ctx.requestId,
+  });
+  return made.id;
+}
+
 async function registerInTransaction(
   tx: Tx,
   ctx: Ctx,
@@ -116,55 +171,13 @@ async function registerInTransaction(
   const actorId = ctx.actor.userId;
   const sections = await sectionInfos(tx, [...new Set(data.children.map((c) => c.placement.sectionId))], true);
 
-  /* the guardian */
-  let guardianId: Id;
-  if (data.guardian.mode === "existing") {
-    const g = await tx
-      .selectFrom("guardians")
-      .select("id")
-      .where("id", "=", data.guardian.guardianId)
-      .forUpdate()
-      .executeTakeFirst();
-    if (!g) throw notFound("ولي الأمر");
-    guardianId = g.id;
-  } else {
-    const g = data.guardian.data;
-    const phone = await storedPhone(tx, branchId, g.phone, "رقم هاتف ولي الأمر");
-    const altPhone = blankToNull(g.altPhone) === null ? null : await storedPhone(tx, branchId, g.altPhone ?? "", "الرقم البديل");
-    await lockGuardianPhone(tx, phone);
-    const dup = (await guardiansWithPhone(tx, phone))[0];
-    if (dup && !data.guardian.confirmDuplicatePhone)
-      throw conflict("يوجد ولي أمر مسجل بنفس رقم الهاتف", { guardianId: dup.id });
-    const documentNumber = await cleanDocument(tx, branchId, g);
-    const made = await tx
-      .insertInto("guardians")
-      .values({
-        fullName: g.fullName.trim(),
-        phone,
-        altPhone,
-        email: g.email,
-        address: g.address,
-        preferredContact: g.preferredContact,
-        nationality: g.nationality ?? null,
-        documentType: g.documentType ?? null,
-        documentNumber: documentNumber ?? null,
-        createdBy: actorId,
-        createdAt: ctx.now,
-        updatedAt: ctx.now,
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
-    guardianId = made.id;
-    await writeAudit(tx, {
-      actorId,
-      action: "guardian.create",
-      entityType: "guardian",
-      entityId: made.id,
-      branchId,
-      after: withoutGuardianIdentity(guardianOf(made)),
-      requestId: ctx.requestId,
-    });
-  }
+  /* the guardians: the payer, then the other one */
+  await lockNewPhones(tx, branchId, [data.guardian, data.otherGuardian?.guardian]);
+  const guardianId = await resolveGuardian(tx, ctx, branchId, data.guardian);
+  const other = data.otherGuardian
+    ? { id: await resolveGuardian(tx, ctx, branchId, data.otherGuardian.guardian), relation: data.otherGuardian.relation }
+    : null;
+  if (other?.id === guardianId) throw validation("لا يُضاف ولي الأمر نفسه مرتين");
 
   /* the children, in the order sent (that is the order of registration) */
   const students: Student[] = [];
@@ -234,6 +247,20 @@ async function registerInTransaction(
         updatedAt: ctx.now,
       })
       .execute();
+    if (other)
+      await tx
+        .insertInto("studentGuardians")
+        .values({
+          studentId: row.id,
+          guardianId: other.id,
+          relation: other.relation,
+          isPayer: false,
+          isPrimaryContact: false,
+          createdBy: actorId,
+          createdAt: ctx.now,
+          updatedAt: ctx.now,
+        })
+        .execute();
     const enrollment = await tx
       .insertInto("enrollments")
       .values({
@@ -280,7 +307,7 @@ async function registerInTransaction(
       entityType: "student",
       entityId: row.id,
       branchId: section.branchId,
-      after: { ...student, guardianIds: [guardianId], payerGuardianId: guardianId, sectionId: section.id },
+      after: { ...student, guardianIds: other ? [guardianId, other.id] : [guardianId], payerGuardianId: guardianId, sectionId: section.id },
       requestId: ctx.requestId,
     });
   }

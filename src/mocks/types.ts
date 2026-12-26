@@ -116,6 +116,8 @@ export type MockDb = {
   /** Receipt counters, keyed `branchId/academicYearId` (DEC-039). */
   paymentSequences: Record<string, number>;
   studentSequence: number;
+  /** The last «رقم ولي الأمر» given (DEC-053). */
+  payerSequence: number;
   /** Health/private notes: a separate table behind `student_sensitive`. */
   studentSensitive: StudentSensitive[];
   /** Identity data: a separate table behind `student_identity`. */

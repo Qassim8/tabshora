@@ -168,6 +168,11 @@ export async function exportStudents(ctx: Ctx, params: StudentExportQuery): Prom
       : [],
   );
   const linksOf = byKey(links, (l) => l.studentId);
+  const numberOf = new Map(
+    guardianIds.length
+      ? (await db.selectFrom("familyAccounts").select(["guardianId", "payerNumber"]).where("guardianId", "in", guardianIds).execute()).map((r) => [r.guardianId, r.payerNumber] as const)
+      : [],
+  );
   const identities = new Map(
     has("identity") && ids.length
       ? (await db.selectFrom("studentIdentity").selectAll().where("studentId", "in", ids).execute()).map((r) => [r.studentId, identityOf(r)] as const)
@@ -203,7 +208,7 @@ export async function exportStudents(ctx: Ctx, params: StudentExportQuery): Prom
         links: (linksOf.get(p.id) ?? []).flatMap((l) => {
           const guardian = guardians.get(l.guardianId);
           return guardian
-            ? [{ guardian, relation: l.relation as ExportStudentSource["links"][number]["relation"], isPayer: l.isPayer }]
+            ? [{ guardian, relation: l.relation as ExportStudentSource["links"][number]["relation"], isPayer: l.isPayer, payerNumber: numberOf.get(l.guardianId) ?? null }]
             : [];
         }),
         identity: identities.get(p.id) ?? null,

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays } from "@/shared/dates";
 import { AppError } from "@/shared/errors";
 import { splitFullName } from "@/shared/names";
+import { formatPayerNumber } from "@/shared/payerNumber";
 import type { RegisterFamilyInput, RegisterFamilyResult } from "@/shared/schemas";
 import { unpaidChargesOf } from "@/mocks/ops/family";
 import { parityTargets } from "@/test/parity";
@@ -83,7 +84,7 @@ describe("students on the server", () => {
           "payment_schedule_lines",
         ].map(count),
       )
-    ).join("/") + "/" + String((await raw().query("select last_value from school_counters where name = 'student_number'")).rows[0]?.last_value);
+    ).join("/") + "/" + (await raw().query("select last_value from school_counters order by name")).rows.map((r) => String(r.last_value)).join("/");
 
   describe("the audit log never holds a sensitive value (DEC-012, DEC-015)", () => {
     const secrets = ["1000000009", "بذرة سرية للحساسية", "اسم أم سري", "رقم هوية الولي 1234567890"];
@@ -279,6 +280,17 @@ describe("students on the server", () => {
       expect(stored.map((s) => s.id)).toEqual(winner.students.map((s) => s.id));
       expect(stored).toHaveLength(1);
       expect(await h.probe.rows("students", { fullName: names[1 - won]! })).toHaveLength(0);
+    });
+
+    it("four new payers registered at once: four numbers in a row, none twice and none skipped (DEC-053)", async () => {
+      await raw().query(`
+        create function slow_account() returns trigger language plpgsql as $$ begin perform pg_sleep(0.1); return new; end $$;
+        create trigger slow_account before insert on family_accounts for each row execute function slow_account();`);
+      const last = h.seed.db.payerSequence;
+      const names = ["ليان محمد الحربي", "نورة محمد الحربي", "ريم محمد الحربي", "هند محمد الحربي"];
+      const done = await Promise.all(names.map((name, i) => h.services.students.registerFamily(request(`050999300${i}`, [child(name)]))));
+      const { rows } = await raw().query("select payer_number from family_accounts where guardian_id = any($1) order by 1", [done.map((d) => d.guardianId)]);
+      expect(rows.map((r) => r.payer_number)).toEqual([1, 2, 3, 4].map((n) => formatPayerNumber(last + n)));
     });
 
     it("two requests with the same key at once: one registration, both get its result", async () => {

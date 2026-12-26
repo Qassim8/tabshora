@@ -49,7 +49,7 @@ async function makeFamilies(ids: string[]): Promise<void> {
       "insert into guardians (full_name, phone, created_by) values ('ولي أمر تجريبي', $1, $2) returning id",
       [`+9665${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`, SYSTEM_USER_ID],
     );
-    await f.t.owner.query("insert into family_accounts (id, guardian_id, created_by) values ($1, $2, $3)", [
+    await f.t.owner.query("insert into family_accounts (id, guardian_id, payer_number, created_by) values ($1, $2, 'T-' || $1::uuid, $3)", [
       id,
       g.rows[0]?.id,
       SYSTEM_USER_ID,

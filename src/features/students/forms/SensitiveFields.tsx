@@ -9,18 +9,24 @@ import type { SensitiveValues } from "./sensitiveValues";
 
 /**
  * The structured health/private fields, shared by registration and the edit
- * sheet. Needs a surrounding form provider whose values include
- * SensitiveValues.
+ * sheet. Needs a surrounding form provider whose values are SensitiveValues,
+ * or hold them under `base` («children.0.sensitive»).
  */
-export function SensitiveFields() {
+export function SensitiveFields({ base }: { base?: string }) {
   const { control } = useFormContext<SensitiveValues>();
-  const restrictions = useFieldArray({ control, name: "pickupRestrictions" });
+  // Typed as the plain form; the prefix only says where in the values it sits.
+  const at = <K extends string>(name: K) =>
+    (base ? `${base}.${name}` : name) as K;
+  const restrictions = useFieldArray({
+    control,
+    name: at("pickupRestrictions"),
+  });
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField
           control={control}
-          name="allergies"
+          name={at("allergies")}
           label="الحساسية"
           render={({ field, a11y }) => (
             <Input {...field} {...a11y} autoComplete="off" />
@@ -28,7 +34,7 @@ export function SensitiveFields() {
         />
         <FormField
           control={control}
-          name="chronicConditions"
+          name={at("chronicConditions")}
           label="الأمراض المزمنة"
           render={({ field, a11y }) => (
             <Input {...field} {...a11y} autoComplete="off" />
@@ -37,17 +43,17 @@ export function SensitiveFields() {
       </div>
       <FormField
         control={control}
-        name="medications"
+        name={at("medications")}
         label="الأدوية"
         render={({ field, a11y }) => <Textarea {...field} {...a11y} rows={2} />}
       />
 
       <fieldset className="grid gap-3">
         <legend className="mb-1 text-small font-medium">
-          قيود استلام الطالب
+          من لا يُسمح له باستلام الطالب
         </legend>
         <p className="text-caption text-muted-foreground">
-          من لا يُسمح له باستلام الطالب، وسبب ذلك.
+          اكتب اسم الشخص وسبب المنع.
         </p>
         {restrictions.fields.map((item, index) => (
           <div
@@ -56,7 +62,7 @@ export function SensitiveFields() {
           >
             <FormField
               control={control}
-              name={`pickupRestrictions.${index}.personName`}
+              name={at(`pickupRestrictions.${index}.personName`)}
               label="الاسم"
               render={({ field, a11y }) => (
                 <Input {...field} {...a11y} autoComplete="off" />
@@ -64,7 +70,7 @@ export function SensitiveFields() {
             />
             <FormField
               control={control}
-              name={`pickupRestrictions.${index}.reason`}
+              name={at(`pickupRestrictions.${index}.reason`)}
               label="السبب"
               render={({ field, a11y }) => (
                 <Input {...field} {...a11y} autoComplete="off" />
@@ -72,7 +78,7 @@ export function SensitiveFields() {
             />
             <IconButton
               icon={<Trash2Icon />}
-              label={`حذف الشرط ${index + 1}`}
+              label={`حذف الشخص ${index + 1}`}
               type="button"
               className="sm:mt-6"
               onClick={() => restrictions.remove(index)}
@@ -87,14 +93,14 @@ export function SensitiveFields() {
             onClick={() => restrictions.append({ personName: "", reason: "" })}
           >
             <PlusIcon />
-            إضافة قيد
+            إضافة شخص
           </Button>
         </div>
       </fieldset>
 
       <FormField
         control={control}
-        name="otherNotes"
+        name={at("otherNotes")}
         label="ملاحظات أخرى"
         render={({ field, a11y }) => <Textarea {...field} {...a11y} rows={3} />}
       />

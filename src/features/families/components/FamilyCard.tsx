@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { ChevronLeftIcon } from "lucide-react";
+import { PayerNumber } from "@/components/ui/payer-number";
 import { PhoneText } from "@/components/ui/phone-text";
 import { cn } from "@/lib/utils";
 import { formatDateAr } from "@/shared/dates";
@@ -48,6 +49,10 @@ export function FamilyCard({
           </Link>
           <PhoneText
             value={f.guardianPhone}
+            className="text-small text-muted-foreground"
+          />
+          <PayerNumber
+            value={f.payerNumber}
             className="text-small text-muted-foreground"
           />
           {f.matchedVia && (

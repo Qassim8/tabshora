@@ -64,7 +64,7 @@
 
 | الجدول | يقابل | الأعمدة البارزة |
 | --- | --- | --- |
-| `school_counters` | — جديد | عدّاد `student_number` على مستوى المدرسة (DEC-014). |
+| `school_counters` | — جديد | عدّادا `student_number` (DEC-014) و`payer_number` (DEC-053) على مستوى المدرسة. |
 | `students` | `Student` | `student_number text UNIQUE`، والأجزاء الأربعة (DEC-016)، و**`full_name GENERATED ALWAYS AS (…) STORED`** بنفس منطق `shared/names.deriveFullName` (قص المسافات وإسقاط الجد الفارغ)، `gender CHECK`، `birth_date date`، `status CHECK`، `photo_attachment_id`. |
 | `student_sensitive` | `StudentSensitive` | `student_id UNIQUE`، `pickup_restrictions jsonb (array)`. خلف `student_sensitive`، ولا يدخل التدقيق. |
 | `student_identity` | `StudentIdentity` | `student_id UNIQUE`، `nationality char(2)`، `document_type CHECK`؛ و`expiry_date ≥ issue_date`. |
@@ -87,7 +87,7 @@
 | `fee_items` | `FeeItem` | `kind CHECK` (يرتّب التوزيع بـ`FEE_KIND_ORDER`). |
 | `price_list_entries` | `PriceListEntry` | فريد (year, branch, grade, fee_item)، `amount_minor > 0`. |
 | `discount_presets` | `DiscountPreset` | `type CHECK`، `value numeric(12,2)`؛ قيد شكل: النسبة ≤ 100 بلا عملة، والمبلغ عدد صحيح بعملة. |
-| `family_accounts` | `FamilyAccount` | `guardian_id UNIQUE`. **هدف القفل** في كل عملية مالية (04-transactions §0). |
+| `family_accounts` | `FamilyAccount` | `guardian_id UNIQUE`، و`payer_number UNIQUE` (DEC-053). **هدف القفل** في كل عملية مالية (04-transactions §0). |
 | `charges` | `Charge` | `kind CHECK`؛ قيد شكل: `fee` بطالب وبند، و`opening_balance` بلا طالب ولا بند؛ `amount_minor > 0` (الإجمالي)؛ `lifecycle CHECK` مع قيد شكل للإلغاء؛ **رسوم حية واحدة لكل (طالب، بند، عام)**. |
 | `charge_adjustments` | `ChargeAdjustment` | `amount_minor <> 0` (سالب خصم)؛ `percent numeric(5,2)` يلزم مع `input_mode='percent'`؛ `reason` إلزامي. `reverses_adjustment_id` = الخصم الذي يلغيه هذا الصف (مبلغ معاكس مطابق، مرة واحدة، DEC-044). **تُلحق فقط.** `reverses_adjustment_id` (DEC-044): صف معاكس واحد لكل خصم ملغى (فهرس فريد)، موجب وبوضع `amount` وبلا `preset_id`، وtrigger يفرض أنه يساوي الأصل بالضبط وعلى الرسم نفسه. |
 | `discount_suggestion_dismissals` | `DiscountSuggestionDismissal` | فريد (student, preset, year). |
@@ -216,6 +216,8 @@
 > **وُوئم الـmock في B2-1a:** `paymentSequences` بمفتاح `branchId/academicYearId` (`counterKey`)، والصيغة من `formatReceiptNumber`، والدوال النقية في `shared/receiptNumber.ts` يستعملها الخادم نفسها. رمز العام: سنتا البداية والنهاية (`2627`)، ولعام داخل سنة ميلادية واحدة تُقرأ بداية/بداية+1.
 
 **رقم الطالب:** `school_counters('student_number')` بالطريقة نفسها، على مستوى المدرسة (DEC-014).
+
+**رقم ولي الأمر:** `school_counters('payer_number')` كذلك، يُمنح عند فتح `family_accounts` (DEC-053).
 
 ## 8. جدول مفاتيح idempotency
 

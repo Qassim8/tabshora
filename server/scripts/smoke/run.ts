@@ -13,6 +13,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import pg from "pg";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { startStack, type Stack } from "./stack";
 
@@ -135,6 +136,14 @@ const steps: Step[] = [
       const sheet = page.getByRole("dialog").first();
       await sheet.getByLabel(/رقم هاتف ولي الأمر/).fill(`09${String(Date.now()).slice(-8)}`);
       await sheet.getByLabel(/اسم ولي الأمر الكامل/).fill("سامي علي الأمين");
+      // DEC-053: a second phone, how to be reached, and another guardian.
+      await sheet.getByLabel(/رقم هاتف آخر/).fill("0912345678");
+      await sheet.getByRole("combobox", { name: /وسيلة التواصل المفضلة/ }).click();
+      await page.getByRole("option", { name: "اتصال هاتفي" }).click();
+      await sheet.getByRole("button", { name: "إضافة ولي أمر آخر" }).click();
+      const mother = sheet.getByRole("region", { name: "ولي أمر آخر" });
+      await mother.getByLabel(/رقم هاتف ولي الأمر/).fill(`01${String(Date.now()).slice(-8)}`);
+      await mother.getByLabel(/اسم ولي الأمر الكامل/).fill("هدى حسن الطيب");
       await page.waitForTimeout(900);
       await sheet.getByRole("button", { name: "التالي" }).click();
       for (const [i, first] of ["ليان", "نورة", "سلمى"].entries()) {
@@ -149,6 +158,10 @@ const steps: Step[] = [
         const names = await options.allInnerTexts();
         // A girls' or mixed section, which takes her.
         await options.nth(names.findIndex((n) => !n.includes("بنين"))).click();
+        if (i === 0) {
+          await card.getByRole("button", { name: /الصحة ومن لا يُسمح له بالاستلام/ }).click();
+          await card.getByLabel(/^الأدوية/).fill("بخاخ الربو");
+        }
       }
       await sheet.getByRole("button", { name: "التالي" }).click();
       await sheet.getByRole("heading", { name: /مواعيد الدفع للأسرة كلها/ }).waitFor();
@@ -158,6 +171,37 @@ const steps: Step[] = [
       await open(page, stack, "/students?tab=guardians");
       await expectText(page, /سامي علي الأمين/);
       say("a family of three daughters is registered and listed");
+    },
+  },
+  {
+    // After `register-family`: the family it made is found by its number (DEC-053).
+    name: "payer-number",
+    run: async (page, stack, say) => {
+      const db = new pg.Client({ connectionString: stack.ownerUrl });
+      await db.connect();
+      const { rows } = await db.query<{ id: string; number: string; alt: string | null; contact: string; medications: string | null; guardians: number }>(`
+        select f.id, f.payer_number as number, g.alt_phone as alt, g.preferred_contact as contact,
+          (select max(s.medications) from student_sensitive s join student_guardians l on l.student_id = s.student_id where l.guardian_id = g.id) as medications,
+          (select count(distinct o.guardian_id)::int from student_guardians l join student_guardians o on o.student_id = l.student_id where l.guardian_id = g.id) as guardians
+        from family_accounts f join guardians g on g.id = f.guardian_id
+        where g.full_name = 'سامي علي الأمين' order by f.created_at desc limit 1`);
+      await db.end();
+      const family = rows[0];
+      if (!family) throw new Error("run register-family first");
+      if (!family.alt || family.contact !== "phone" || family.medications !== "بخاخ الربو" || family.guardians !== 2)
+        throw new Error(`not all of the registration was saved: ${JSON.stringify(family)}`);
+      const digits = String(Number(family.number.slice(2)));
+      for (const typed of [family.number, digits]) {
+        await open(page, stack, `/families?q=${typed}`);
+        const first = page.locator("main table tbody tr").first();
+        await first.getByText(family.number).waitFor();
+      }
+      await open(page, stack, `/families/${family.id}`);
+      await expectText(page, new RegExp(family.number));
+      await receive(page, "1");
+      await open(page, stack, `/payments?q=${digits}`);
+      await page.locator("main table tbody tr").first().getByRole("link", { name: /سامي علي الأمين/ }).waitFor();
+      say(`${family.number}: found by the number and by «${digits}», and so is the receipt`);
     },
   },
   {

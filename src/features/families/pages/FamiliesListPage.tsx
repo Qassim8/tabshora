@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
+import { PayerNumber } from "@/components/ui/payer-number";
 import { PhoneText } from "@/components/ui/phone-text";
 import { QueryState } from "@/components/ui/query-state";
 import { EmptyState } from "@/components/ui/states";
@@ -105,6 +106,10 @@ export default function FamiliesListPage() {
             <span className="font-medium">{row.original.guardianName}</span>
             <PhoneText
               value={row.original.guardianPhone}
+              className="text-caption text-muted-foreground"
+            />
+            <PayerNumber
+              value={row.original.payerNumber}
               className="text-caption text-muted-foreground"
             />
             {row.original.matchedVia && (
@@ -218,7 +223,7 @@ export default function FamiliesListPage() {
             value={q}
             onChange={(v) => set({ q: v })}
             label="بحث في أولياء الأمور"
-            placeholder="اسم ولي الأمر أو الطالب أو رقم الهاتف"
+            placeholder="اسم ولي الأمر أو الطالب أو الهاتف أو رقم ولي الأمر"
             className="sm:w-96"
           />
           {isFiltered && (

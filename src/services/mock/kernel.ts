@@ -220,6 +220,8 @@ export function page<T>(
   rows: readonly T[],
   raw: ListParams,
   sorters: Record<string, (a: T, b: T) => number> = {},
+  /** Rows that come before the others, in either direction. */
+  first: (row: T) => boolean = () => false,
 ): Paginated<T> {
   const p = ListParams.parse(raw);
   const sorter = p.sortBy ? sorters[p.sortBy] : undefined;
@@ -228,6 +230,7 @@ export function page<T>(
         p.sortDir === "desc" ? -sorter(a, b) : sorter(a, b),
       )
     : [...rows];
+  sorted.sort((a, b) => Number(first(b)) - Number(first(a)));
   const start = (p.page - 1) * p.pageSize;
   return {
     items: sorted.slice(start, start + p.pageSize),

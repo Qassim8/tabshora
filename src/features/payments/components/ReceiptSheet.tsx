@@ -10,6 +10,7 @@ import { FormField } from "@/components/ui/form-field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { MoneyInput } from "@/components/ui/money-input";
 import { MoneyText } from "@/components/ui/money-text";
+import { PayerNumber } from "@/components/ui/payer-number";
 import { QueryState } from "@/components/ui/query-state";
 import { SheetPanel } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -122,8 +123,9 @@ function ReceiptPanel({
       size="lg"
       title={`إيصال رقم ${p.number ?? ""}`}
       description={
-        <span className="inline-flex items-center gap-2">
+        <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
           {view.payerName}
+          <PayerNumber value={view.payerNumber} />
           {p.status !== "approved" && <StatusBadge kind="payment" status={p.status} />}
         </span>
       }

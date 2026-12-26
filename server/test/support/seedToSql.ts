@@ -182,7 +182,7 @@ export const PENDING: Record<string, readonly (keyof MockDb)[]> = {
     "employees",
     "teacherAssignments",
   ],
-  "folded into other tables": ["mustChangePassword", "accountLocks", "studentSequence", "paymentSequences"],
+  "folded into other tables": ["mustChangePassword", "accountLocks", "studentSequence", "payerSequence", "paymentSequences"],
 };
 
 export const pendingKeys = (): Set<string> =>
@@ -267,6 +267,7 @@ export async function seedToSql(
     await client.query("update school_counters set last_value = $1 where name = 'student_number'", [
       db.studentSequence,
     ]);
+    await client.query("update school_counters set last_value = $1 where name = 'payer_number'", [db.payerSequence]);
     // The receipt counters (`branch/year` -> last number; a row per pair here).
     for (const [key, last] of Object.entries(db.paymentSequences)) {
       const [branch, year] = key.split("/");

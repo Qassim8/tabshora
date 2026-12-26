@@ -31,6 +31,7 @@ import { day, type Ctx } from "../setup/common";
 import {
   countryCodeFor,
   countryFor,
+  ensureFamilyAccounts,
   formatStudentNumber,
   lockGuardianPhone,
   sectionInfos,
@@ -283,12 +284,7 @@ async function importInTransaction(
   for (const c of chunks(enrollments)) await tx.insertInto("enrollments").values(c).execute();
   for (const c of chunks(identities)) await tx.insertInto("studentIdentity").values(c).execute();
   // The payer's family account exists from the first child (DEC-024).
-  for (const c of chunks([...payers]))
-    await tx
-      .insertInto("familyAccounts")
-      .values(c.map((guardianId) => ({ guardianId, ...stamp })))
-      .onConflict((oc) => oc.column("guardianId").doNothing())
-      .execute();
+  await ensureFamilyAccounts(tx, ctx, [...payers]);
 
   const result: ImportResult = {
     created: students.length,

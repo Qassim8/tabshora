@@ -33,6 +33,7 @@ import {
   hasGuardianIdentityInput,
   withoutGuardianIdentity,
 } from "@/shared/identity";
+import { isSearchable, payerNumberOf } from "@/shared/payerNumber";
 import { matchesNameSearch } from "@/shared/text";
 import {
   countryCodeFor,
@@ -77,6 +78,24 @@ const textOrPhone = (
   matchesNameSearch(query, ...fields) ||
   (looksLikePhone(query) &&
     phones.some((p) => p && phoneMatchesQuery(p, query)));
+
+const payerNumberOfGuardian = (db: MockDb, guardianId: Id): string | null =>
+  familyByGuardian(db, guardianId)?.payerNumber ?? null;
+
+const hasTypedNumber = (db: MockDb, query: string, guardianId: Id): boolean => {
+  const number = payerNumberOf(query);
+  return number !== null && payerNumberOfGuardian(db, guardianId) === number;
+};
+
+/** A guardian by name, phone, or the number they pay under (DEC-053). */
+const matchesGuardian = (db: MockDb, query: string, g: Guardian): boolean =>
+  textOrPhone(query, [g.phone, g.altPhone], g.fullName) ||
+  hasTypedNumber(db, query, g.id);
+
+/** The payer whose number was typed comes before the others. */
+const byPayerNumber = (db: MockDb, query: string) => (a: Guardian, b: Guardian) =>
+  Number(hasTypedNumber(db, query, b.id)) -
+  Number(hasTypedNumber(db, query, a.id));
 
 /** Helpers shared by the students and guardians repositories. */
 function scopeHelpers(k: Kernel) {
@@ -253,6 +272,7 @@ export function filterStudentList(
           !anyFees ||
           (canFees(s) && s.standing === params.standing)) &&
         (search.trim() === "" ||
+          guardians.some((g) => hasTypedNumber(db, search, g.id)) ||
           textOrPhone(
             search,
             guardians.flatMap((g) => [g.phone, g.altPhone]),
@@ -584,6 +604,15 @@ export function mockStudents(k: Kernel): StudentsRepository {
                 isPayer: true,
                 isPrimaryContact: true,
               },
+              ...(data.otherGuardian
+                ? [
+                    {
+                      ...data.otherGuardian,
+                      isPayer: false,
+                      isPrimaryContact: false,
+                    },
+                  ]
+                : []),
             ],
             placement: c.placement,
             sensitive: c.sensitive,
@@ -617,14 +646,13 @@ export function mockStudents(k: Kernel): StudentsRepository {
     searchGuardians: (query) =>
       k.run(() => {
         const f = k.access("view", "guardians");
-        if (query.trim().length < 2) return [];
-        return k
-          .db()
-          .guardians.filter(
-            (g) =>
-              guardianReachable(g.id, f) &&
-              textOrPhone(query, [g.phone, g.altPhone], g.fullName),
+        if (!isSearchable(query)) return [];
+        const db = k.db();
+        return db.guardians
+          .filter(
+            (g) => guardianReachable(g.id, f) && matchesGuardian(db, query, g),
           )
+          .sort(byPayerNumber(db, query))
           .slice(0, 20)
           .map(shapeGuardian);
       }),
@@ -632,15 +660,14 @@ export function mockStudents(k: Kernel): StudentsRepository {
     lookupGuardians: (query) =>
       k.run((): GuardianLookup[] => {
         const f = k.access("view", "guardians");
-        if (query.trim().length < 2) return [];
+        if (!isSearchable(query)) return [];
         const db = k.db();
         const studentsF = accessFilter(f.actor.grants, "view", "students");
         return db.guardians
           .filter(
-            (g) =>
-              guardianReachable(g.id, f) &&
-              textOrPhone(query, [g.phone, g.altPhone], g.fullName),
+            (g) => guardianReachable(g.id, f) && matchesGuardian(db, query, g),
           )
+          .sort(byPayerNumber(db, query))
           .slice(0, 8)
           .map((g) => {
             const links = db.studentGuardians.filter(
@@ -665,6 +692,7 @@ export function mockStudents(k: Kernel): StudentsRepository {
             const payer = db.guardians.find((x) => x.id === payerId);
             return {
               guardian: shapeGuardian(g),
+              payerNumber: payerNumberOfGuardian(db, g.id),
               relation,
               isPayer,
               payer: payer
@@ -812,11 +840,7 @@ export function mockGuardians(k: Kernel): GuardiansRepository {
           .filter(
             (g) =>
               guardianReachable(g.id, f) &&
-              textOrPhone(
-                params.search ?? "",
-                [g.phone, g.altPhone],
-                g.fullName,
-              ),
+              matchesGuardian(db, params.search ?? "", g),
           )
           .map((g) => {
             const kids = childrenOf(g.id, fs);

@@ -32,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PayerNumber } from "@/components/ui/payer-number";
 import { SheetPanel, useRequestSheetClose } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -263,6 +264,7 @@ function PaymentFormPanel({
         open
         onOpenChange={onOpenChange}
         title={title}
+        description={<PayerNumber value={draft.payerNumber} />}
         size="lg"
         footer={
           <>

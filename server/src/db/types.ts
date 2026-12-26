@@ -343,6 +343,7 @@ export interface FamilyAccounts {
   guardianId: string;
   id: Generated<string>;
   notes: string | null;
+  payerNumber: string;
   updatedAt: Generated<Timestamp>;
 }
 

@@ -9,6 +9,7 @@ import { sql, type Expression, type RawBuilder, type SqlBool } from "kysely";
 import { notFound } from "@/shared/errors";
 import { normalizeDocumentNumber } from "@/shared/identity";
 import { accessFilter, can, type AccessFilter } from "@/shared/permissions";
+import { isSearchable } from "@/shared/payerNumber";
 import { normalizePhone } from "@/shared/phone";
 import type {
   ChildRef,
@@ -29,7 +30,7 @@ import type {
 } from "@/shared/schemas";
 import type { Db, Tx } from "../../db";
 import { listAccess, requirePermission, requireModule, scopeCondition } from "../access";
-import { phoneHas, wordsIn } from "../search";
+import { guardianHasPayerNumber, phoneHas, wordsIn } from "../search";
 import { standingsOf, summariesOf, loadFamilies } from "../fees/families";
 import { readPage, type PageSpec } from "../paging";
 import { day, type Ctx } from "../setup/common";
@@ -130,7 +131,8 @@ export function studentsInYear(f: AccessFilter, params: StudentFilterParams, sta
     where.push(
       sql<SqlBool>`(${wordsIn(search, hay)} or exists (
         select 1 from student_guardians x join guardians sg on sg.id = x.guardian_id
-        where x.student_id = s.id and (${phoneHas(search, "sg.phone")} or ${phoneHas(search, "sg.alt_phone")})))`,
+        where x.student_id = s.id and (${phoneHas(search, "sg.phone")} or ${phoneHas(search, "sg.alt_phone")}
+          or ${guardianHasPayerNumber(search, "sg.id")})))`,
     );
   }
 
@@ -399,8 +401,9 @@ async function reachableGuardians(ctx: Ctx, f: AccessFilter, search: string, lim
   const r = await sql<Record<string, unknown>>`
     select g.* from guardians g
     where ${guardianReachable(f, "g.id")}
-      and (${wordsIn(search, sql<string>`g.full_name`)} or ${phoneHas(search, "g.phone")} or ${phoneHas(search, "g.alt_phone")})
-    order by g.created_at, g.id ${limit === null ? sql`` : sql`limit ${limit}`}`.execute(ctx.db);
+      and (${wordsIn(search, sql<string>`g.full_name`)} or ${phoneHas(search, "g.phone")} or ${phoneHas(search, "g.alt_phone")}
+        or ${guardianHasPayerNumber(search, "g.id")})
+    order by ${guardianHasPayerNumber(search, "g.id")} desc, g.created_at, g.id ${limit === null ? sql`` : sql`limit ${limit}`}`.execute(ctx.db);
   const ids = r.rows.map((x) => String(x.id));
   if (ids.length === 0) return [];
   const rows = await ctx.db.selectFrom("guardians").selectAll().where("id", "in", ids).execute();
@@ -413,13 +416,13 @@ async function reachableGuardians(ctx: Ctx, f: AccessFilter, search: string, lim
 
 export async function searchGuardians(ctx: Ctx, query: string): Promise<Guardian[]> {
   const f = listAccess(ctx.actor, "view", "guardians");
-  if (query.trim().length < 2) return [];
+  if (!isSearchable(query)) return [];
   return shapeGuardians(ctx, await reachableGuardians(ctx, f, query, 20));
 }
 
 export async function lookupGuardians(ctx: Ctx, query: string): Promise<GuardianLookup[]> {
   const f = listAccess(ctx.actor, "view", "guardians");
-  if (query.trim().length < 2) return [];
+  if (!isSearchable(query)) return [];
   const sf = accessFilter(ctx.actor.grants, "view", "students");
   const found = await reachableGuardians(ctx, f, query, 8);
   const out: GuardianLookup[] = [];
@@ -445,6 +448,7 @@ export async function lookupGuardians(ctx: Ctx, query: string): Promise<Guardian
       !isPayer && payers.length === 1 && payers[0]
         ? await ctx.db.selectFrom("guardians").select(["id", "fullName", "phone"]).where("id", "=", payers[0].guardianId).executeTakeFirst()
         : undefined;
+    const account = await ctx.db.selectFrom("familyAccounts").select("payerNumber").where("guardianId", "=", g.id).executeTakeFirst();
     const kids = await childrenOf(ctx.db, g.id, sf);
     const withGrades: GuardianLookup["children"] = [];
     for (const c of kids) {
@@ -457,6 +461,7 @@ export async function lookupGuardians(ctx: Ctx, query: string): Promise<Guardian
     }
     out.push({
       guardian: await shapeGuardian(ctx, g),
+      payerNumber: account?.payerNumber ?? null,
       relation,
       isPayer,
       payer: payerRow ? { id: payerRow.id, fullName: payerRow.fullName, phone: payerRow.phone } : null,
@@ -508,7 +513,8 @@ export async function listGuardians(ctx: Ctx, params: GuardianListParams): Promi
   const where: Expression<SqlBool>[] = [guardianReachable(f, "g.id")];
   if (search !== "")
     where.push(
-      sql<SqlBool>`(${wordsIn(search, sql<string>`g.full_name`)} or ${phoneHas(search, "g.phone")} or ${phoneHas(search, "g.alt_phone")})`,
+      sql<SqlBool>`(${wordsIn(search, sql<string>`g.full_name`)} or ${phoneHas(search, "g.phone")} or ${phoneHas(search, "g.alt_phone")}
+        or ${guardianHasPayerNumber(search, "g.id")})`,
     );
   const kids = sql`(select count(*) from student_guardians kl where kl.guardian_id = g.id and ${studentVisible(sf, "kl.student_id")})`;
   const total = await sql<{ n: string }>`select count(*) as n from guardians g where ${sql.join(where, sql` and `)}`.execute(ctx.db);

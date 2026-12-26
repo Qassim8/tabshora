@@ -97,12 +97,12 @@ describe("the collection lists, in SQL and by the shared rules", () => {
         }
   });
 
-  it.each(["محمد", "الامين محمد", "أم سارة", "0510000012", "٠٥٢٠٠٠٠٠١", "BIG-12", "big-3-", "05", "؟", "لا أحد بهذا الاسم"])("a search finds the same families: %s", async (search) => {
+  it.each(["محمد", "الامين محمد", "أم سارة", "0510000012", "٠٥٢٠٠٠٠٠١", "BIG-12", "big-3-", "P-00003", "٣", "05", "؟", "لا أحد بهذا الاسم"])("a search finds the same families: %s", async (search) => {
     const students = await db.selectFrom("students").select(["id", "fullName", "studentNumber"]).execute();
     const links = await db.selectFrom("studentGuardians as l").innerJoin("guardians as g", "g.id", "l.guardianId")
       .select(["l.studentId", "l.guardianId", "l.relation", "g.fullName", "g.phone", "g.altPhone"]).execute();
     const want = expected(everyone, null, SEED_TODAY).filter(({ x }) =>
-      familySearch(search, x.guardian, students.filter((s) => x.kidIds.has(s.id)).map((s) => ({ ...s, fullName: s.fullName ?? "" })),
+      familySearch(search, { ...x.guardian, payerNumber: x.account.payerNumber }, students.filter((s) => x.kidIds.has(s.id)).map((s) => ({ ...s, fullName: s.fullName ?? "" })),
         links.filter((l) => x.kidIds.has(l.studentId) && l.guardianId !== x.guardian.id) as never).hit);
     const page = await familyPage(db, { f: everyone, yearId: year(), branchId: null, search, asOf: SEED_TODAY, page: 1, pageSize: 1000 });
     expect([...page.ids].sort()).toEqual(want.map(({ x }) => x.account.id).sort());

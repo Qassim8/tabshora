@@ -5,12 +5,15 @@ import {
   Gender,
   GuardianRelation,
   IsoDate,
+  PreferredContact,
+  hasSensitiveContent,
   type FamilyChildInput,
   type FamilyFeesInput,
   type Id,
   type RegisterFamilyInput,
 } from "@/shared/schemas";
 import { NAME_SHAPE, nameValuesToParts } from "../forms/nameValues";
+import { EMPTY_SENSITIVE, valuesToSensitive } from "../forms/sensitiveValues";
 
 /** The screen's limit; the service itself has none. */
 export const MAX_CHILDREN = 5;
@@ -30,6 +33,9 @@ const GuardianValues = z
     fullName: z.string().trim(),
     phone: z.string().trim(),
     altPhone: z.string().trim(),
+    /** How they want to be reached; the e-mail is asked for only with it. */
+    preferredContact: PreferredContact,
+    email: z.string().trim(),
     relation: GuardianRelation,
     /** The phone is another guardian's and the user kept it on purpose. */
     confirmDuplicatePhone: z.boolean(),
@@ -62,9 +68,41 @@ const GuardianValues = z
       ctx.addIssue({
         code: "custom",
         path: ["altPhone"],
-        message: "الرقم البديل غير صالح",
+        message: "الرقم الآخر غير صالح (مثل 0501234567)",
+      });
+    if (
+      g.preferredContact === "email" &&
+      !z.email().safeParse(g.email).success
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["email"],
+        message: "اكتب بريداً إلكترونياً صحيحاً، أو اختر وسيلة تواصل أخرى",
       });
   });
+
+/** A row left empty is ignored; a half-filled one is asked to be finished. */
+const RestrictionValues = z
+  .object({ personName: z.string().trim(), reason: z.string().trim() })
+  .superRefine((r, ctx) => {
+    if (r.personName === "" && r.reason === "") return;
+    if (r.personName.length < 2)
+      ctx.addIssue({
+        code: "custom",
+        path: ["personName"],
+        message: "اكتب اسم الشخص",
+      });
+    if (r.reason.length < 2)
+      ctx.addIssue({ code: "custom", path: ["reason"], message: "اكتب السبب" });
+  });
+
+const SensitiveFormValues = z.object({
+  allergies: z.string(),
+  chronicConditions: z.string(),
+  medications: z.string(),
+  pickupRestrictions: z.array(RestrictionValues),
+  otherNotes: z.string(),
+});
 
 const ChildValues = z.object({
   key: z.string(),
@@ -81,18 +119,39 @@ const ChildValues = z.object({
   ),
   /** Same name and birth date as a registered student, and the user went on. */
   confirmDuplicateStudent: z.boolean(),
+  /** Health and pickup (DEC-053), all optional; needs `student_sensitive:update`. */
+  sensitive: SensitiveFormValues,
 });
 
 export const makeFamilySchema = (today: IsoDate) =>
   z
     .object({
       guardian: GuardianValues,
+      /** Another guardian of the same children; never the payer (DEC-053). */
+      otherGuardian: GuardianValues.nullable(),
       children: z
         .array(ChildValues)
         .min(1, "أضف ابناً واحداً على الأقل")
         .max(MAX_CHILDREN, `الحد الأقصى ${MAX_CHILDREN} أبناء في المرة الواحدة`),
     })
     .superRefine((v, ctx) => {
+      const o = v.otherGuardian;
+      if (o && o.mode === "existing" && v.guardian.mode === "existing") {
+        if (o.guardianId && o.guardianId === v.guardian.guardianId)
+          ctx.addIssue({
+            code: "custom",
+            path: ["otherGuardian", "guardianId"],
+            message: "هذا هو ولي الأمر نفسه. اختر شخصاً آخر أو احذف هذه الخانة.",
+          });
+      } else if (o && o.mode === "new" && v.guardian.mode === "new") {
+        const phone = normalizePhone(o.phone);
+        if (phone !== null && phone === normalizePhone(v.guardian.phone))
+          ctx.addIssue({
+            code: "custom",
+            path: ["otherGuardian", "phone"],
+            message: "هذا رقم ولي الأمر الأول. اكتب رقم الشخص الآخر.",
+          });
+      }
       v.children.forEach((c, i) => {
         if (c.birthDate && c.birthDate > today)
           ctx.addIssue({
@@ -106,6 +165,7 @@ export const makeFamilySchema = (today: IsoDate) =>
 export type FamilyFormInput = z.input<ReturnType<typeof makeFamilySchema>>;
 export type FamilyFormValues = z.output<ReturnType<typeof makeFamilySchema>>;
 export type ChildFormValues = FamilyFormValues["children"][number];
+export type GuardianFormValues = FamilyFormInput["guardian"];
 
 export const FAMILY_STEP_TITLES = [
   "ولي الأمر",
@@ -115,7 +175,7 @@ export const FAMILY_STEP_TITLES = [
 
 /** Fields validated when leaving each step. */
 export const FAMILY_STEP_FIELDS: readonly (readonly (keyof FamilyFormInput)[])[] =
-  [["guardian"], ["children"], []];
+  [["guardian", "otherGuardian"], ["children"], []];
 
 export const blankChild = (today: IsoDate): FamilyFormInput["children"][number] => ({
   key: newKey(),
@@ -128,15 +188,20 @@ export const blankChild = (today: IsoDate): FamilyFormInput["children"][number] 
   sectionId: "",
   startDate: today,
   confirmDuplicateStudent: false,
+  sensitive: { ...EMPTY_SENSITIVE, pickupRestrictions: [] },
 });
 
-export const blankGuardian = (): FamilyFormInput["guardian"] => ({
+export const blankGuardian = (
+  relation: GuardianRelation = "father",
+): GuardianFormValues => ({
   mode: "new",
   guardianId: null,
   fullName: "",
   phone: "",
   altPhone: "",
-  relation: "father",
+  preferredContact: "whatsapp",
+  email: "",
+  relation,
   confirmDuplicatePhone: false,
   childrenCount: 0,
 });
@@ -157,6 +222,7 @@ export function toChildInput(
   c: ChildFormValues,
   academicYearId: Id,
 ): FamilyChildInput {
+  const sensitive = valuesToSensitive(c.sensitive);
   return {
     student: {
       ...nameValuesToParts(c),
@@ -171,11 +237,30 @@ export function toChildInput(
       sectionId: c.sectionId,
       startDate: c.startDate,
     },
-    sensitive: null,
+    sensitive: hasSensitiveContent(sensitive) ? sensitive : null,
     identity: null,
     confirmDuplicateStudent: c.confirmDuplicateStudent,
   };
 }
+
+/** The guardian picked, or the one typed in. */
+const toGuardianInput = (
+  g: FamilyFormValues["guardian"],
+): RegisterFamilyInput["guardian"] =>
+  g.mode === "existing"
+    ? { mode: "existing", guardianId: g.guardianId ?? "" }
+    : {
+        mode: "new",
+        confirmDuplicatePhone: g.confirmDuplicatePhone,
+        data: {
+          fullName: g.fullName,
+          phone: g.phone,
+          altPhone: g.altPhone === "" ? null : g.altPhone,
+          email: g.preferredContact === "email" ? g.email : null,
+          address: null,
+          preferredContact: g.preferredContact,
+        },
+      };
 
 export function toFamilyInput(
   v: FamilyFormValues,
@@ -183,25 +268,14 @@ export function toFamilyInput(
   fees: FamilyFeesInput | null,
   idempotencyKey: string,
 ): RegisterFamilyInput {
-  const g = v.guardian;
   return {
     idempotencyKey,
-    guardian:
-      g.mode === "existing"
-        ? { mode: "existing", guardianId: g.guardianId ?? "" }
-        : {
-            mode: "new",
-            confirmDuplicatePhone: g.confirmDuplicatePhone,
-            data: {
-              fullName: g.fullName,
-              phone: g.phone,
-              altPhone: g.altPhone === "" ? null : g.altPhone,
-              email: null,
-              address: null,
-              preferredContact: "whatsapp",
-            },
-          },
-    relation: g.relation,
+    guardian: toGuardianInput(v.guardian),
+    relation: v.guardian.relation,
+    otherGuardian: v.otherGuardian && {
+      guardian: toGuardianInput(v.otherGuardian),
+      relation: v.otherGuardian.relation,
+    },
     children: v.children.map((c) => toChildInput(c, academicYearId)),
     fees,
   };
@@ -224,7 +298,7 @@ export function stepOfFamilySaveError(error: unknown): {
       ? (details as Record<string, unknown>)
       : {};
   if (rec.step === "fees") return { step: 2, message };
-  if ("guardianId" in rec || /ولي (ال)?أمر|الهاتف/.test(message))
+  if ("guardianId" in rec || /ولي (ال)?أمر|الهاتف|الرقم البديل/.test(message))
     return { step: 0, message };
   return { step: 1, message };
 }

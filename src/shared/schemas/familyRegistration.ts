@@ -62,6 +62,17 @@ export const RegisterFamilyInput = z
     guardian: RegisterGuardianInput.shape.guardian,
     /** The guardian's relation to every child in this registration. */
     relation: GuardianRelation,
+    /**
+     * Another guardian of the same children (the mother, an uncle), optional
+     * (DEC-053). Linked to each child; never the payer nor the first contact.
+     */
+    otherGuardian: z
+      .object({
+        guardian: RegisterGuardianInput.shape.guardian,
+        relation: GuardianRelation,
+      })
+      .nullable()
+      .default(null),
     /** 1 to 5 in the screen; the service sets no limit of its own. */
     children: z.array(FamilyChildInput).min(1, "أضف ابناً واحداً على الأقل"),
     fees: FamilyFeesInput.nullable().default(null),

@@ -58,6 +58,8 @@ export const StudentExportRow = z.object({
   payerName: z.string().nullable(),
   payerRelation: GuardianRelation.nullable(),
   payerPhone: z.string().nullable(),
+  /** «رقم ولي الأمر» (DEC-053). */
+  payerNumber: z.string().nullable(),
   /** null: group not exported, or not allowed for this student's branch. */
   identity: z
     .object({

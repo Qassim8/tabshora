@@ -51,6 +51,8 @@ export type FeeItemPatch = z.infer<typeof FeeItemPatch>;
 export const FamilyAccount = z.object({
   id: Id,
   guardianId: Id,
+  /** «رقم ولي الأمر» (DEC-053): given once by the service, `P-00125`. */
+  payerNumber: z.string(),
   notes: z.string().nullable(),
   ...auditFields,
 });
@@ -454,6 +456,8 @@ export const ReceiptSnapshot = z.object({
     fullName: z.string(),
     /** E.164. */
     phone: z.string(),
+    /** DEC-053; null on receipts printed before the numbers. */
+    payerNumber: z.string().nullable().default(null),
   }),
   children: z.array(
     z.object({

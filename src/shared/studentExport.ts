@@ -89,7 +89,7 @@ export type ExportStudentSource = {
   gradeName: string | null;
   sectionName: string | null;
   enrollmentDate: IsoDate | null;
-  links: readonly { guardian: Guardian; relation: GuardianRelation; isPayer: boolean }[];
+  links: readonly { guardian: Guardian; relation: GuardianRelation; isPayer: boolean; payerNumber: string | null }[];
   identity: StudentIdentity | null;
   sensitive: StudentSensitive | null;
   /** Asked for only when finance is exported for this student. */
@@ -139,6 +139,7 @@ export function buildExportRows(
       payerName: has("guardians") ? (payerLink?.guardian.fullName ?? null) : null,
       payerRelation: has("guardians") ? (payerLink?.relation ?? null) : null,
       payerPhone: has("guardians") ? (payerLink?.guardian.phone ?? null) : null,
+      payerNumber: has("guardians") ? (payerLink?.payerNumber ?? null) : null,
       identity: identity
         ? {
             nationality: src.identity?.nationality ?? null,

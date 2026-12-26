@@ -4,6 +4,7 @@ import { SearchIcon, XIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFamilies } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { isSearchable } from "@/shared/payerNumber";
 import { PAYER_SEARCH_ID } from "@/app/quickActions";
 import { FamilyCard } from "./FamilyCard";
 
@@ -16,7 +17,7 @@ const SHOWN = 6;
 export function FamilySearch() {
   const [q, setQ] = useState("");
   const search = useDebouncedValue(q.trim());
-  const active = search.length >= 2;
+  const active = isSearchable(search);
   const results = useFamilies(
     { page: 1, pageSize: SHOWN, search: active ? search : undefined },
     { enabled: active },
@@ -39,8 +40,8 @@ export function FamilySearch() {
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          aria-label="ابحث باسم ولي الأمر أو الطالب أو رقم الهاتف"
-          placeholder="اسم ولي الأمر أو الطالب أو الهاتف"
+          aria-label="ابحث باسم ولي الأمر أو الطالب أو رقم الهاتف أو رقم ولي الأمر"
+          placeholder="الاسم أو الهاتف أو رقم ولي الأمر"
           autoComplete="off"
           className="h-14 w-full rounded-2xl border-2 bg-card ps-12 pe-12 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:text-lg [&::-webkit-search-cancel-button]:hidden"
         />

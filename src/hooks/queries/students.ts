@@ -16,6 +16,7 @@ import type {
   DocumentType,
   ImportRowInput,
 } from "@/shared/schemas";
+import { isSearchable } from "@/shared/payerNumber";
 import {
   services,
   type IdentityExportParams,
@@ -176,7 +177,7 @@ export function useGuardianSearch(query: string) {
   return useQuery({
     queryKey: queryKeys.students.guardianSearch(s, q),
     queryFn: () => services.students.searchGuardians(q),
-    enabled: s.userId !== null && q.length >= 2,
+    enabled: s.userId !== null && isSearchable(q),
     staleTime: 30_000,
   });
 }
@@ -188,7 +189,7 @@ export function useGuardianLookup(query: string) {
   return useQuery({
     queryKey: queryKeys.students.guardianLookup(s, q),
     queryFn: () => services.students.lookupGuardians(q),
-    enabled: s.userId !== null && q.length >= 2,
+    enabled: s.userId !== null && isSearchable(q),
     staleTime: 30_000,
     placeholderData: keepPreviousData,
   });

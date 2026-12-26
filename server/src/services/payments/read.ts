@@ -19,6 +19,7 @@ import type {
   PaymentStatus,
   ReceiptView,
 } from "@/shared/schemas";
+import { isPayerNumberSearch } from "@/shared/payerNumber";
 import { matchesSearch } from "@/shared/text";
 import type { Tx } from "../../db";
 import { listAccess, requirePermission, scopeCondition } from "../access";
@@ -60,6 +61,7 @@ type Row = {
   receivedOn: string;
   at: Date;
   payerName: string;
+  payerNumber: string;
   receivedByName: string | null;
   amountMinor: string;
   refundedMinor: string;
@@ -83,7 +85,7 @@ export async function listPayments(ctx: Ctx, params: PaymentListParams): Promise
       where u.id in (select p.approved_by from payments p where ${visible})`.execute(tx);
     const found = await sql<Row>`
       select p.id, p.number, p.status, p.currency, p.received_on as "receivedOn", coalesce(p.approved_at, p.created_at) as at,
-        g.full_name as "payerName", u.full_name as "receivedByName", l.amount as "amountMinor", l.methods,
+        g.full_name as "payerName", fa.payer_number as "payerNumber", u.full_name as "receivedByName", l.amount as "amountMinor", l.methods,
         coalesce((select sum(r.amount_minor) from payment_refunds r where r.payment_id = p.id), 0) as "refundedMinor"
       from payments p
         join family_accounts fa on fa.id = p.family_account_id
@@ -101,7 +103,9 @@ export async function listPayments(ctx: Ctx, params: PaymentListParams): Promise
         and (${params.receivedBy ?? null}::uuid is null or p.approved_by = ${params.receivedBy ?? null})
         and (${params.method ?? null}::text is null or ${params.method ?? null} = any(l.methods))
       order by p.id`.execute(tx);
-    const rows = found.rows.filter((r) => matchesSearch(params.search ?? "", r.payerName, r.number));
+    const rows = found.rows.filter(
+      (r) => matchesSearch(params.search ?? "", r.payerName, r.number) || isPayerNumberSearch(params.search ?? "", r.payerNumber),
+    );
 
     const totals = new Map<string, PaymentListResult["totals"][number]>();
     for (const r of rows) {
@@ -117,7 +121,9 @@ export async function listPayments(ctx: Ctx, params: PaymentListParams): Promise
     const byDate = (a: Row, b: Row) => day(a.receivedOn).localeCompare(day(b.receivedOn)) || a.at.getTime() - b.at.getTime();
     const byNumber = (a: Row, b: Row) => (a.number ?? "").localeCompare(b.number ?? "", "ar");
     const by = params.sortBy === "number" ? byNumber : byDate;
-    rows.sort((a, b) => dir * by(a, b));
+    // «125» is in receipt numbers too: that payer's own come first (DEC-053).
+    const theirs = (r: Row) => Number(isPayerNumberSearch(params.search ?? "", r.payerNumber));
+    rows.sort((a, b) => theirs(b) - theirs(a) || dir * by(a, b));
 
     const shown = rows.slice((page - 1) * pageSize, page * pageSize);
     const full = shown.length
@@ -129,6 +135,7 @@ export async function listPayments(ctx: Ctx, params: PaymentListParams): Promise
       return {
         ...paymentOf(row),
         payerName: r.payerName,
+        payerNumber: r.payerNumber,
         total: { amountMinor: Number(r.amountMinor), currency: r.currency.trim() },
         methods: [...new Set(r.methods)],
         receivedByName: r.receivedByName ?? "—",
@@ -181,6 +188,7 @@ export async function getPaymentDraft(
     const school = await tx.selectFrom("schoolSettings").select("referenceCurrency").executeTakeFirstOrThrow();
     return {
       familyAccountId: family.account.id,
+      payerNumber: family.account.payerNumber,
       payerName: family.guardian.fullName,
       payerPhone: family.guardian.phone,
       branchId,
@@ -223,6 +231,7 @@ export async function getReceipt(ctx: Ctx, keys: ReceiptKeys, id: Id): Promise<R
       refundedMinor,
       payerName: family.guardian.fullName,
       payerPhone: family.guardian.phone,
+      payerNumber: family.account.payerNumber,
       remainingNowMinor,
       remainingAfterCancelMinor: remainingNowMinor + Math.max(0, heldMinor - credit),
       heldMinor,

@@ -455,6 +455,10 @@ export async function setPayer(ctx: Ctx, studentId: Id, guardianId: Id): Promise
   requirePermission(ctx.actor, "update", "students", place ?? undefined);
   requirePermission(ctx.actor, "update", "guardians", place ?? undefined);
   await inTransaction(ctx.db, async (tx) => {
+    // The new payer's account first: opening one takes the number counter,
+    // which comes before any family lock (04 §0.2).
+    if (!(await linksOf(tx, studentId)).some((l) => l.guardianId === guardianId)) throw notFound("ربط ولي الأمر");
+    await ensureFamilyAccount(tx, ctx, guardianId);
     // The payer's family before the student, as every change of money (04 §0.2).
     const seenPayer = await payerOf(tx, studentId);
     const family = seenPayer ? await familyOfGuardian(tx, seenPayer) : undefined;
@@ -472,7 +476,6 @@ export async function setPayer(ctx: Ctx, studentId: Id, guardianId: Id): Promise
         "للطالب رسوم غير مدفوعة: غيّر الدافع واذكر السبب لتنتقل الرسوم إلى ولي الأمر الجديد",
         { code: "payer_has_charges" },
       );
-    await ensureFamilyAccount(tx, ctx, guardianId);
     // Two statements: the partial unique index never sees two payers.
     await tx.updateTable("studentGuardians").set({ isPayer: false, updatedAt: ctx.now }).where("studentId", "=", studentId).where("isPayer", "=", true).execute();
     await tx.updateTable("studentGuardians").set({ isPayer: true, updatedAt: ctx.now }).where("id", "=", target.id).execute();

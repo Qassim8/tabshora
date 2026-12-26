@@ -60,7 +60,7 @@ export function StudentFilterBar({
     <Toolbar className="w-full">
       <div className="flex w-full gap-2 sm:w-auto">
         <SearchField
-          label="بحث بالاسم أو الرقم أو هاتف ولي الأمر"
+          label="بحث بالاسم أو الهاتف أو الرقم"
           value={text}
           onChange={setText}
         />

@@ -54,6 +54,7 @@ import {
   type OpenCharge,
 } from "@/shared/finance";
 import { formatMoney, money } from "@/shared/money";
+import { formatPayerNumber } from "@/shared/payerNumber";
 import { WITHDRAWAL_WAIVER_REASON } from "@/shared/lifecycle";
 import type { MockDb, OpContext } from "../types";
 import { writeAudit } from "./audit";
@@ -82,16 +83,18 @@ export const childrenOfFamily = (db: MockDb, family: FamilyAccount) =>
     .filter((l) => l.guardianId === family.guardianId && l.isPayer)
     .map((l) => l.studentId);
 
-/** Created with the first student whose payer is that guardian. */
+/** Created, with its number, with the first student whose payer is that guardian. */
 export function ensureFamilyAccount(
   ctx: OpContext,
   guardianId: Id,
 ): FamilyAccount {
   const existing = familyByGuardian(ctx.db, guardianId);
   if (existing) return existing;
+  ctx.db.payerSequence += 1;
   const row: FamilyAccount = {
     id: ctx.newId(),
     guardianId,
+    payerNumber: formatPayerNumber(ctx.db.payerSequence),
     notes: null,
     createdAt: ctx.now,
     updatedAt: ctx.now,

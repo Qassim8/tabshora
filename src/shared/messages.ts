@@ -237,7 +237,7 @@ export function absenceMessage(
 export function sampleReceipt(schoolName: string, currency: CurrencyCode) {
   return {
     receipt: {
-      payer: { guardianId: "", fullName: "عبدالله محمد الشهري", phone: "" },
+      payer: { guardianId: "", fullName: "عبدالله محمد الشهري", phone: "", payerNumber: null },
       amountMinor: 100000,
       totals: {
         netMinor: 1500000,

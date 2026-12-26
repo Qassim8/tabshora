@@ -18,6 +18,7 @@ import {
   type SiblingRank,
 } from "./finance";
 import { adjustmentKindLabels, guardianRelationLabels } from "./labels";
+import { isPayerNumberSearch } from "./payerNumber";
 import { looksLikePhone, phoneMatchesQuery } from "./phone";
 import { matchesNameSearch } from "./text";
 import type {
@@ -185,13 +186,13 @@ export function matchesFamilyFilter(r: FamilyListItem, filter: FamilyFilter | un
 type Person = { fullName: string; phone: string; altPhone: string | null };
 
 /**
- * The search of the collection list (DEC-028): the payer by name or phone,
- * any child by name or number, else another guardian of the children, whose
+ * The search of the collection list (DEC-028): the payer by name, phone
+ * or number (DEC-053), any child by name or number, else another guardian of the children, whose
  * name then says why the row is there.
  */
 export function familySearch(
   search: string,
-  payer: Person,
+  payer: Person & { payerNumber: string },
   kids: readonly { fullName: string; studentNumber: string }[],
   others: readonly (Person & { relation: GuardianRelation })[],
 ): { hit: boolean; matchedVia: string | null } {
@@ -199,7 +200,12 @@ export function familySearch(
   const phoneSearch = looksLikePhone(search);
   const phoneOf = (g: Person) =>
     phoneSearch && [g.phone, g.altPhone].some((p) => p && phoneMatchesQuery(p, search));
-  if (matchesNameSearch(search, payer.fullName) || phoneOf(payer)) return { hit: true, matchedVia: null };
+  if (
+    matchesNameSearch(search, payer.fullName) ||
+    phoneOf(payer) ||
+    isPayerNumberSearch(search, payer.payerNumber)
+  )
+    return { hit: true, matchedVia: null };
   const kidHit = kids.some(
     (s) =>
       matchesNameSearch(search, s.fullName) ||

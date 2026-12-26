@@ -8,6 +8,8 @@ type CollapsibleSectionProps = {
   description?: ReactNode;
   /** Optional sections start closed. */
   defaultOpen?: boolean;
+  /** Stays open whatever was pressed (a field inside has an error to fix). */
+  forceOpen?: boolean;
   /** Shown next to the title, e.g. "3/5" or a count. */
   badge?: ReactNode;
   className?: string;
@@ -19,11 +21,13 @@ function CollapsibleSection({
   title,
   description,
   defaultOpen = false,
+  forceOpen = false,
   badge,
   className,
   children,
 }: CollapsibleSectionProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [wanted, setOpen] = useState(defaultOpen);
+  const open = wanted || forceOpen;
   return (
     <Collapsible.Root
       open={open}

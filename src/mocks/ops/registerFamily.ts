@@ -217,6 +217,7 @@ export function registerFamily(
 
   const students: Student[] = [];
   let guardianId: Id | null = null;
+  let otherId: Id | null = null;
   for (const child of input.children) {
     const registration: RegisterStudentInput = {
       student: child.student,
@@ -230,6 +231,19 @@ export function registerFamily(
           isPayer: true,
           isPrimaryContact: true,
         },
+        ...(input.otherGuardian
+          ? [
+              {
+                guardian:
+                  otherId === null
+                    ? input.otherGuardian.guardian
+                    : { mode: "existing" as const, guardianId: otherId },
+                relation: input.otherGuardian.relation,
+                isPayer: false,
+                isPrimaryContact: false,
+              },
+            ]
+          : []),
       ],
       placement: child.placement,
       sensitive: child.sensitive,
@@ -239,6 +253,9 @@ export function registerFamily(
     const student = registerStudent(ctx, registration, options);
     students.push(student);
     guardianId ??= payerGuardianId(db, student.id);
+    otherId ??=
+      db.studentGuardians.find((l) => l.studentId === student.id && !l.isPayer)
+        ?.guardianId ?? null;
   }
   if (guardianId === null) throw notFound("ولي الأمر");
 

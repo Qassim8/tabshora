@@ -213,6 +213,114 @@ describe("<RegisterFamilySheet> (DEC-042)", () => {
     ).toBeInTheDocument();
   }, 30000);
 
+  /** Goes on through the fees and saves, then the new family's page. */
+  async function saveAll(user: User, router: ReturnType<typeof renderSheet>["router"]) {
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+    await user.click(
+      await screen.findByRole("button", { name: "حفظ التسجيل" }, { timeout: 6000 }),
+    );
+    await putOffFirstPayment(user);
+    await waitFor(
+      () => expect(router.state.location.pathname).not.toBe("/"),
+      { timeout: 5000 },
+    );
+  }
+
+  it("a second phone, the way to be reached, another guardian and the child's health, all in one save (DEC-053)", async () => {
+    const { user, router } = renderSheet();
+    await newGuardian(user, "سامي علي الغامدي", "0501112233");
+    await user.type(screen.getByLabelText(/رقم هاتف آخر/), "0501112244");
+    await user.click(screen.getByRole("combobox", { name: /وسيلة التواصل المفضلة/ }));
+    await user.click(await screen.findByRole("option", { name: "بريد إلكتروني" }));
+    await user.click(screen.getByRole("button", { name: "إضافة ولي أمر آخر" }));
+    const other = within(screen.getByRole("region", { name: "ولي أمر آخر" }));
+    await user.type(other.getByLabelText(/رقم هاتف ولي الأمر/), "0501112233");
+    await user.type(other.getByLabelText(/اسم ولي الأمر الكامل/), "نورة سعد الغامدي");
+
+    // The e-mail is asked for, and two people cannot have one phone.
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+    expect(await screen.findByText(/اكتب بريداً إلكترونياً صحيحاً/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText(/هذا رقم ولي الأمر الأول/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^البريد الإلكتروني/), "sami@example.com");
+    await user.clear(other.getByLabelText(/رقم هاتف ولي الأمر/));
+    await user.type(other.getByLabelText(/رقم هاتف ولي الأمر/), "0501112255");
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+
+    const card = within(await screen.findByRole("region", { name: "الابن 1" }, { timeout: 4000 }));
+    await fillChild(user, 0, "ليان");
+    await user.click(card.getByRole("button", { name: /الصحة ومن لا يُسمح له بالاستلام/ }));
+    await user.type(card.getByLabelText(/^الأدوية/), "بخاخ الربو");
+    await user.click(card.getByRole("button", { name: "إضافة شخص" }));
+    await user.type(card.getByLabelText(/^الاسم(?! الأول)/), "خالد سعد");
+    // A half-filled row is asked to be finished, in the open section.
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+    expect(await card.findByText("اكتب السبب")).toBeInTheDocument();
+    await user.type(card.getByLabelText(/^السبب/), "قرار محكمة");
+    await saveAll(user, router);
+
+    const { guardians, studentGuardians, studentSensitive } = seed.db;
+    const father = guardians.find((g) => g.phone === "+966501112233");
+    const mother = guardians.find((g) => g.phone === "+966501112255");
+    expect(father).toMatchObject({
+      altPhone: "+966501112244",
+      preferredContact: "email",
+      email: "sami@example.com",
+    });
+    const links = studentGuardians.filter((l) => l.guardianId === mother?.id);
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({ relation: "mother", isPayer: false });
+    expect(
+      studentSensitive.find((x) => x.studentId === links[0]?.studentId),
+    ).toMatchObject({
+      medications: "بخاخ الربو",
+      allergies: null,
+      pickupRestrictions: [{ personName: "خالد سعد", reason: "قرار محكمة" }],
+    });
+  }, 60000);
+
+  it("the other guardian can be removed again, and is optional", async () => {
+    const { user } = renderSheet();
+    await newGuardian(user, "سامي علي الغامدي", "0501112233");
+    await user.click(screen.getByRole("button", { name: "إضافة ولي أمر آخر" }));
+    await user.click(screen.getByRole("button", { name: "حذف ولي الأمر الآخر" }));
+    expect(screen.queryByRole("region", { name: "ولي أمر آخر" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "التالي" }));
+    expect(
+      await screen.findByRole("region", { name: "الابن 1" }, { timeout: 4000 }),
+    ).toBeInTheDocument();
+  }, 30000);
+
+  it("the registered payer is found by the school's number", async () => {
+    const account = seed.db.familyAccounts.find(
+      (f) => f.id === seed.scenarios.families.threeKids,
+    );
+    const guardian = seed.db.guardians.find((g) => g.id === account?.guardianId);
+    if (!account || !guardian) throw new Error("no family");
+    const { user } = renderSheet();
+    await user.click(await screen.findByRole("radio", { name: "ولي أمر مسجّل" }));
+    await user.type(screen.getByLabelText(/ابحث باسم ولي الأمر/), account.payerNumber);
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: `متابعة مع ${guardian.fullName}` },
+        { timeout: 4000 },
+      ),
+    );
+    expect(await screen.findByText(/يُحسب الخصم على الجميع/)).toBeInTheDocument();
+  }, 30000);
+
+  it("who may not write health notes is not offered them", async () => {
+    seed.db.permissions = seed.db.permissions.filter(
+      (p) => p.resource !== "student_sensitive",
+    );
+    const account = seed.db.familyAccounts.find(
+      (f) => f.id === seed.scenarios.families.threeKids,
+    );
+    renderSheet(account?.guardianId ?? null);
+    const card = await screen.findByRole("region", { name: "الابن 1" });
+    expect(within(card).queryByRole("button", { name: /الصحة/ })).toBeNull();
+  }, 20000);
+
   it("«لا، رقم مختلف» lets the user go on with the same number", async () => {
     const family = seed.db.familyAccounts.find(
       (f) => f.id === seed.scenarios.families.threeKids,

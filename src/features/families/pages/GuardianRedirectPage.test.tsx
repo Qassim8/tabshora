@@ -97,6 +97,7 @@ describe("old guardian links (DEC-028)", () => {
       ...family,
       id: crypto.randomUUID(),
       guardianId: link.guardianId,
+      payerNumber: "P-99999",
     });
     show(link.guardianId);
     expect(

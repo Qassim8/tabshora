@@ -152,7 +152,7 @@ async function familyItems(tx: Tx, ids: readonly Id[], { yearId, search, asOf }:
     const children = students.filter((s) => yearKidIds.has(s.id)).map((s) => ({ id: s.id, fullName: s.fullName }));
     const { matchedVia } = familySearch(
       search,
-      x.guardian,
+      { ...x.guardian, payerNumber: x.account.payerNumber },
       students.filter((s) => x.kidIds.has(s.id)),
       others
         .filter((o) => x.kidIds.has(o.studentId) && o.guardianId !== x.guardian.id)
@@ -161,6 +161,7 @@ async function familyItems(tx: Tx, ids: readonly Id[], { yearId, search, asOf }:
     const summaries = summariesOf(x, asOf, yearId);
     return [{
       familyAccountId: x.account.id,
+      payerNumber: x.account.payerNumber,
       guardianId: x.guardian.id,
       guardianName: x.guardian.fullName,
       guardianPhone: x.guardian.phone,

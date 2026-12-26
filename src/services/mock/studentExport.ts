@@ -66,6 +66,10 @@ export function buildStudentExport(
     : new Map<Id | null, typeof db.charges>();
   const allocations = has("finance") ? effectiveAllocations(db) : [];
 
+  const numberOf = new Map(
+    db.familyAccounts.map((f) => [f.guardianId, f.payerNumber]),
+  );
+
   const sources = items.flatMap((item): ExportStudentSource[] => {
     const student = studentById.get(item.id);
     if (!student) return [];
@@ -89,7 +93,7 @@ export function buildStudentExport(
         enrollmentDate: enr?.startDate ?? null,
         links: (linksOf.get(student.id) ?? []).flatMap((l) => {
           const guardian = guardianById.get(l.guardianId);
-          return guardian ? [{ guardian, relation: l.relation, isPayer: l.isPayer }] : [];
+          return guardian ? [{ guardian, relation: l.relation, isPayer: l.isPayer, payerNumber: numberOf.get(l.guardianId) ?? null }] : [];
         }),
         identity: identityOf.get(student.id) ?? null,
         sensitive: sensitiveOf.get(student.id) ?? null,

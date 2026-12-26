@@ -14,6 +14,7 @@ import {
   guardianRelationLabels,
   studentStatusLabels,
 } from "@/shared/labels";
+import { PAYER_NUMBER_LABEL } from "@/shared/payerNumber";
 import type {
   ExportFinance,
   ExportGroup,
@@ -77,6 +78,12 @@ const enrollmentColumns: Col[] = [
 
 const guardianColumns: Col[] = [
   { header: "ولي الأمر الدافع", width: 26, value: (r) => r.payerName },
+  {
+    header: PAYER_NUMBER_LABEL,
+    width: 13,
+    type: "text",
+    value: (r) => r.payerNumber,
+  },
   {
     header: "صلة القرابة",
     width: 11,

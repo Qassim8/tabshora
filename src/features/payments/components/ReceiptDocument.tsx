@@ -1,5 +1,6 @@
 import { Fragment, type CSSProperties } from "react";
 import { MoneyText } from "@/components/ui/money-text";
+import { PayerNumber } from "@/components/ui/payer-number";
 import { PhoneText } from "@/components/ui/phone-text";
 import { cn } from "@/lib/utils";
 import { formatDateAr } from "@/shared/dates";
@@ -176,9 +177,12 @@ export function ReceiptDocument({
         </p>
       )}
 
-      <p className={cn("font-semibold", thermal ? "text-[13px]" : "text-base")}>
-        مرحباً أ. {r.payer.fullName}
-      </p>
+      <div className="grid gap-0.5">
+        <p className={cn("font-semibold", thermal ? "text-[13px]" : "text-base")}>
+          مرحباً أ. {r.payer.fullName}
+        </p>
+        <PayerNumber value={r.payer.payerNumber} className="text-[12px]" />
+      </div>
 
       <section
         aria-label="المبلغ المستلم"

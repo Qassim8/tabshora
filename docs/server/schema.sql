@@ -332,7 +332,7 @@ $$;
 -- Gap-free counters (no SEQUENCE: a rolled-back transaction gives its
 -- number back). student_number is school-wide (DEC-014).
 CREATE TABLE school_counters (
-  name        text PRIMARY KEY CHECK (name IN ('student_number')),
+  name        text PRIMARY KEY CHECK (name IN ('student_number', 'payer_number')),
   last_value  bigint NOT NULL DEFAULT 0 CHECK (last_value >= 0)
 );
 
@@ -549,6 +549,7 @@ CREATE TABLE discount_presets (
 CREATE TABLE family_accounts (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   guardian_id  uuid NOT NULL UNIQUE REFERENCES guardians(id),
+  payer_number text NOT NULL UNIQUE,  -- «رقم ولي الأمر» P-00001 (DEC-053)
   notes        text,
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now(),

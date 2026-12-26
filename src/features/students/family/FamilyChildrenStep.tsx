@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { Link } from "react-router";
 import { PlusIcon, Trash2Icon } from "lucide-react";
+import { usePermission } from "@/auth/usePermission";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import { DateInput } from "@/components/ui/date-input";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -18,9 +20,15 @@ import {
 import { useToday } from "@/hooks/useToday";
 import { deriveFullName } from "@/shared/names";
 import { genderLabels } from "@/shared/labels";
-import type { GenderPolicy, SectionListItem } from "@/shared/schemas";
+import {
+  hasSensitiveContent,
+  type GenderPolicy,
+  type SectionListItem,
+} from "@/shared/schemas";
 import { nameValuesToParts } from "../forms/nameValues";
 import { SectionPicker } from "../forms/SectionPicker";
+import { SensitiveFields } from "../forms/SensitiveFields";
+import { valuesToSensitive } from "../forms/sensitiveValues";
 import {
   MAX_CHILDREN,
   blankChild,
@@ -47,6 +55,9 @@ export function FamilyChildrenStep() {
   const sections = useSections({ pageSize: 200 });
   const scope = useQueryScope();
   const branch = useBranches().data?.find((b) => b.id === scope.branchId);
+  const canHealth = usePermission("update", "student_sensitive", {
+    branchId: scope.branchId,
+  });
   const usable = (sections.data?.items ?? []).filter(
     (s) => s.branchId === scope.branchId && s.archivedAt === null,
   );
@@ -80,6 +91,7 @@ export function FamilyChildrenStep() {
               sections={usable}
               policy={branch?.genderPolicy ?? "mixed"}
               loading={sections.isPending}
+              canHealth={canHealth}
               onRemove={() => remove(i)}
               focusKey={open === f.key}
             />
@@ -112,6 +124,7 @@ function ChildCard({
   sections,
   policy,
   loading,
+  canHealth,
   onRemove,
   focusKey,
 }: {
@@ -120,10 +133,12 @@ function ChildCard({
   sections: readonly SectionListItem[];
   policy: GenderPolicy;
   loading: boolean;
+  /** May write health and pickup notes (`student_sensitive:update`). */
+  canHealth: boolean;
   onRemove: () => void;
   focusKey: boolean;
 }) {
-  const { control, setValue } = useFormContext<FamilyFormInput>();
+  const { control, setValue, formState } = useFormContext<FamilyFormInput>();
   const p = `children.${index}` as const;
   const c = useWatch({ control, name: p });
   const full = deriveFullName(
@@ -310,6 +325,21 @@ function ChildCard({
             </Label>
           </div>
         </Notice>
+      )}
+
+      {canHealth && (
+        <CollapsibleSection
+          title="الصحة ومن لا يُسمح له بالاستلام"
+          description="اختياري: الحساسية والأمراض المزمنة والأدوية، ومن لا يستلم الطالب."
+          badge={
+            hasSensitiveContent(valuesToSensitive(c.sensitive)) ? (
+              <span className="text-primary">(مضافة)</span>
+            ) : undefined
+          }
+          forceOpen={Boolean(formState.errors.children?.[index]?.sensitive)}
+        >
+          <SensitiveFields base={`${p}.sensitive`} />
+        </CollapsibleSection>
       )}
     </section>
   );

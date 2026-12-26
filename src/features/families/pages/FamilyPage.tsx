@@ -17,6 +17,7 @@ import { MoneyText } from "@/components/ui/money-text";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
+import { PayerNumber } from "@/components/ui/payer-number";
 import { PhoneText } from "@/components/ui/phone-text";
 import { QueryState } from "@/components/ui/query-state";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -132,6 +133,7 @@ function FamilyView({ family }: { family: FamilyDetail }) {
         className="flex flex-wrap items-center gap-x-4 gap-y-2"
       >
         <PhoneText value={guardian.phone} className="text-lg" />
+        <PayerNumber value={family.account.payerNumber} className="text-lg" />
         {wa && (
           <Button asChild variant="outline" className="h-11 sm:h-9">
             <a href={wa} target="_blank" rel="noopener noreferrer">

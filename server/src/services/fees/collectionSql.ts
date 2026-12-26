@@ -11,7 +11,7 @@ import type { AccessFilter } from "@/shared/permissions";
 import type { FamilyFilter, Id, IsoDate } from "@/shared/schemas";
 import type { Db, Tx } from "../../db";
 import { scopeCondition } from "../access";
-import { phoneHas, wordsIn } from "../search";
+import { payerNumberIs, phoneHas, wordsIn } from "../search";
 
 type Q = Db | Tx;
 const and = (parts: Expression<SqlBool>[]) => sql<SqlBool>`(${sql.join(parts, sql` and `)})`;
@@ -60,7 +60,7 @@ const branchIs = (branchId: Id | null) => (column: string) =>
   branchId === null ? sql<SqlBool>`true` : sql<SqlBool>`${sql.ref(column)} = ${branchId}`;
 
 /**
- * `familySearch`: the payer by name or phone, a child by name or number,
+ * `familySearch`: the payer by name, phone or number, a child by name or number,
  * another guardian by name or phone. Every guardian and student is folded
  * once (`people`), not once per family.
  */
@@ -71,7 +71,7 @@ const people = (search: string) => sql`
 const searched = (search: string): Expression<SqlBool> =>
   search === ""
     ? sql<SqlBool>`true`
-    : sql<SqlBool>`(fa.guardian_id in (select id from people)
+    : sql<SqlBool>`(${payerNumberIs(search, "fa.payer_number")} or fa.guardian_id in (select id from people)
     or fa.guardian_id in (select sg.guardian_id from student_guardians sg join student_guardians o on o.student_id = sg.student_id
                           join people on people.id = o.guardian_id where sg.is_payer)
     or fa.guardian_id in (select sg.guardian_id from student_guardians sg join students s on s.id = sg.student_id
@@ -89,7 +89,7 @@ export const familyRowsSql = ({ f, yearId, branchId, search, asOf }: FamilyRowsQ
       bool_or(t.net - t.paid > 0) as owes, bool_or(t.net > 0) as charged, bool_or(d.fam is not null and t.active) as dated
     from totals t left join dates d on d.fam = t.fam and d.currency = t.currency group by 1),
   rows as (
-    select fa.id, fa.created_at, g.full_name as name, coalesce(x.remaining, 0) as remaining, coalesce(x.overdue, 0) as overdue,
+    select fa.id, fa.created_at, ${payerNumberIs(search, "fa.payer_number")} as exact, g.full_name as name, coalesce(x.remaining, 0) as remaining, coalesce(x.overdue, 0) as overdue,
       coalesce(x.owes, false) as owes, coalesce(x.dated, false) as dated,
       case when x.overdue > 0 then 'overdue' when x.owes then 'remaining' when x.charged then 'paid' else 'none' end as standing
     from family_accounts fa join guardians g on g.id = fa.guardian_id left join figures x on x.fam = fa.id
@@ -127,7 +127,7 @@ export async function familyPage(
   const { rows } = await sql<{ ids: Id[] | null; total: string }>`
     ${familyRowsSql(query)},
     chosen as (select * from rows where ${filterSql(query.filter)}),
-    page as (select id, row_number() over (order by ${by} ${dir}, created_at, id) as n from chosen
+    page as (select id, row_number() over (order by exact desc, ${by} ${dir}, created_at, id) as n from chosen
              order by n limit ${query.pageSize} offset ${(query.page - 1) * query.pageSize})
     select (select array_agg(id order by n) from page) as ids, (select count(*) from chosen) as total`.execute(q);
   return { ids: rows[0]?.ids ?? [], total: Number(rows[0]?.total ?? 0) };

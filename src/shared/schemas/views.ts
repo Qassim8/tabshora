@@ -148,6 +148,8 @@ export type GuardianPhoneCheck = z.infer<typeof GuardianPhoneCheck>;
  */
 export const GuardianLookup = z.object({
   guardian: Guardian,
+  /** «رقم ولي الأمر», once they pay for a child (DEC-053). */
+  payerNumber: z.string().nullable(),
   /** Their usual relation to their children (father, mother…). */
   relation: StudentGuardian.shape.relation,
   /** Pays for at least one child. */
@@ -256,6 +258,7 @@ export type ScheduleLineView = z.infer<typeof ScheduleLineView>;
 
 export const FamilyListItem = z.object({
   familyAccountId: Id,
+  payerNumber: z.string(),
   guardianId: Id,
   guardianName: z.string(),
   guardianPhone: z.string(),
@@ -532,6 +535,7 @@ export type CurrentUser = z.infer<typeof CurrentUser>;
 export const PaymentListItem = Payment.extend({
   /** The payer guardian (the receipt is the family's). */
   payerName: z.string(),
+  payerNumber: z.string(),
   total: Money,
   /** How it was paid (one per line; mixed = several). */
   methods: z.array(PaymentMethod),
@@ -571,6 +575,7 @@ export type PaymentDraftOption = z.infer<typeof PaymentDraftOption>;
 /** What the «استلام دفعة» sheet needs for one payer in one branch. */
 export const PaymentDraft = z.object({
   familyAccountId: Id,
+  payerNumber: z.string(),
   payerName: z.string(),
   payerPhone: z.string(),
   branchId: Id,
@@ -607,6 +612,7 @@ export const ReceiptView = z.object({
   /** The payer's current name and phone (WhatsApp goes to today's number). */
   payerName: z.string(),
   payerPhone: z.string(),
+  payerNumber: z.string(),
   /** What is left on the payer now, all years, in the receipt's currency. */
   remainingNowMinor: z.int(),
   /** What would be left if this receipt were cancelled (the confirm text). */

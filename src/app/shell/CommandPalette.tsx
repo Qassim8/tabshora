@@ -13,9 +13,8 @@ import {
 } from "@/components/ui/command";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useEnabledModules } from "@/hooks/useModule";
+import { isSearchable } from "@/shared/payerNumber";
 import { navSections } from "../navigation";
-
-const MIN_QUERY = 2;
 
 type CommandPaletteProps = {
   open: boolean;
@@ -32,7 +31,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const { enabled } = useEnabledModules();
   const [query, setQuery] = useState("");
   const search = useDebouncedValue(query.trim(), 250);
-  const searching = search.length >= MIN_QUERY;
+  const searching = isSearchable(search);
   const canSeeStudents = navSections(grants, { modules: enabled }).some((s) =>
     s.items.some((i) => i.id === "students"),
   );
@@ -78,12 +77,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       }}
       shouldFilter={false}
       title="البحث السريع"
-      description="ابحث عن طالب بالاسم أو الرقم أو هاتف ولي الأمر، أو انتقل إلى صفحة"
+      description="ابحث عن طالب بالاسم أو الرقم أو هاتف ولي الأمر أو رقمه، أو انتقل إلى صفحة"
     >
       <CommandInput
         value={query}
         onValueChange={setQuery}
-        placeholder="اسم الطالب أو رقمه أو هاتف ولي الأمر…"
+        placeholder="اسم الطالب أو رقمه أو هاتف ولي الأمر أو رقمه…"
       />
       <CommandList className="max-h-[min(60dvh,24rem)]">
         {canSeeStudents && searching && (

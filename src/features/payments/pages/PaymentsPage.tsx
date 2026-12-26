@@ -10,6 +10,7 @@ import { Field } from "@/components/ui/form-field";
 import { MoneyText } from "@/components/ui/money-text";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
+import { PayerNumber } from "@/components/ui/payer-number";
 import { QueryState } from "@/components/ui/query-state";
 import {
   Select,
@@ -141,9 +142,13 @@ export default function PaymentsPage() {
         cell: ({ row }) => (
           <Link
             to={`/families/${row.original.familyAccountId}`}
-            className="hover:underline"
+            className="grid hover:underline"
           >
             {row.original.payerName}
+            <PayerNumber
+              value={row.original.payerNumber}
+              className="text-caption text-muted-foreground"
+            />
           </Link>
         ),
       },
@@ -195,7 +200,7 @@ export default function PaymentsPage() {
             value={q}
             onChange={(v) => set({ q: v })}
             label="بحث في الإيصالات"
-            placeholder="رقم الإيصال أو اسم ولي الأمر"
+            placeholder="رقم الإيصال أو اسم ولي الأمر أو رقمه"
             className="sm:w-80"
           />
           {isFiltered && (
@@ -370,6 +375,10 @@ export default function PaymentsPage() {
                     <StatusBadge kind="payment" status={p.status} />
                   </span>
                   <span>{p.payerName}</span>
+                  <PayerNumber
+                    value={p.payerNumber}
+                    className="text-small text-muted-foreground"
+                  />
                   <span className="flex items-center justify-between gap-2 text-small text-muted-foreground">
                     <span>
                       {formatDateAr(p.receivedOn)} · {methodText(p)}

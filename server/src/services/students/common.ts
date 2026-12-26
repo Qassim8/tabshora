@@ -9,6 +9,7 @@ import { validation } from "@/shared/errors";
 import { checkDocument, normalizeDocumentNumber, withoutGuardianIdentity } from "@/shared/identity";
 import { isModuleEnabled } from "@/shared/modules";
 import { can, type AccessFilter } from "@/shared/permissions";
+import { formatPayerNumber } from "@/shared/payerNumber";
 import { normalizePhone } from "@/shared/phone";
 import type {
   CountryCode,
@@ -286,15 +287,52 @@ export async function lockGuardianPhone(tx: Tx, phone: string): Promise<void> {
   await sql`select pg_advisory_xact_lock(hashtext(${`tabshora:guardian-phone:${phone}`}))`.execute(tx);
 }
 
-/** The payer's family account, created with the first child (DEC-024). */
+/**
+ * The family accounts of these payers, opened with their first child
+ * (DEC-024) and numbered in the order given (DEC-053). Whoever opens one holds
+ * the counter row to the end of the transaction, so the second look under it
+ * sees every account there is and no number is skipped. The counter is taken
+ * before any family lock, never after (04-transactions §0.2).
+ */
+export async function ensureFamilyAccounts(tx: Tx, ctx: Ctx, guardianIds: readonly Id[]): Promise<Map<Id, Id>> {
+  const wanted = [...new Set(guardianIds)];
+  const found = async () =>
+    new Map(
+      (
+        await sql<{ id: Id; guardianId: Id }>`
+          select id, guardian_id as "guardianId" from family_accounts where guardian_id = any(${wanted}::uuid[])`.execute(tx)
+      ).rows.map((r) => [r.guardianId, r.id] as const),
+    );
+  const before = await found();
+  if (wanted.every((id) => before.has(id))) return before;
+
+  await sql`select 1 from school_counters where name = 'payer_number' for update`.execute(tx);
+  const accounts = await found();
+  const fresh = wanted.filter((id) => !accounts.has(id));
+  if (fresh.length === 0) return accounts;
+  const counter = await tx
+    .updateTable("schoolCounters")
+    .set((eb) => ({ lastValue: eb("lastValue", "+", fresh.length) }))
+    .where("name", "=", "payer_number")
+    .returning("lastValue")
+    .executeTakeFirstOrThrow();
+  const first = Number(counter.lastValue) - fresh.length + 1;
+  const rows = fresh.map((guardianId, i) => ({
+    guardianId,
+    payerNumber: formatPayerNumber(first + i),
+    createdBy: ctx.actor.userId,
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+  }));
+  // A thousand rows a statement keeps the insert below the parameter limit.
+  for (let i = 0; i < rows.length; i += 1000)
+    for (const r of await tx.insertInto("familyAccounts").values(rows.slice(i, i + 1000)).returning(["id", "guardianId"]).execute())
+      accounts.set(r.guardianId, r.id);
+  return accounts;
+}
+
 export async function ensureFamilyAccount(tx: Tx, ctx: Ctx, guardianId: Id): Promise<Id> {
-  const made = await tx
-    .insertInto("familyAccounts")
-    .values({ guardianId, createdBy: ctx.actor.userId, createdAt: ctx.now, updatedAt: ctx.now })
-    .onConflict((oc) => oc.column("guardianId").doNothing())
-    .returning("id")
-    .executeTakeFirst();
-  if (made) return made.id;
-  const row = await tx.selectFrom("familyAccounts").select("id").where("guardianId", "=", guardianId).executeTakeFirstOrThrow();
-  return row.id;
+  const id = (await ensureFamilyAccounts(tx, ctx, [guardianId])).get(guardianId);
+  if (!id) throw new Error("the family account was just opened");
+  return id;
 }

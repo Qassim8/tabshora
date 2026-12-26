@@ -20,6 +20,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGuardianPhoneCheck, useGuardianSearch } from "@/hooks/queries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { isSearchable } from "@/shared/payerNumber";
 import { formatPhoneDisplay, normalizePhone } from "@/shared/phone";
 import { PreferredContact, type Guardian } from "@/shared/schemas";
 import { preferredContactLabels } from "@/shared/labels";
@@ -184,10 +185,10 @@ function ExistingGuardian({
       <Combobox
         value={null}
         aria-label="ابحث عن ولي أمر"
-        placeholder="ابحث برقم الهاتف أو الاسم…"
-        searchPlaceholder="اكتب رقم الهاتف أو الاسم (حرفان على الأقل)"
+        placeholder="ابحث بالاسم أو الهاتف أو رقم ولي الأمر…"
+        searchPlaceholder="اكتب الاسم أو الهاتف أو رقم ولي الأمر"
         emptyText={
-          debounced.trim().length < 2
+          !isSearchable(debounced)
             ? "اكتب حرفين على الأقل للبحث"
             : "لا يوجد ولي أمر مطابق. يمكنك إضافة ولي أمر جديد."
         }

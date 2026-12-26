@@ -4,6 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { EyeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
+import { PayerNumber } from "@/components/ui/payer-number";
 import { PhoneText } from "@/components/ui/phone-text";
 import { QueryState } from "@/components/ui/query-state";
 import { EmptyState } from "@/components/ui/states";
@@ -68,6 +69,10 @@ export function GuardiansListTab() {
             <span className="font-medium">{row.original.guardianName}</span>
             <PhoneText
               value={row.original.guardianPhone}
+              className="text-caption text-muted-foreground"
+            />
+            <PayerNumber
+              value={row.original.payerNumber}
               className="text-caption text-muted-foreground"
             />
           </Link>
@@ -147,7 +152,7 @@ export function GuardiansListTab() {
           value={q}
           onChange={(v) => set({ q: v })}
           label="بحث في أولياء الأمور"
-          placeholder="اسم ولي الأمر أو رقم الهاتف"
+          placeholder="اسم ولي الأمر أو هاتفه أو رقمه في المدرسة"
           className="sm:w-96"
         />
         {q !== "" && (

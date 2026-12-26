@@ -23,6 +23,7 @@ import { offeredMethods } from "@/shared/bankak";
 import { monthBounds, monthDue, monthRow, sortMonthRows } from "@/shared/monthCollection";
 import { writeAudit } from "@/mocks/ops/audit";
 import { allows, can, type AccessFilter } from "@/shared/permissions";
+import { isPayerNumberSearch } from "@/shared/payerNumber";
 import { matchesSearch } from "@/shared/text";
 import { withoutGuardianIdentity } from "@/shared/identity";
 import { isModuleEnabled } from "@/shared/modules";
@@ -318,7 +319,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
         .map((s) => ({ id: s.id, fullName: s.fullName }));
       const { hit, matchedVia } = familySearch(
         search,
-        guardian,
+        { ...guardian, payerNumber: family.payerNumber },
         db.students.filter((s) => kids.has(s.id)),
         db.studentGuardians
           .filter((l) => kids.has(l.studentId) && l.guardianId !== guardian.id)
@@ -331,6 +332,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
       const summaries = familySummaries(db, family.id, asOf, yearId);
       rows.push({
         familyAccountId: family.id,
+        payerNumber: family.payerNumber,
         guardianId: guardian.id,
         guardianName: guardian.fullName,
         guardianPhone: guardian.phone,
@@ -417,6 +419,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
             remaining: byNumber((r) => total(r, "remainingMinor")),
             overdue: byNumber((r) => total(r, "overdueMinor")),
           },
+          // The number typed names one payer: first, whatever the order.
+          (r) => isPayerNumberSearch(params.search ?? "", r.payerNumber),
         );
       }),
 
@@ -974,6 +978,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
             return {
               ...p,
               payerName: guardian?.fullName ?? "",
+              payerNumber: family?.payerNumber ?? "",
               total: money(paymentAmountMinor(db, p.id), p.currency),
               methods: [...new Set(lines.map((l) => l.method))],
               receivedByName: userName(p.approvedBy),
@@ -983,7 +988,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
           .filter(
             (p) =>
               (!params.method || p.methods.includes(params.method)) &&
-              matchesSearch(params.search ?? "", p.payerName, p.number),
+              (matchesSearch(params.search ?? "", p.payerName, p.number) ||
+                isPayerNumberSearch(params.search ?? "", p.payerNumber)),
           );
         const totals = new Map<
           string,
@@ -1010,6 +1016,8 @@ export function mockFinance(k: Kernel): FinanceRepository {
               ),
               number: byText((p) => p.number),
             },
+            // «125» is in receipt numbers too: that payer's own come first.
+            (p) => isPayerNumberSearch(params.search ?? "", p.payerNumber),
           ),
           totals: [...totals.values()].sort((a, b) =>
             a.currency.localeCompare(b.currency),
@@ -1084,6 +1092,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
         });
         return {
           familyAccountId: family.id,
+          payerNumber: family.payerNumber,
           payerName: guardian.fullName,
           payerPhone: guardian.phone,
           branchId,
@@ -1128,6 +1137,7 @@ export function mockFinance(k: Kernel): FinanceRepository {
           refundedMinor,
           payerName: guardian?.fullName ?? payment.receipt.payer.fullName,
           payerPhone: guardian?.phone ?? payment.receipt.payer.phone,
+          payerNumber: family.payerNumber,
           remainingNowMinor,
           remainingAfterCancelMinor:
             remainingNowMinor + Math.max(0, heldMinor - credit),

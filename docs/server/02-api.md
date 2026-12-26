@@ -177,8 +177,8 @@
 `POST /registrations/family` بترويسة `Idempotency-Key` (= `idempotencyKey` في الجسم، §6). **معاملة واحدة** (`k.transaction` في الـmock):
 
 1. تحقق: كل الأبناء في فرع وعام واحد (وإلا `validation`)؛ صلاحية `students:create` و`enrollments:create` لكل ابن؛ إن وُجدت `fees` فـ`fees:update` ووحدة الرسوم.
-2. ولي الأمر: `existing` يُقفل صفه `FOR UPDATE`؛ `new` يُنشأ، وهاتف مسجّل لغيره يرفض (`conflict`) ما لم تُرسل `confirmDuplicatePhone`.
-3. الأبناء بالترتيب: `registerStudent` لكل ابن (رقم الطالب من العدّاد، `student_guardians` بالدافع، حساب الأسرة مرة واحدة بقفل `family_accounts`، فحص التكرار بالاسم وتاريخ الميلاد ما لم يؤكد). الترتيب في الطلب هو ترتيب التسجيل.
+2. ولي الأمر: `existing` يُقفل صفه `FOR UPDATE`؛ `new` يُنشأ، وهاتف مسجّل لغيره يرفض (`conflict`) ما لم تُرسل `confirmDuplicatePhone`. و`otherGuardian` الاختياري `{ guardian, relation }` بالقاعدة نفسها، يُربط بكل الأبناء بلا دفع ولا أولوية تواصل، ولا يكون هو الدافع نفسه (DEC-053).
+3. الأبناء بالترتيب: `registerStudent` لكل ابن (رقم الطالب من العدّاد، `student_guardians` بالدافع وولي الأمر الآخر، و`sensitive` لمن يملك `student_sensitive:update`، حساب الأسرة ورقمه `payer_number` مرة واحدة، فحص التكرار بالاسم وتاريخ الميلاد ما لم يؤكد). الترتيب في الطلب هو ترتيب التسجيل.
 4. الرسوم (إن وُجدت): `setStudentFees` لكل ابن؛ الخصم `applySiblingDiscount` يحسبه الخادم من `suggestDiscounts` على الترتيب **الفعلي بعد إدراج الأبناء** (يشمل أبناء الولي السابقين، `siblingOrderBy`)، ويتطلب `assertMayGrantDiscount`؛ الجدول: `keep` لكل ابن إلا الأخير فيطبّق `schedule`/`scheduleLines` على مجموع الأسرة (DEC-026).
 5. سجل واحد `family.register` {`idempotencyKey`، معرّفات الأبناء، `withFees`} بجانب سجلات `guardian.create` و`student.register` و`fee.set` المعتادة.
 

@@ -14,17 +14,14 @@ import {
   useAcademicYears,
   useBranches,
   useGuardian,
-  useGuardianPhoneCheck,
   useQueryScope,
   useRegisterFamily,
   useSections,
 } from "@/hooks/queries";
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useModule } from "@/hooks/useModule";
 import { useToday } from "@/hooks/useToday";
 import { deriveFullName } from "@/shared/names";
 import { genderPlacementProblem } from "@/shared/placement";
-import { normalizePhone } from "@/shared/phone";
 import type {
   FamilyFeesDraft,
   FamilyFeesParams,
@@ -49,6 +46,7 @@ import {
   type FamilyFormValues,
 } from "./familyForm";
 import { toFamilyFeesInput, type FamilyFeesValues } from "./familyFees";
+import { usePhoneGate } from "./usePhoneGate";
 
 const LAST = FAMILY_STEP_TITLES.length - 1;
 const FORM_ID = "register-family-form";
@@ -171,6 +169,7 @@ function FamilyFlow({ open, onOpenChange, payerGuardianId = null }: Props) {
     resolver: zodResolver(schema),
     defaultValues: {
       guardian: blankGuardian(),
+      otherGuardian: null,
       children: [blankChild(today)],
     },
   });
@@ -187,13 +186,11 @@ function FamilyFlow({ open, onOpenChange, payerGuardianId = null }: Props) {
     const relation =
       known.data.children.find((c) => c.isPayer)?.relation ?? "father";
     form.setValue("guardian", {
+      ...blankGuardian(relation),
       mode: "existing",
       guardianId: g.id,
       fullName: g.fullName,
       phone: g.phone,
-      altPhone: "",
-      relation,
-      confirmDuplicatePhone: false,
       childrenCount: known.data.children.length,
     });
     if (relation === "father") {
@@ -207,16 +204,16 @@ function FamilyFlow({ open, onOpenChange, payerGuardianId = null }: Props) {
   }, [known.data, form]);
 
   const guardian = useWatch({ control: form.control, name: "guardian" });
+  const otherGuardian = useWatch({
+    control: form.control,
+    name: "otherGuardian",
+  });
   const children = useWatch({ control: form.control, name: "children" });
-  const typedPhone = useDebouncedValue(guardian.phone.trim(), 300);
-  const phoneCheck = useGuardianPhoneCheck(
-    typedPhone,
-    guardian.mode === "new" && normalizePhone(typedPhone) !== null,
-  );
+  const payerPhone = usePhoneGate(guardian);
+  const otherPhone = usePhoneGate(otherGuardian);
 
-  // «التالي» pressed while the phone check is still pending: remembered, not dropped.
-  const phoneSettled =
-    guardian.phone.trim() === typedPhone && !phoneCheck.isFetching;
+  // «التالي» pressed while a phone check is still pending: remembered, not dropped.
+  const phoneSettled = payerPhone.settled && otherPhone.settled;
   const waitingPhone = useRef(false);
 
   const go = (i: number) => {
@@ -228,13 +225,18 @@ function FamilyFlow({ open, onOpenChange, payerGuardianId = null }: Props) {
     const valid = await form.trigger([...(FAMILY_STEP_FIELDS[step] ?? [])]);
     if (!valid) return;
     waitingPhone.current = false;
-    if (step === 0 && guardian.mode === "new") {
+    if (step === 0) {
       if (!phoneSettled) {
         waitingPhone.current = true;
         return;
       }
-      if (phoneCheck.data?.exists && !guardian.confirmDuplicatePhone) {
-        form.setError("guardian.confirmDuplicatePhone", {
+      const undecided = payerPhone.undecided
+        ? ("guardian" as const)
+        : otherPhone.undecided
+          ? ("otherGuardian" as const)
+          : null;
+      if (undecided) {
+        form.setError(`${undecided}.confirmDuplicatePhone`, {
           type: "custom",
           message:
             "هذا الرقم مسجّل لولي أمر. اختر «نعم اربطه» أو «لا، رقم مختلف» قبل المتابعة.",

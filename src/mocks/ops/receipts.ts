@@ -159,6 +159,7 @@ export function buildReceiptSnapshot(
       guardianId: guardian.id,
       fullName: guardian.fullName,
       phone: guardian.phone,
+      payerNumber: family.payerNumber,
     },
     children,
     amountMinor: paymentAmountMinor(db, payment.id),

@@ -64,7 +64,7 @@ export async function buildReceipt(
     },
     branch,
     academicYearName: year.name,
-    payer: { guardianId: family.guardian.id, fullName: family.guardian.fullName, phone: family.guardian.phone },
+    payer: { guardianId: family.guardian.id, fullName: family.guardian.fullName, phone: family.guardian.phone, payerNumber: family.account.payerNumber },
     children: children.rows,
     amountMinor: amountOfLines(a.lines),
     lines: a.lines.map((l) => ({

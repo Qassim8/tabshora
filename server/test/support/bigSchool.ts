@@ -45,7 +45,7 @@ export async function addBigSchool(pool: pg.Pool, seed: Seed, families: number):
     const name = `${FIRST[r(1, 12)]} ${FIRST[r(2, 12)]} ${LAST[r(3, 11)]}`;
     const guardian = add("guardians", { full_name: name, phone: `+9665${String(10_000_000 + i)}` });
     const mother = add("guardians", { full_name: `أم ${FIRST[r(4, 12)]} ${LAST[r(5, 11)]}`, phone: `+9665${String(20_000_000 + i)}` });
-    const family = add("family_accounts", { guardian_id: guardian });
+    const family = add("family_accounts", { guardian_id: guardian, payer_number: `BIG-${i}` });
     const currency = box.currency;
     const open: { id: string; left: number }[] = [];
     let net = 0;
